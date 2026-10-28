@@ -6,7 +6,7 @@ Deterministic lockstep simulation core for a cross-platform, co-op factory game.
 
 | Module | Depends on | Holds |
 | --- | --- | --- |
-| `DFSimCore` | `Core` only | The simulation: plain C++ state, fixed-point math, the owned RNG, state hashing, the replay format and runner, the lockstep input queue. No `UObject`s, no floats. |
+| `DFSimCore` | `Core` only | The simulation: plain C++ state, fixed-point math, the owned RNG, state hashing, the replay format and runner, the lockstep input queue, desync detection. No `UObject`s, no floats. |
 
 Later modules (not created yet): `DFSim` for the engine side (a subsystem that drives the sim from a fixed accumulator, rendering, networking transport).
 
@@ -34,3 +34,9 @@ A replay (`Replay/Replay.h`) is the seed, the commands of every tick and a state
 `Lockstep/LockstepQueue.h` is the tick barrier, a plain data structure with no transport attached. Every player sends exactly one packet per tick, possibly with no commands, so a missing packet is never mistaken for "did nothing". A tick runs only when the packets of all players are present: `Submit` stores a packet (rejecting late, too-far-ahead, unknown-player, duplicate and conflicting ones), `PopTick` returns the next tick's commands ordered by player and then by submission order, never by arrival order. A command issued at tick T is scheduled for `T + InputDelay`; the first `InputDelay` ticks start out empty so nobody stalls at the start. The queue stamps the tick and player into the commands it stores, so the transport only reports who sent a packet and for which tick.
 
 `Replay/ReplayRecorder.h` turns the ticks the queue pops into an `FReplay`. `Testing/LockstepSession.h` plays a whole game between several clients, each with its own queue, simulation and recorder, over a simulated network where packets overtake each other; `ReplayTool lockstep` runs it standalone, so the cross-compiler comparison covers the queue too.
+
+## Desync detection
+
+Every `ChecksumInterval` ticks each peer broadcasts an `FChecksumMessage` (player, tick count, hash; little-endian, `Lockstep/DesyncDetector.h`) and feeds every one it has, its own included, to an `FDesyncDetector`. Checkpoints are judged in order, so the report always names the earliest disagreement however the messages arrived: `TickCount` is the first checkpoint that differs and `LastVerifiedTick` the last one that agreed, so the divergence is in between. A checkpoint is decided when all hashes are in, or as soon as two differ; the report is then refined as the remaining hashes arrive, and `Suspects` lists the players that differ from a strict majority (empty with two peers or an even split). `VerifiedTick` is how far every peer is known to agree. The detector does not stop anything: halting, showing the report and saving the replay is up to the caller. The memory is a fixed window of checkpoints.
+
+`ReplayTool lockstep ... <faultClient> <faultTick>` breaks one client's simulation on purpose and checks that every client finds the same desync, so the comparison covers the detector on every compiler.
