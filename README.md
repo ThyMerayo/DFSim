@@ -6,7 +6,7 @@ Deterministic lockstep simulation core for a cross-platform, co-op factory game.
 
 | Module | Depends on | Holds |
 | --- | --- | --- |
-| `DFSimCore` | `Core` only | The simulation: plain C++ state, fixed-point math, the owned RNG, state hashing, the replay format and runner. No `UObject`s, no floats. |
+| `DFSimCore` | `Core` only | The simulation: plain C++ state, fixed-point math, the owned RNG, state hashing, the replay format and runner, the lockstep input queue. No `UObject`s, no floats. |
 
 Later modules (not created yet): `DFSim` for the engine side (a subsystem that drives the sim from a fixed accumulator, rendering, networking transport).
 
@@ -27,4 +27,10 @@ Automation tests live in `Source/DFSimCore/Private/Tests` under the `DFSim.Core`
 
 A replay (`Replay/Replay.h`) is the seed, the commands of every tick and a state checksum every N ticks, in an explicit little-endian, versioned byte format. `RunReplay` feeds it to any simulation that provides `Step(const FCommand*, int32)` and `Hash()`. `Testing/ToySim.h` is a placeholder simulation that exercises the same machinery until the real one exists; changing its rules changes every golden checksum.
 
-`python Scripts/CompareReplayChecksums.py` builds `Tools/ReplayTool` outside Unreal with every compiler it finds (MSVC, clang-cl, clang++, g++, at several optimization levels), records seeded games with each and requires byte-identical output, equal to `Tools/ReplayTool/golden.txt`. It also has each build verify a replay saved by the first one. Run it on every platform you ship on; `--update-golden` rewrites the golden file, only for an intentional change to the simulation rules.
+`python Scripts/CompareReplayChecksums.py` builds `Tools/ReplayTool` outside Unreal with every compiler it finds (MSVC, clang-cl, clang++, g++, at several optimization levels), records seeded games and plays lockstep games with each and requires byte-identical output, equal to `Tools/ReplayTool/golden.txt`. It also has each build verify a replay saved by the first one. Run it on every platform you ship on; `--update-golden` rewrites the golden file, only for an intentional change to the simulation rules.
+
+## Lockstep queue
+
+`Lockstep/LockstepQueue.h` is the tick barrier, a plain data structure with no transport attached. Every player sends exactly one packet per tick, possibly with no commands, so a missing packet is never mistaken for "did nothing". A tick runs only when the packets of all players are present: `Submit` stores a packet (rejecting late, too-far-ahead, unknown-player, duplicate and conflicting ones), `PopTick` returns the next tick's commands ordered by player and then by submission order, never by arrival order. A command issued at tick T is scheduled for `T + InputDelay`; the first `InputDelay` ticks start out empty so nobody stalls at the start. The queue stamps the tick and player into the commands it stores, so the transport only reports who sent a packet and for which tick.
+
+`Replay/ReplayRecorder.h` turns the ticks the queue pops into an `FReplay`. `Testing/LockstepSession.h` plays a whole game between several clients, each with its own queue, simulation and recorder, over a simulated network where packets overtake each other; `ReplayTool lockstep` runs it standalone, so the cross-compiler comparison covers the queue too.
