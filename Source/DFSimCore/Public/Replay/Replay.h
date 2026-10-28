@@ -53,7 +53,7 @@ namespace DFSim
 		}
 
 		// Returns false, leaving Out untouched, when the bytes are truncated, have trailing data or contradict themselves
-		static bool Read(FByteReader& In, FReplay& Out)
+		[[nodiscard]] static bool Read(FByteReader& In, FReplay& Out)
 		{
 			FReplay Result;
 			if (In.ReadU32() != Magic || In.ReadU32() != FormatVersion)

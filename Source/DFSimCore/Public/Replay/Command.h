@@ -30,7 +30,7 @@ namespace DFSim
 			}
 		}
 
-		static FCommand Read(FByteReader& In)
+		[[nodiscard]] static FCommand Read(FByteReader& In)
 		{
 			FCommand Result;
 			Result.Tick = In.ReadU32();

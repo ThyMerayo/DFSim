@@ -46,7 +46,7 @@ namespace DFSim
 
 		explicit FByteReader(const TArray<uint8>& In) : Data(In.GetData()), Size(In.Num()) {}
 
-		int32 Remaining() const { return Size - Pos; }
+		[[nodiscard]] int32 Remaining() const { return Size - Pos; }
 
 		uint8 ReadU8()
 		{

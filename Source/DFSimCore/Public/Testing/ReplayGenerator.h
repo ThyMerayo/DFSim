@@ -13,7 +13,7 @@ namespace DFSim
 {
 	// Records a seeded random game on the toy simulation: zero to three commands per tick from random players,
 	// with the checksums filled in by running it. The same arguments give the same replay on every platform.
-	inline FReplay RecordRandomReplay(uint64 Seed, uint32 TickCount, uint32 ChecksumInterval, uint16 PlayerCount)
+	[[nodiscard]] inline FReplay RecordRandomReplay(uint64 Seed, uint32 TickCount, uint32 ChecksumInterval, uint16 PlayerCount)
 	{
 		FReplay Replay;
 		Replay.SimVersion = FToySim::Version;
@@ -42,7 +42,7 @@ namespace DFSim
 
 		FToySim Sim;
 		Sim.Init(Seed);
-		RunReplay(Replay, Sim, Replay.Checksums);
+		(void)RunReplay(Replay, Sim, Replay.Checksums);
 		return Replay;
 	}
 } // namespace DFSim

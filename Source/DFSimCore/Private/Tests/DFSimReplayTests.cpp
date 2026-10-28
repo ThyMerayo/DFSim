@@ -34,7 +34,7 @@ namespace DFSim::Tests
 		FToySim Sim;
 		Sim.Init(Replay.Seed);
 		TArray<uint64> Checksums;
-		RunReplay(Replay, Sim, Checksums);
+		(void)RunReplay(Replay, Sim, Checksums);
 		return Checksums;
 	}
 

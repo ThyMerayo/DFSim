@@ -58,7 +58,7 @@ namespace DFSim
 			++Tick;
 		}
 
-		uint64 Hash() const
+		[[nodiscard]] uint64 Hash() const
 		{
 			FStateHasher Hasher;
 			Hasher.AddU32(Tick);
@@ -72,7 +72,7 @@ namespace DFSim
 		}
 
 	private:
-		static int32 CellIndex(int32 Value) { return static_cast<int32>(static_cast<uint32>(Value) % static_cast<uint32>(CellCount)); }
+		[[nodiscard]] static int32 CellIndex(int32 Value) { return static_cast<int32>(static_cast<uint32>(Value) % static_cast<uint32>(CellCount)); }
 
 		void Apply(const FCommand& Command)
 		{
