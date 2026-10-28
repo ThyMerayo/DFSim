@@ -4,6 +4,8 @@
 
 #include "CoreMinimal.h"
 
+#include <compare>
+
 namespace DFSim
 {
 	// Q16.16 fixed-point number. The only fractional type allowed in the simulation.
@@ -36,29 +38,32 @@ namespace DFSim
 		// Rounds toward negative infinity
 		constexpr int32 ToIntFloor() const { return Raw >> FracBits; }
 
-		constexpr FFixed operator+(FFixed Other) const { return FromRaw(Wrap(int64(Raw) + Other.Raw)); }
-		constexpr FFixed operator-(FFixed Other) const { return FromRaw(Wrap(int64(Raw) - Other.Raw)); }
 		constexpr FFixed operator-() const { return FromRaw(Wrap(-int64(Raw))); }
-		constexpr FFixed operator*(FFixed Other) const { return FromRaw(Wrap((int64(Raw) * Other.Raw) >> FracBits)); }
-
-		constexpr FFixed operator/(FFixed Other) const
-		{
-			if (Other.Raw == 0)
-			{
-				return Raw < 0 ? Min() : Max();
-			}
-			return FromRaw(Wrap((int64(Raw) << FracBits) / Other.Raw));
-		}
 
 		constexpr FFixed& operator+=(FFixed Other) { return *this = *this + Other; }
 		constexpr FFixed& operator-=(FFixed Other) { return *this = *this - Other; }
 
-		constexpr bool operator==(FFixed Other) const { return Raw == Other.Raw; }
-		constexpr bool operator!=(FFixed Other) const { return Raw != Other.Raw; }
-		constexpr bool operator<(FFixed Other) const { return Raw < Other.Raw; }
-		constexpr bool operator<=(FFixed Other) const { return Raw <= Other.Raw; }
-		constexpr bool operator>(FFixed Other) const { return Raw > Other.Raw; }
-		constexpr bool operator>=(FFixed Other) const { return Raw >= Other.Raw; }
+		// The operators that do not modify their operands are hidden friends: found through the arguments only,
+		// and symmetric in them, so the integer scaling below works with the integer on either side
+		friend constexpr FFixed operator+(FFixed A, FFixed B) { return FromRaw(Wrap(int64(A.Raw) + B.Raw)); }
+		friend constexpr FFixed operator-(FFixed A, FFixed B) { return FromRaw(Wrap(int64(A.Raw) - B.Raw)); }
+		friend constexpr FFixed operator*(FFixed A, FFixed B) { return FromRaw(Wrap((int64(A.Raw) * B.Raw) >> FracBits)); }
+
+		friend constexpr FFixed operator/(FFixed A, FFixed B)
+		{
+			if (B.Raw == 0)
+			{
+				return A.Raw < 0 ? Min() : Max();
+			}
+			return FromRaw(Wrap((int64(A.Raw) << FracBits) / B.Raw));
+		}
+
+		// Exact scaling by a whole number, with no rounding
+		friend constexpr FFixed operator*(FFixed A, int32 Scalar) { return FromRaw(Wrap(int64(A.Raw) * Scalar)); }
+		friend constexpr FFixed operator*(int32 Scalar, FFixed A) { return A * Scalar; }
+
+		friend constexpr bool operator==(const FFixed&, const FFixed&) = default;
+		friend constexpr auto operator<=>(const FFixed&, const FFixed&) = default;
 
 	private:
 		// Keeps the low 32 bits, going through unsigned so that overflow is defined
