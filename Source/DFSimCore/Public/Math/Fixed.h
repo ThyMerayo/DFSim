@@ -20,36 +20,36 @@ namespace DFSim
 
 		constexpr FFixed() = default;
 
-		static constexpr FFixed FromRaw(int32 InRaw)
+		[[nodiscard]] static constexpr FFixed FromRaw(int32 InRaw)
 		{
 			FFixed Result;
 			Result.Raw = InRaw;
 			return Result;
 		}
 
-		static constexpr FFixed FromInt(int32 Value) { return FromRaw(Wrap(int64(Value) << FracBits)); }
+		[[nodiscard]] static constexpr FFixed FromInt(int32 Value) { return FromRaw(Wrap(int64(Value) << FracBits)); }
 
 		// Numerator / Denominator rounded toward zero, for authoring rates such as "3 items per 7 ticks"
-		static constexpr FFixed FromRatio(int32 Numerator, int32 Denominator) { return FromInt(Numerator) / FromInt(Denominator); }
+		[[nodiscard]] static constexpr FFixed FromRatio(int32 Numerator, int32 Denominator) { return FromInt(Numerator) / FromInt(Denominator); }
 
-		static constexpr FFixed Max() { return FromRaw(MAX_int32); }
-		static constexpr FFixed Min() { return FromRaw(MIN_int32); }
+		[[nodiscard]] static constexpr FFixed Max() { return FromRaw(MAX_int32); }
+		[[nodiscard]] static constexpr FFixed Min() { return FromRaw(MIN_int32); }
 
 		// Rounds toward negative infinity
-		constexpr int32 ToIntFloor() const { return Raw >> FracBits; }
+		[[nodiscard]] constexpr int32 ToIntFloor() const { return Raw >> FracBits; }
 
-		constexpr FFixed operator-() const { return FromRaw(Wrap(-int64(Raw))); }
+		[[nodiscard]] constexpr FFixed operator-() const { return FromRaw(Wrap(-int64(Raw))); }
 
 		constexpr FFixed& operator+=(FFixed Other) { return *this = *this + Other; }
 		constexpr FFixed& operator-=(FFixed Other) { return *this = *this - Other; }
 
 		// The operators that do not modify their operands are hidden friends: found through the arguments only,
 		// and symmetric in them, so the integer scaling below works with the integer on either side
-		friend constexpr FFixed operator+(FFixed A, FFixed B) { return FromRaw(Wrap(int64(A.Raw) + B.Raw)); }
-		friend constexpr FFixed operator-(FFixed A, FFixed B) { return FromRaw(Wrap(int64(A.Raw) - B.Raw)); }
-		friend constexpr FFixed operator*(FFixed A, FFixed B) { return FromRaw(Wrap((int64(A.Raw) * B.Raw) >> FracBits)); }
+		[[nodiscard]] friend constexpr FFixed operator+(FFixed A, FFixed B) { return FromRaw(Wrap(int64(A.Raw) + B.Raw)); }
+		[[nodiscard]] friend constexpr FFixed operator-(FFixed A, FFixed B) { return FromRaw(Wrap(int64(A.Raw) - B.Raw)); }
+		[[nodiscard]] friend constexpr FFixed operator*(FFixed A, FFixed B) { return FromRaw(Wrap((int64(A.Raw) * B.Raw) >> FracBits)); }
 
-		friend constexpr FFixed operator/(FFixed A, FFixed B)
+		[[nodiscard]] friend constexpr FFixed operator/(FFixed A, FFixed B)
 		{
 			if (B.Raw == 0)
 			{
@@ -59,11 +59,11 @@ namespace DFSim
 		}
 
 		// Exact scaling by a whole number, with no rounding
-		friend constexpr FFixed operator*(FFixed A, int32 Scalar) { return FromRaw(Wrap(int64(A.Raw) * Scalar)); }
-		friend constexpr FFixed operator*(int32 Scalar, FFixed A) { return A * Scalar; }
+		[[nodiscard]] friend constexpr FFixed operator*(FFixed A, int32 Scalar) { return FromRaw(Wrap(int64(A.Raw) * Scalar)); }
+		[[nodiscard]] friend constexpr FFixed operator*(int32 Scalar, FFixed A) { return A * Scalar; }
 
-		friend constexpr bool operator==(const FFixed&, const FFixed&) = default;
-		friend constexpr auto operator<=>(const FFixed&, const FFixed&) = default;
+		[[nodiscard]] friend constexpr bool operator==(const FFixed&, const FFixed&) = default;
+		[[nodiscard]] friend constexpr auto operator<=>(const FFixed&, const FFixed&) = default;
 
 	private:
 		// Keeps the low 32 bits, going through unsigned so that overflow is defined
