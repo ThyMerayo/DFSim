@@ -40,3 +40,14 @@ A replay (`Replay/Replay.h`) is the seed, the commands of every tick and a state
 Every `ChecksumInterval` ticks each peer broadcasts an `FChecksumMessage` (player, tick count, hash; little-endian, `Lockstep/DesyncDetector.h`) and feeds every one it has, its own included, to an `FDesyncDetector`. Checkpoints are judged in order, so the report always names the earliest disagreement however the messages arrived: `TickCount` is the first checkpoint that differs and `LastVerifiedTick` the last one that agreed, so the divergence is in between. A checkpoint is decided when all hashes are in, or as soon as two differ; the report is then refined as the remaining hashes arrive, and `Suspects` lists the players that differ from a strict majority (empty with two peers or an even split). `VerifiedTick` is how far every peer is known to agree. The detector does not stop anything: halting, showing the report and saving the replay is up to the caller. The memory is a fixed window of checkpoints.
 
 `ReplayTool lockstep ... <faultClient> <faultTick>` breaks one client's simulation on purpose and checks that every client finds the same desync, so the comparison covers the detector on every compiler.
+
+## Wire messages
+
+What peers send is fixed byte by byte, little-endian, so every platform and compiler reads what any other wrote. Every message starts with an `FMessageHeader` (`Lockstep/MessageHeader.h`): one byte of protocol version and one of message type; a receiver refuses another version or an unknown type, and the version is bumped whenever a layout changes. Two messages exist:
+
+- `FInputMessage` (`Lockstep/InputMessage.h`): player, tick and command count, then each command's type and four arguments, 18 bytes per command. The player and tick are written once, and the parsed commands are stamped with them, ready for `FLockstepQueue::Submit`. A message may carry at most 256 commands. An empty message is valid and still counts: it says the player did nothing.
+- `FChecksumMessage` (`Lockstep/DesyncDetector.h`): player, tick count and hash.
+
+`Read` is strict: truncated bytes, trailing bytes, a count that disagrees with the bytes there are, or more commands than allowed are refused, and the count is checked before anything is allocated. The transport has to make sure the player in a message is the player it really came from, because the queue and the detector believe it.
+
+The lockstep session harness sends all its traffic as these bytes and parses them on arrival, and `ReplayTool lockstep` prints how many bytes crossed the wire and their hash, so the formats are covered by the cross-compiler comparison.
