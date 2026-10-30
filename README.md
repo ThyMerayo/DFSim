@@ -6,9 +6,10 @@ Deterministic lockstep simulation core for a cross-platform, co-op factory game.
 
 | Module | Depends on | Holds |
 | --- | --- | --- |
-| `DFSimCore` | `Core` only | The simulation: plain C++ state, fixed-point math, the owned RNG, state hashing, the replay format and runner, the lockstep input queue, desync detection. No `UObject`s, no floats. |
+| `DFSimCore` | `Core` only | The simulation: plain C++ state, fixed-point math, the owned RNG, state hashing, the replay format and runner, the lockstep input queue, desync detection, the lockstep client. No `UObject`s, no floats. |
+| `DFSimRuntime` | `DFSimCore`, `Engine` | The Unreal side: a world subsystem that drives a lockstep client from the game's frames, the transport interface and an in-process loopback network. |
 
-Later modules (not created yet): `DFSim` for the engine side (a subsystem that drives the sim from a fixed accumulator, rendering, networking transport).
+Still to come: the listen-server transport, rendering, snapshots for late join.
 
 ## Rules for `DFSimCore`
 
@@ -51,3 +52,13 @@ What peers send is fixed byte by byte, little-endian, so every platform and comp
 `Read` is strict: truncated bytes, trailing bytes, a count that disagrees with the bytes there are, or more commands than allowed are refused, and the count is checked before anything is allocated. The transport has to make sure the player in a message is the player it really came from, because the queue and the detector believe it.
 
 The lockstep session harness sends all its traffic as these bytes and parses them on arrival, and `ReplayTool lockstep` prints how many bytes crossed the wire and their hash, so the formats are covered by the cross-compiler comparison.
+
+## Lockstep client and Unreal subsystem
+
+`FLockstepClient` (`Lockstep/LockstepClient.h`) is one peer of a game, built from the pieces above and independent of the engine and the network. Each frame the caller queues the local player's commands, calls `Advance(ElapsedMicros, Outgoing)` and sends every message in `Outgoing` to every other peer, and passes each message that arrives to `Receive(From, Bytes)`. The client sends one input message per tick and a checksum every `ChecksumInterval` ticks, runs the ticks the inputs of all players allow, records the replay, and when the checksums disagree it stops simulating and keeps the state, the replay and the report. `Receive` takes the sender from the connection, never from the message, and refuses a message that names another player (`WrongSender`), so the caveat of the wire format is enforced there.
+
+Real time only decides when a tick runs. `FTickClock` (`Lockstep/TickClock.h`) turns elapsed microseconds into ticks with integers: 60 ticks per second is exactly 60, with no drift for rates that do not divide a second. It keeps at most `MaxCatchUp` ticks pending and drops the rest of the time, so a hitch or a wait for a slow peer never turns into a burst of ticks.
+
+`UDFSimSubsystem` (`DFSimRuntime`) is the world subsystem around the client. The game calls `StartSession` with the config, its `ISimulation` and an `IDFSimTransport`, then `QueueCommand` for its player; the subsystem advances the session every frame (`AdvanceSession` does the same from a custom loop or a test), sends what the client produces through the transport and fires `OnDesync` once with the report. The transport must be reliable, may reorder and duplicate, and calls `ReceiveMessage(From, Bytes)` with the player taken from its connection. `FDFSimLoopbackNetwork` connects several subsystems inside one process for tests and local experiments.
+
+Tests: `DFSim.Core.Client.*` (clock, peers over a reordering network, waiting for a stalled peer, desync, message refusals) and `DFSim.Runtime.Subsystem.*` (sessions over the loopback network, desync notification).
