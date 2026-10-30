@@ -18,10 +18,17 @@ DEFINE_LOG_CATEGORY_STATIC(LogDFSimSmoke, Log, All);
 
 namespace DFSimSmoke
 {
+	// With -DFSimLate the host starts alone and the client joins the game in progress, so the game runs longer
 	constexpr uint32 TicksToRun = 300;
+	constexpr uint32 TicksToRunLate = 1500;
 	// The checkpoint whose hash both peers print, long after it was verified
 	constexpr int32 CheckedChecksum = 8;
 	constexpr double LingerSeconds = 3.0;
+
+	bool IsLate()
+	{
+		return FParse::Param(FCommandLine::Get(), TEXT("DFSimLate"));
+	}
 
 	FDelegateHandle InitHandle;
 	FTSTicker::FDelegateHandle TickHandle;
@@ -33,6 +40,7 @@ namespace DFSimSmoke
 	{
 		FDFSimSessionParams Params;
 		Params.PlayerCount = 2;
+		Params.MinPlayers = IsLate() ? 1 : 0;
 		Params.InputDelay = 4;
 		Params.ChecksumInterval = 30;
 		Params.TickRate = 30;
@@ -92,7 +100,7 @@ namespace DFSimSmoke
 		}
 
 		const DFSim::FLockstepClient& Client = *Sim->GetClient();
-		if (Client.GetTick() >= TicksToRun && FinishedAt < 0.0)
+		if (Client.GetTick() >= (IsLate() ? TicksToRunLate : TicksToRun) && FinishedAt < 0.0)
 		{
 			FinishedAt = FPlatformTime::Seconds();
 		}

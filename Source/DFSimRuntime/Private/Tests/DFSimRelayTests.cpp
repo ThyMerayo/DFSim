@@ -118,13 +118,17 @@ bool FDFSimRelayTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Written"), Biggest.Write(Wire));
 	TestEqual(TEXT("A full input message is forwarded"), Relay.Forward(1, Wire.Bytes), ERelayResult::Forwarded);
 
-	// A player who left is neither heard nor spoken to, and keeps their number
+	// A player who left is neither heard nor spoken to, and their seat is free for the next one
 	Relay.Leave(2);
 	const int32 ToTwo = Ports[2].Deliveries.Num();
 	TestEqual(TEXT("Heard no more"), Relay.Forward(2, InputFrom(2, 13)), ERelayResult::UnknownSender);
 	TestEqual(TEXT("Others still forwarded"), Relay.Forward(0, ChecksumFrom(0)), ERelayResult::Forwarded);
 	TestEqual(TEXT("Nothing sent to the one who left"), Ports[2].Deliveries.Num(), ToTwo);
-	TestTrue(TEXT("Their slot stays taken"), Relay.IsFull());
+	TestFalse(TEXT("Their seat is free"), Relay.IsFull());
+	TestFalse(TEXT("Empty"), Relay.IsOccupied(2));
+	FRecordingPort Back;
+	TestEqual(TEXT("The next to join takes it"), Relay.Join(Back), 2);
+	TestEqual(TEXT("They are heard again"), Relay.Forward(2, InputFrom(2, 13)), ERelayResult::Forwarded);
 	return true;
 }
 

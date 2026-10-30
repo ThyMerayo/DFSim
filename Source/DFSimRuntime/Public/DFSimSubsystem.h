@@ -7,6 +7,7 @@
 
 #include "Lockstep/LockstepClient.h"
 #include "Lockstep/Simulation.h"
+#include "Snapshot/LateJoinBundle.h"
 
 #include "DFSimSubsystem.generated.h"
 
@@ -29,6 +30,13 @@ public:
 	// Starts a game: Simulation must be at tick zero and built from the same seed on every peer. Returns false
 	// when a session is already running or the configuration makes no sense.
 	bool StartSession(const DFSim::FLockstepConfig& Config, TUniquePtr<DFSim::ISimulation> InSimulation, TSharedRef<IDFSimTransport> InTransport);
+
+	// Joins a game in progress: restores the simulation from the bundle's snapshot and catches up with the messages in it.
+	// False, with nothing started, when a session is running or the bundle does not restore.
+	bool StartLateJoinedSession(const DFSim::FLockstepConfig& Config, TUniquePtr<DFSim::ISimulation> InSimulation, TSharedRef<IDFSimTransport> InTransport, const DFSim::FLateJoinBundle& Bundle);
+
+	// Nobody plays that seat at the moment, or somebody does again; see FDFSimRelay
+	void SetPlayerActive(uint16 Player, bool bActive);
 
 	void StopSession();
 

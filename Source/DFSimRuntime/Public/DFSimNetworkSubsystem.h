@@ -8,6 +8,7 @@
 #include "DFSimRelay.h"
 #include "DFSimSessionParams.h"
 #include "Lockstep/Simulation.h"
+#include "Snapshot/BlobTransfer.h"
 
 #include "DFSimNetworkSubsystem.generated.h"
 
@@ -22,8 +23,7 @@ using FDFSimSimulationFactory = TFunction<TUniquePtr<DFSim::ISimulation>(const F
 
 // Connects a UDFSimSubsystem to the other peers of a listen-server game through the engine's own networking, so it
 // works on whatever the engine connects over, on every platform. The host is player 0 and relays the messages of
-// every peer to all the others (FDFSimRelay); the game starts when PlayerCount players have joined, on all peers at
-// once.
+// every peer to all the others (FDFSimRelay).
 //
 // On every peer, once, before the game starts:
 //   Network->SetSimulationFactory([](const FDFSimSessionParams& Params) { return MakeUnique<MySim>(Params.Seed); });
@@ -31,14 +31,25 @@ using FDFSimSimulationFactory = TFunction<TUniquePtr<DFSim::ISimulation>(const F
 //   Network->HostSession(Params);
 // Peers just connect the usual way. Then each peer queues its commands on its UDFSimSubsystem.
 //
-// A player who leaves ends the game for the others: lockstep cannot go on without someone's input, and the peers
-// wait for it. Rejoining and late join need a snapshot of the simulation and are not supported yet.
+// The game has PlayerCount seats and starts when Params.PlayersToStart() players have joined, on all peers at once.
+// A seat nobody plays is not waited for: the host sends its empty input, so the game goes on when a player leaves and
+// before the missing ones have arrived. A player who connects while the game runs, or comes back, takes an empty seat:
+// the host sends them a snapshot of the simulation with the messages they missed (FLateJoinBundle), in paced chunks,
+// and they continue from there level with the others. A player who connects when no seat is empty takes no part.
 UCLASS()
-class DFSIMRUNTIME_API UDFSimNetworkSubsystem : public UWorldSubsystem
+class DFSIMRUNTIME_API UDFSimNetworkSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 
 public:
+	// The join bundle is sent in pieces of this size, a few per frame, so that a big snapshot does not overrun the
+	// connection's reliable buffer
+	static constexpr int32 ChunkSize = 16 * 1024;
+	static constexpr int32 ChunksPerFrame = 4;
+
+	// A snapshot bigger than this is not sent: the player is refused instead
+	static constexpr uint32 MaxBundleSize = 32 * 1024 * 1024;
+
 	void SetSimulationFactory(FDFSimSimulationFactory InFactory) { Factory = MoveTemp(InFactory); }
 
 	// Starts waiting for players. False when this is not a listen server, a game is being hosted already, there is no
@@ -49,7 +60,7 @@ public:
 
 	[[nodiscard]] bool IsHosting() const { return Relay.IsValid(); }
 
-	// How many players have joined so far, the host included; zero when not hosting
+	// How many players are seated so far, the host included; zero when not hosting
 	[[nodiscard]] int32 NumJoined() const { return Relay.IsValid() ? Relay->NumJoined() : 0; }
 
 	// For the link: a message that arrived from that peer's connection
@@ -58,9 +69,15 @@ public:
 	// For the link: the host says the game starts
 	void BeginClientSession(ADFSimLink& Link, uint16 LocalPlayer, const FDFSimSessionParams& Params);
 
-	// UWorldSubsystem
+	// For the link: the host starts sending the bundle that joins this peer to a game in progress, and its chunks
+	void BeginLateJoin(ADFSimLink& Link, const FDFSimSessionParams& Params, int32 TotalBytes);
+	void ReceiveLateJoinChunk(ADFSimLink& Link, int32 Offset, const TArray<uint8>& Bytes);
+
+	// UTickableWorldSubsystem
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
+	virtual void Tick(float DeltaTime) override;
+	virtual TStatId GetStatId() const override;
 
 protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
@@ -75,6 +92,10 @@ private:
 	void OnLogout(AGameModeBase* GameMode, AController* Exiting);
 	void AddRemotePlayer(APlayerController& Controller);
 	void StartGame();
+	void SendLateJoin(FRemotePort& Port);
+	void SetSeatActive(uint16 Seat, bool bActive);
+	void PumpTransfers();
+	void FinishLateJoin(ADFSimLink& Link);
 
 	FDFSimSimulationFactory Factory;
 	FDFSimSessionParams HostParams;
@@ -84,6 +105,10 @@ private:
 	TUniquePtr<FHostPort> LocalPort;
 	TUniquePtr<FDFSimRelay> Relay;
 	bool bStarted = false;
+
+	// Peer side: the bundle being received while joining late
+	TUniquePtr<DFSim::FBlobAssembler> Incoming;
+	FDFSimSessionParams IncomingParams;
 
 	FDelegateHandle PostLoginHandle;
 	FDelegateHandle LogoutHandle;

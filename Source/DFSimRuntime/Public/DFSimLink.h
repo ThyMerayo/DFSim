@@ -32,4 +32,15 @@ public:
 	// Host to peer: everybody has joined, the game starts
 	UFUNCTION(Client, Reliable)
 	void ClientBeginSession(int32 LocalPlayer, const FDFSimSessionParams& Params);
+
+	// Host to peer: somebody started or stopped playing that seat
+	UFUNCTION(Client, Reliable)
+	void ClientSetPlayerActive(int32 Player, bool bActive);
+
+	// Host to a peer that joins a game in progress: the game's parameters, then TotalBytes of join bundle in chunks
+	UFUNCTION(Client, Reliable)
+	void ClientBeginLateJoin(const FDFSimSessionParams& Params, int32 TotalBytes);
+
+	UFUNCTION(Client, Reliable)
+	void ClientLateJoinChunk(int32 Offset, const TArray<uint8>& Bytes);
 };
