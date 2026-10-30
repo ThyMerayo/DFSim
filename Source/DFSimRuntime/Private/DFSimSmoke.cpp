@@ -9,7 +9,9 @@
 #include "Engine/World.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "UnrealClient.h"
 
+#include "DFSimFactoryView.h"
 #include "DFSimNetworkSubsystem.h"
 #include "DFSimSubsystem.h"
 #include "Factory/FactorySimulation.h"
@@ -81,6 +83,8 @@ namespace DFSimSmoke
 	int32 Frame = 0;
 	double FinishedAt = -1.0;
 	bool bReported = false;
+	bool bViewSpawned = false;
+	bool bShotTaken = false;
 
 	FDFSimSessionParams MakeParams()
 	{
@@ -164,6 +168,19 @@ namespace DFSimSmoke
 		}
 
 		const DFSim::FLockstepClient& Client = *Sim->GetClient();
+
+		// With -DFSimView (needs rendering, so not for the scripted runs) the factory is drawn, and -DFSimShot=<file.png>
+		// saves a screenshot of it once a few hundred ticks have run
+		if (IsFactory() && !bViewSpawned && FParse::Param(FCommandLine::Get(), TEXT("DFSimView")))
+		{
+			bViewSpawned = Sim->GetWorld()->SpawnActor<ADFSimFactoryView>() != nullptr;
+		}
+		FString ShotPath;
+		if (bViewSpawned && !bShotTaken && FParse::Value(FCommandLine::Get(), TEXT("DFSimShot="), ShotPath) && Client.GetTick() >= 250)
+		{
+			FScreenshotRequest::RequestScreenshot(ShotPath, false, false);
+			bShotTaken = true;
+		}
 		if (Client.GetTick() >= (IsLate() ? TicksToRunLate : TicksToRun) && FinishedAt < 0.0)
 		{
 			FinishedAt = FPlatformTime::Seconds();

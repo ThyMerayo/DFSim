@@ -7,9 +7,9 @@ Deterministic lockstep simulation core for a cross-platform, co-op factory game.
 | Module | Depends on | Holds |
 | --- | --- | --- |
 | `DFSimCore` | `Core` only | The simulation: plain C++ state, fixed-point math, the owned RNG, state hashing, the replay format and runner, the lockstep input queue, desync detection, the lockstep client. No `UObject`s, no floats. |
-| `DFSimRuntime` | `DFSimCore`, `Engine` | The Unreal side: a world subsystem that drives a lockstep client from the game's frames, the transport interface, an in-process loopback network and the listen-server relay. |
+| `DFSimRuntime` | `DFSimCore`, `Engine` | The Unreal side: a world subsystem that drives a lockstep client from the game's frames, the transport interface, an in-process loopback network, the listen-server relay and a view of the factory. |
 
-Still to come: more recipes and machines, rendering.
+Still to come: more recipes and machines, a player interface (placing and removing buildings), art beyond basic shapes.
 
 ## Rules for `DFSimCore`
 
@@ -102,3 +102,11 @@ Everything is saved, hashed and snapshotted, and `Load` rejects a state that cou
 `ReplayTool factory` records a random game of building and removing (aimed past the edges and at taken tiles on purpose, so refusals are part of it), snapshots the world partway, restores the bytes into another simulation and checks the rest of the game against the full run. Its output is in `golden.txt` and compared across the six builds. The factory runs on the lockstep layer like any `ISimulation`: build `FFactorySimulation` from the session seed in the factory function and queue `FCommand`s of type `EFactoryCommand`. The lockstep layer stamps who sent each command, so a building's owner is the player who asked. `Scripts/RunListenServerSmoke.py --factory` plays it over two real processes: both players keep building a miner, belt, furnace, belt and chest line, whoever's command comes first in the agreed order winning and the other's being refused alike on both; both must end with the same checksums, five buildings and ore mined, smelted and stored. With `--late` the client joins the running factory through a snapshot.
 
 Tests: `DFSim.Runtime.Factory.Game` (three players build the line in turns through the loopback network, one duplicate is refused alike by all, the hashes agree and the owners are the players who asked), `DFSim.Core.Factory.World` (the seeded terrain), `Rules` (every result of building and removing), `Flow` (a line from miner to chest tick by tick, a backed-up line, a full line, two belts into one, a full chest), `Furnace` (ore to plate to chest tick by tick, plates refused, a furnace that fills up, a miner feeding one directly) and `Save` (play in two halves through a snapshot, and every way `Load` refuses).
+
+## Viewing the factory
+
+`ADFSimFactoryView` (`DFSimFactoryView.h`) draws the running session's factory from above with the engine's basic cubes, one instanced mesh per layer: ground, ore, belts, an arrow on each building showing which way it faces, miners, furnaces, chests (taller as they fill) and the ore and plates travelling on belts. It spawns or sits in a level, makes itself the local player's view with an orthographic top-down camera, brings its own lights and fixed exposure for levels that have none, and redraws whenever the simulation has run a tick. It only reads the simulation (`GetSimulation()`), never writes it, so what is on screen can never change what is simulated.
+
+What is drawn is worked out separately from drawing: `DFSimView::BuildFactoryScene` (`DFSimFactoryScene.h`) turns the simulation into plain transforms per layer, a function of the state alone, so it is tested without rendering (`DFSim.Runtime.View.Scene`: counts per layer, arrow directions, item positions, tile-size scaling, removal). Columns run along +X and rows along +Y, so north (-Y) is up the screen.
+
+To see it: run a listen server with a rendering editor or game, for example `UnrealEditor.exe <project> /Engine/Maps/Entry?listen -game -DFSimSmoke -DFSimFactory -DFSimLate -DFSimView`, which hosts the factory smoke game alone and draws it; add `-DFSimShot=<file.png>` to save a screenshot after 250 ticks.
