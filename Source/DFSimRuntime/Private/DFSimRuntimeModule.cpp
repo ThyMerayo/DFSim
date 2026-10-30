@@ -2,4 +2,13 @@
 
 #include "Modules/ModuleManager.h"
 
-IMPLEMENT_MODULE(FDefaultModuleImpl, DFSimRuntime)
+#include "DFSimSmoke.h"
+
+class FDFSimRuntimeModule : public IModuleInterface
+{
+public:
+	virtual void StartupModule() override { DFSimSmoke::Register(); }
+	virtual void ShutdownModule() override { DFSimSmoke::Unregister(); }
+};
+
+IMPLEMENT_MODULE(FDFSimRuntimeModule, DFSimRuntime)

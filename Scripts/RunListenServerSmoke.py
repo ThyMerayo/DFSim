@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Plays a short game of the toy simulation between two real Unreal processes, a listen server and a client, and
+checks that they ran the same game: both reach the tick limit, nobody halted on a desync, and the checksum of an
+early checkpoint and the commands up to it are the same on both.
+
+    python Scripts/RunListenServerSmoke.py --engine D:/dev/UnrealEngine --project D:/dev/AssetInspectorGit/AssetInspectorGit.uproject
+
+The processes run with -DFSimSmoke, which makes DFSimRuntime host or join and queue commands by itself (see
+Source/DFSimRuntime/Private/DFSimSmoke.cpp). Build the editor target first. Exits 0 when the game agrees.
+"""
+
+import argparse
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+MAP = "/Engine/Maps/Entry"
+RESULT = re.compile(r"RESULT player=(\d+) tick=(\d+) halted=(\d) verified=(\d+) checksum=([0-9a-f]+) commands=(\d+)")
+
+
+def launch(exe: Path, project: Path, log: Path, args: list[str]) -> subprocess.Popen:
+    command = [str(exe), str(project)] + args + ["-game", "-nullrhi", "-nosound", "-unattended", "-DFSimSmoke", f"-abslog={log}"]
+    return subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def result_of(log: Path):
+    if not log.exists():
+        return None
+    for line in log.read_text(errors="replace").splitlines():
+        match = RESULT.search(line)
+        if match:
+            return tuple(match.groups())
+    return None
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--engine", required=True, type=Path)
+    parser.add_argument("--project", required=True, type=Path)
+    parser.add_argument("--port", default=7777, type=int)
+    parser.add_argument("--timeout", default=180, type=int, help="seconds to wait for the game to finish")
+    options = parser.parse_args()
+
+    exe = options.engine / "Engine" / "Binaries" / "Win64" / "UnrealEditor-Cmd.exe"
+    if not exe.exists():
+        print(f"missing {exe}", file=sys.stderr)
+        return 2
+
+    folder = Path(tempfile.mkdtemp(prefix="dfsim_smoke_"))
+    host_log, client_log = folder / "host.log", folder / "client.log"
+    host = launch(exe, options.project, host_log, [f"{MAP}?listen", f"-port={options.port}"])
+    time.sleep(15)
+    client = launch(exe, options.project, client_log, [MAP, f"-ExecCmds=open 127.0.0.1:{options.port}"])
+
+    deadline = time.time() + options.timeout
+    while time.time() < deadline and (host.poll() is None or client.poll() is None):
+        time.sleep(1)
+    for process in (host, client):
+        if process.poll() is None:
+            process.kill()
+
+    host_result, client_result = result_of(host_log), result_of(client_log)
+    print(f"logs: {folder}")
+    print(f"host:   {host_result}")
+    print(f"client: {client_result}")
+    if host_result is None or client_result is None:
+        print("FAIL: a peer never reported; see the logs", file=sys.stderr)
+        return 1
+
+    problems = []
+    for name, (player, tick, halted, verified, checksum, commands) in (("host", host_result), ("client", client_result)):
+        if int(tick) < 300:
+            problems.append(f"{name} stopped at tick {tick}")
+        if halted != "0":
+            problems.append(f"{name} halted on a desync")
+        if int(verified) < 270:
+            problems.append(f"{name} verified only {verified} ticks")
+    if host_result[4] != client_result[4] or int(host_result[4], 16) == 0:
+        problems.append("the checksums differ or are missing")
+    if host_result[5] != client_result[5]:
+        problems.append("the commands differ")
+    if host_result[0] == client_result[0]:
+        problems.append("both peers are the same player")
+    for problem in problems:
+        print("FAIL:", problem, file=sys.stderr)
+    if not problems:
+        print("OK: both peers ran the same game")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
