@@ -7,9 +7,9 @@ Deterministic lockstep simulation core for a cross-platform, co-op factory game.
 | Module | Depends on | Holds |
 | --- | --- | --- |
 | `DFSimCore` | `Core` only | The simulation: plain C++ state, fixed-point math, the owned RNG, state hashing, the replay format and runner, the lockstep input queue, desync detection, the lockstep client. No `UObject`s, no floats. |
-| `DFSimRuntime` | `DFSimCore`, `Engine` | The Unreal side: a world subsystem that drives a lockstep client from the game's frames, the transport interface and an in-process loopback network. |
+| `DFSimRuntime` | `DFSimCore`, `Engine` | The Unreal side: a world subsystem that drives a lockstep client from the game's frames, the transport interface, an in-process loopback network and the listen-server relay. |
 
-Still to come: the listen-server transport, rendering, snapshots for late join.
+Still to come: rendering, snapshots for late join.
 
 ## Rules for `DFSimCore`
 
@@ -62,3 +62,11 @@ Real time only decides when a tick runs. `FTickClock` (`Lockstep/TickClock.h`) t
 `UDFSimSubsystem` (`DFSimRuntime`) is the world subsystem around the client. The game calls `StartSession` with the config, its `ISimulation` and an `IDFSimTransport`, then `QueueCommand` for its player; the subsystem advances the session every frame (`AdvanceSession` does the same from a custom loop or a test), sends what the client produces through the transport and fires `OnDesync` once with the report. The transport must be reliable, may reorder and duplicate, and calls `ReceiveMessage(From, Bytes)` with the player taken from its connection. `FDFSimLoopbackNetwork` connects several subsystems inside one process for tests and local experiments.
 
 Tests: `DFSim.Core.Client.*` (clock, peers over a reordering network, waiting for a stalled peer, desync, message refusals) and `DFSim.Runtime.Subsystem.*` (sessions over the loopback network, desync notification).
+
+## Listen-server relay
+
+For a co-op game one player hosts and the others connect the usual way, so it runs over whatever the engine connects over (platform sessions, NAT traversal) on every platform. The host is player 0 and relays: every peer sends its messages to the host, which hands them to all the others. `FDFSimRelay` is that hub as plain C++. Besides routing it keeps one peer from harming the rest: the player in a message must be the player whose connection it arrived on, so nobody speaks for somebody else, and oversized or malformed messages (`MaxMessageSize`, protocol header) are dropped. Clients also verify the sender again in `FLockstepClient::Receive`.
+
+`UDFSimNetworkSubsystem` wires it into a world. On every peer set the simulation factory (`SetSimulationFactory`); on the host, which must be a listen server and plays, call `HostSession(FDFSimSessionParams)`. For each player who joins the host spawns an `ADFSimLink`, a replicated actor owned by that player's controller whose reliable RPCs carry the messages on that player's connection. When `PlayerCount` players have joined, every peer is told to start with the same parameters (rate, input delay, checksum interval, seed) and the host starts too; each peer then queues commands on its `UDFSimSubsystem`. Dedicated servers, rejoining and late join (which needs a snapshot of the simulation) are not supported yet, and a player who leaves leaves the others waiting for their input.
+
+Tests: `DFSim.Runtime.Relay.*` cover the routing and refusals of the relay and the session parameters. The link and the subsystem need a real listen server and are not covered by automation tests yet.

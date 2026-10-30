@@ -1,0 +1,46 @@
+// Copyright Diego Merayo Merayo. All Rights Reserved
+
+#include "DFSimLink.h"
+
+#include "DFSimNetworkSubsystem.h"
+#include "DFSimRelay.h"
+#include "DFSimSubsystem.h"
+
+ADFSimLink::ADFSimLink()
+{
+	bReplicates = true;
+	bOnlyRelevantToOwner = true;
+	bAlwaysRelevant = false;
+	SetReplicatingMovement(false);
+	PrimaryActorTick.bCanEverTick = false;
+}
+
+bool ADFSimLink::ServerSendMessage_Validate(const TArray<uint8>& Message)
+{
+	// Returning false disconnects a peer that sends what the protocol never does
+	return Message.Num() <= FDFSimRelay::MaxMessageSize;
+}
+
+void ADFSimLink::ServerSendMessage_Implementation(const TArray<uint8>& Message)
+{
+	if (UDFSimNetworkSubsystem* Network = UWorld::GetSubsystem<UDFSimNetworkSubsystem>(GetWorld()))
+	{
+		Network->ForwardFromLink(*this, Message);
+	}
+}
+
+void ADFSimLink::ClientReceiveMessage_Implementation(int32 From, const TArray<uint8>& Message)
+{
+	if (UDFSimSubsystem* Sim = UWorld::GetSubsystem<UDFSimSubsystem>(GetWorld()))
+	{
+		(void)Sim->ReceiveMessage(static_cast<uint16>(From), Message);
+	}
+}
+
+void ADFSimLink::ClientBeginSession_Implementation(int32 LocalPlayer, const FDFSimSessionParams& Params)
+{
+	if (UDFSimNetworkSubsystem* Network = UWorld::GetSubsystem<UDFSimNetworkSubsystem>(GetWorld()))
+	{
+		Network->BeginClientSession(*this, static_cast<uint16>(LocalPlayer), Params);
+	}
+}
