@@ -22,7 +22,7 @@ RESULT = re.compile(r"RESULT player=(\d+) tick=(\d+) halted=(\d) verified=(\d+) 
 
 
 def launch(exe: Path, project: Path, log: Path, args: list[str]) -> subprocess.Popen:
-    command = [str(exe), str(project)] + args + ["-game", "-nullrhi", "-nosound", "-unattended", "-DFSimSmoke", f"-abslog={log}"]
+    command = [str(exe), str(project)] + args + ["-game", "-nullrhi", "-nosplash", "-nosound", "-unattended", "-DFSimSmoke", f"-abslog={log}"]
     return subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
