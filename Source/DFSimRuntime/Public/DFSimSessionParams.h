@@ -14,9 +14,14 @@ struct DFSIMRUNTIME_API FDFSimSessionParams
 {
 	GENERATED_BODY()
 
-	// How many players the game waits for, the host included; it starts when they have all joined
+	// How many seats the game has, the host's included
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DFSim")
 	int32 PlayerCount = 2;
+
+	// How many players the game waits for before it starts, the host included; zero means all of them. The other
+	// seats are empty, played by nobody, until a player joins late; see UDFSimNetworkSubsystem.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DFSim")
+	int32 MinPlayers = 0;
 
 	// Ticks between issuing a command and running it; it must cover the network latency
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DFSim")
@@ -39,7 +44,13 @@ struct DFSIMRUNTIME_API FDFSimSessionParams
 	int64 Seed = 0;
 
 	// Whether the values can run a game
-	[[nodiscard]] bool IsValid() const { return PlayerCount >= 1 && PlayerCount <= 0xffff && InputDelay >= 0 && ChecksumInterval >= 1 && TickRate >= 1 && MaxCatchUp >= 1; }
+	[[nodiscard]] bool IsValid() const
+	{
+		return PlayerCount >= 1 && PlayerCount <= 0xffff && MinPlayers >= 0 && MinPlayers <= PlayerCount && InputDelay >= 0 && ChecksumInterval >= 1 && TickRate >= 1 && MaxCatchUp >= 1;
+	}
+
+	// How many players must have joined for the game to start
+	[[nodiscard]] int32 PlayersToStart() const { return MinPlayers > 0 ? MinPlayers : PlayerCount; }
 
 	[[nodiscard]] DFSim::FLockstepConfig ToConfig(uint16 LocalPlayer) const
 	{

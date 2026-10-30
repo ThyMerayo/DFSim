@@ -37,6 +37,30 @@ void ADFSimLink::ClientReceiveMessage_Implementation(int32 From, const TArray<ui
 	}
 }
 
+void ADFSimLink::ClientSetPlayerActive_Implementation(int32 Player, bool bActive)
+{
+	if (UDFSimSubsystem* Sim = UWorld::GetSubsystem<UDFSimSubsystem>(GetWorld()))
+	{
+		Sim->SetPlayerActive(static_cast<uint16>(Player), bActive);
+	}
+}
+
+void ADFSimLink::ClientBeginLateJoin_Implementation(const FDFSimSessionParams& Params, int32 TotalBytes)
+{
+	if (UDFSimNetworkSubsystem* Network = UWorld::GetSubsystem<UDFSimNetworkSubsystem>(GetWorld()))
+	{
+		Network->BeginLateJoin(*this, Params, TotalBytes);
+	}
+}
+
+void ADFSimLink::ClientLateJoinChunk_Implementation(int32 Offset, const TArray<uint8>& Bytes)
+{
+	if (UDFSimNetworkSubsystem* Network = UWorld::GetSubsystem<UDFSimNetworkSubsystem>(GetWorld()))
+	{
+		Network->ReceiveLateJoinChunk(*this, Offset, Bytes);
+	}
+}
+
 void ADFSimLink::ClientBeginSession_Implementation(int32 LocalPlayer, const FDFSimSessionParams& Params)
 {
 	if (UDFSimNetworkSubsystem* Network = UWorld::GetSubsystem<UDFSimNetworkSubsystem>(GetWorld()))

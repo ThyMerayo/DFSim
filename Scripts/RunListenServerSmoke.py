@@ -42,6 +42,7 @@ def main() -> int:
     parser.add_argument("--project", required=True, type=Path)
     parser.add_argument("--port", default=7777, type=int)
     parser.add_argument("--timeout", default=180, type=int, help="seconds to wait for the game to finish")
+    parser.add_argument("--late", action="store_true", help="the host starts alone and the client joins the game in progress")
     options = parser.parse_args()
 
     exe = options.engine / "Engine" / "Binaries" / "Win64" / "UnrealEditor-Cmd.exe"
@@ -51,9 +52,10 @@ def main() -> int:
 
     folder = Path(tempfile.mkdtemp(prefix="dfsim_smoke_"))
     host_log, client_log = folder / "host.log", folder / "client.log"
-    host = launch(exe, options.project, host_log, [f"{MAP}?listen", f"-port={options.port}"])
-    time.sleep(15)
-    client = launch(exe, options.project, client_log, [MAP, f"-ExecCmds=open 127.0.0.1:{options.port}"])
+    extra = ["-DFSimLate"] if options.late else []
+    host = launch(exe, options.project, host_log, [f"{MAP}?listen", f"-port={options.port}", *extra])
+    time.sleep(25 if options.late else 15)
+    client = launch(exe, options.project, client_log, [MAP, f"-ExecCmds=open 127.0.0.1:{options.port}", *extra])
 
     deadline = time.time() + options.timeout
     while time.time() < deadline and (host.poll() is None or client.poll() is None):
@@ -71,17 +73,25 @@ def main() -> int:
         return 1
 
     problems = []
+    ticks, verified_min = (1500, 1400) if options.late else (300, 270)
     for name, (player, tick, halted, verified, checksum, commands) in (("host", host_result), ("client", client_result)):
-        if int(tick) < 300:
+        if int(tick) < ticks:
             problems.append(f"{name} stopped at tick {tick}")
         if halted != "0":
             problems.append(f"{name} halted on a desync")
-        if int(verified) < 270:
+        if int(verified) < verified_min:
             problems.append(f"{name} verified only {verified} ticks")
-    if host_result[4] != client_result[4] or int(host_result[4], 16) == 0:
-        problems.append("the checksums differ or are missing")
-    if host_result[5] != client_result[5]:
-        problems.append("the commands differ")
+    if options.late:
+        # A late joiner has no replay from tick zero; the detectors comparing both peers' hashes are the check
+        joined = re.search(r"Joined the game in progress as player (\d+) at tick (\d+)", client_log.read_text(errors="replace")) if client_log.exists() else None
+        print(f"joined: {joined.group(0) if joined else None}")
+        if not joined or int(joined.group(2)) == 0:
+            problems.append("the client did not join a game in progress")
+    else:
+        if host_result[4] != client_result[4] or int(host_result[4], 16) == 0:
+            problems.append("the checksums differ or are missing")
+        if host_result[5] != client_result[5]:
+            problems.append("the commands differ")
     if host_result[0] == client_result[0]:
         problems.append("both peers are the same player")
     for problem in problems:

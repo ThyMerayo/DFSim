@@ -6,13 +6,16 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/PlayerController.h"
 
+#include "DFSimLateJoin.h"
 #include "DFSimLink.h"
 #include "DFSimSubsystem.h"
 #include "DFSimTransport.h"
+#include "Snapshot/LateJoinBundle.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogDFSimNet, Log, All);
 
-// The relay's way to a remote peer: its link
+// The relay's way to a remote peer: its link. While the peer is being sent its join bundle everything else for it waits
+// in order, because the bundle must be complete before the first message that continues from it.
 class UDFSimNetworkSubsystem::FRemotePort : public IDFSimRelayPort
 {
 public:
@@ -20,15 +23,91 @@ public:
 
 	virtual void Deliver(uint16 From, TConstArrayView<uint8> Message) override
 	{
-		if (ADFSimLink* Target = Link.Get())
+		FHeld Held;
+		Held.From = From;
+		Held.Bytes = TArray<uint8>(Message.GetData(), Message.Num());
+		Send(Held);
+	}
+
+	void SetSeatActive(uint16 Seat, bool bActive)
+	{
+		FHeld Held;
+		Held.bControl = true;
+		Held.From = Seat;
+		Held.bActive = bActive;
+		Send(Held);
+	}
+
+	// Sends some of the chunks of the bundle and, with the last, everything that waited
+	void Pump(int32 MaxChunks)
+	{
+		ADFSimLink* Target = Link.Get();
+		for (int32 Count = 0; bTransferring && Count < MaxChunks; ++Count)
 		{
-			Target->ClientReceiveMessage(From, TArray<uint8>(Message.GetData(), Message.Num()));
+			if (Target != nullptr)
+			{
+				Target->ClientLateJoinChunk(Offset, Chunks[NextChunk]);
+			}
+			Offset += Chunks[NextChunk].Num();
+			if (++NextChunk >= Chunks.Num())
+			{
+				bTransferring = false;
+				Chunks.Reset();
+				for (const FHeld& Held : Waiting)
+				{
+					Dispatch(Held);
+				}
+				Waiting.Reset();
+			}
 		}
 	}
 
 	TWeakObjectPtr<ADFSimLink> Link;
 	TWeakObjectPtr<AController> Controller;
 	uint16 Player = 0;
+
+	bool bTransferring = false;
+	TArray<TArray<uint8>> Chunks;
+	int32 NextChunk = 0;
+	int32 Offset = 0;
+
+private:
+	struct FHeld
+	{
+		bool bControl = false;
+		bool bActive = false;
+		uint16 From = 0;
+		TArray<uint8> Bytes;
+	};
+
+	void Send(const FHeld& Held)
+	{
+		if (bTransferring)
+		{
+			Waiting.Add(Held);
+		}
+		else
+		{
+			Dispatch(Held);
+		}
+	}
+
+	void Dispatch(const FHeld& Held)
+	{
+		if (ADFSimLink* Target = Link.Get())
+		{
+			if (Held.bControl)
+			{
+				Target->ClientSetPlayerActive(Held.From, Held.bActive);
+			}
+			else
+			{
+				Target->ClientReceiveMessage(Held.From, Held.Bytes);
+			}
+		}
+	}
+
+	TArray<FHeld> Waiting;
 };
 
 // The relay's way to the host's own game
@@ -94,9 +173,35 @@ void UDFSimNetworkSubsystem::Deinitialize()
 	Super::Deinitialize();
 }
 
+TStatId UDFSimNetworkSubsystem::GetStatId() const
+{
+	RETURN_QUICK_DECLARE_CYCLE_STAT(UDFSimNetworkSubsystem, STATGROUP_Tickables);
+}
+
 bool UDFSimNetworkSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
 	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
+}
+
+void UDFSimNetworkSubsystem::Tick(float DeltaTime)
+{
+	if (!Relay.IsValid() || !bStarted)
+	{
+		return;
+	}
+	const UDFSimSubsystem* Sim = UWorld::GetSubsystem<UDFSimSubsystem>(GetWorld());
+	const DFSim::FLockstepClient* Client = Sim != nullptr ? Sim->GetClient() : nullptr;
+	if (Client != nullptr)
+	{
+		// The empty seats send nothing themselves: the host sends their empty input for every tick it has issued its own
+		if (Client->GetNextIssue() > 0)
+		{
+			Relay->ProxyEmpty(Client->GetNextIssue() - 1);
+		}
+		// A player who joins from now on starts at this tick or later
+		Relay->PruneBefore(Client->GetTick());
+	}
+	PumpTransfers();
 }
 
 bool UDFSimNetworkSubsystem::HostSession(const FDFSimSessionParams& Params)
@@ -110,7 +215,7 @@ bool UDFSimNetworkSubsystem::HostSession(const FDFSimSessionParams& Params)
 
 	HostParams = Params;
 	bStarted = false;
-	Relay = MakeUnique<FDFSimRelay>(static_cast<uint16>(Params.PlayerCount));
+	Relay = MakeUnique<FDFSimRelay>(static_cast<uint16>(Params.PlayerCount), static_cast<uint32>(Params.InputDelay));
 	LocalPort = MakeUnique<FHostPort>(*Sim);
 	const int32 HostPlayer = Relay->Join(*LocalPort);
 	check(HostPlayer == 0);
@@ -123,7 +228,7 @@ bool UDFSimNetworkSubsystem::HostSession(const FDFSimSessionParams& Params)
 			AddRemotePlayer(*Controller);
 		}
 	}
-	if (!bStarted && Relay->IsFull())
+	if (!bStarted && Relay->NumJoined() >= Params.PlayersToStart())
 	{
 		StartGame();
 	}
@@ -180,12 +285,64 @@ void UDFSimNetworkSubsystem::BeginClientSession(ADFSimLink& Link, uint16 LocalPl
 	}
 }
 
+void UDFSimNetworkSubsystem::BeginLateJoin(ADFSimLink& Link, const FDFSimSessionParams& Params, int32 TotalBytes)
+{
+	Incoming.Reset();
+	if (!Factory || !Params.IsValid() || TotalBytes <= 0)
+	{
+		UE_LOG(LogDFSimNet, Error, TEXT("The host is sending a game in progress but this peer cannot join it: no simulation factory, or a bad description"));
+		return;
+	}
+	Incoming = MakeUnique<DFSim::FBlobAssembler>(static_cast<uint32>(TotalBytes), MaxBundleSize);
+	IncomingParams = Params;
+	if (!Incoming->IsValid())
+	{
+		UE_LOG(LogDFSimNet, Error, TEXT("The game in progress is too big to join (%d bytes)"), TotalBytes);
+		Incoming.Reset();
+	}
+}
+
+void UDFSimNetworkSubsystem::ReceiveLateJoinChunk(ADFSimLink& Link, int32 Offset, const TArray<uint8>& Bytes)
+{
+	if (!Incoming.IsValid())
+	{
+		return;
+	}
+	if (Offset < 0 || !Incoming->Add(static_cast<uint32>(Offset), Bytes.GetData(), Bytes.Num()))
+	{
+		UE_LOG(LogDFSimNet, Error, TEXT("A piece of the game in progress is out of place: cannot join"));
+		Incoming.Reset();
+		return;
+	}
+	if (Incoming->IsComplete())
+	{
+		FinishLateJoin(Link);
+	}
+}
+
+void UDFSimNetworkSubsystem::FinishLateJoin(ADFSimLink& Link)
+{
+	DFSim::FByteReader Reader(Incoming->GetBytes());
+	DFSim::FLateJoinBundle Bundle;
+	const bool bRead = DFSim::FLateJoinBundle::Read(Reader, Bundle);
+	const FDFSimSessionParams Params = IncomingParams;
+	Incoming.Reset();
+
+	UDFSimSubsystem* Sim = UWorld::GetSubsystem<UDFSimSubsystem>(GetWorld());
+	if (!bRead || Sim == nullptr || Bundle.Player >= Params.PlayerCount || !Sim->StartLateJoinedSession(Params.ToConfig(Bundle.Player), Factory(Params), MakeShared<FLinkTransport>(Link), Bundle))
+	{
+		UE_LOG(LogDFSimNet, Error, TEXT("Could not join the game in progress: the bundle is damaged or does not match this peer's simulation"));
+		return;
+	}
+	UE_LOG(LogDFSimNet, Display, TEXT("Joined the game in progress as player %d at tick %u"), Bundle.Player, Bundle.Snapshot.Tick);
+}
+
 void UDFSimNetworkSubsystem::OnPostLogin(AGameModeBase* GameMode, APlayerController* NewPlayer)
 {
 	if (GameMode != nullptr && GameMode->GetWorld() == GetWorld() && NewPlayer != nullptr && Relay.IsValid() && !NewPlayer->IsLocalController())
 	{
 		AddRemotePlayer(*NewPlayer);
-		if (!bStarted && Relay->IsFull())
+		if (!bStarted && Relay->NumJoined() >= HostParams.PlayersToStart())
 		{
 			StartGame();
 		}
@@ -198,15 +355,22 @@ void UDFSimNetworkSubsystem::OnLogout(AGameModeBase* GameMode, AController* Exit
 	{
 		return;
 	}
-	for (const TUniquePtr<FRemotePort>& Port : RemotePorts)
+	for (int32 Index = RemotePorts.Num() - 1; Index >= 0; --Index)
 	{
-		if (Port->Controller.Get() == Exiting)
+		FRemotePort& Port = *RemotePorts[Index];
+		if (Port.Controller.Get() == Exiting)
 		{
-			UE_LOG(LogDFSimNet, Warning, TEXT("Player %d left: the others wait for their input"), Port->Player);
-			Relay->Leave(Port->Player);
-			if (ADFSimLink* Link = Port->Link.Get())
+			const uint16 Seat = Port.Player;
+			UE_LOG(LogDFSimNet, Warning, TEXT("Player %d left: the host plays their seat empty until somebody joins"), Seat);
+			Relay->Leave(Seat);
+			if (ADFSimLink* Link = Port.Link.Get())
 			{
 				Link->Destroy();
+			}
+			RemotePorts.RemoveAt(Index);
+			if (bStarted)
+			{
+				SetSeatActive(Seat, false);
 			}
 		}
 	}
@@ -214,9 +378,9 @@ void UDFSimNetworkSubsystem::OnLogout(AGameModeBase* GameMode, AController* Exit
 
 void UDFSimNetworkSubsystem::AddRemotePlayer(APlayerController& Controller)
 {
-	if (bStarted || Relay->IsFull())
+	if (Relay->IsFull())
 	{
-		UE_LOG(LogDFSimNet, Warning, TEXT("A player joined a game that is full or running; they take no part in it"));
+		UE_LOG(LogDFSimNet, Warning, TEXT("A player joined a game with no empty seat; they take no part in it"));
 		return;
 	}
 
@@ -231,7 +395,13 @@ void UDFSimNetworkSubsystem::AddRemotePlayer(APlayerController& Controller)
 	const int32 Player = Relay->Join(*Port);
 	check(Player != INDEX_NONE);
 	Port->Player = static_cast<uint16>(Player);
+	FRemotePort& Added = *Port;
 	RemotePorts.Add(MoveTemp(Port));
+
+	if (bStarted)
+	{
+		SendLateJoin(Added);
+	}
 }
 
 void UDFSimNetworkSubsystem::StartGame()
@@ -251,5 +421,73 @@ void UDFSimNetworkSubsystem::StartGame()
 	if (Sim == nullptr || !Sim->StartSession(HostParams.ToConfig(0), Factory(HostParams), MakeShared<FHostTransport>(*Relay)))
 	{
 		UE_LOG(LogDFSimNet, Error, TEXT("The host could not start its own session"));
+		return;
+	}
+
+	// The seats nobody sits in are not waited for
+	for (int32 Seat = 0; Seat < Relay->NumSeats(); ++Seat)
+	{
+		if (!Relay->IsOccupied(static_cast<uint16>(Seat)))
+		{
+			SetSeatActive(static_cast<uint16>(Seat), false);
+		}
+	}
+}
+
+void UDFSimNetworkSubsystem::SendLateJoin(FRemotePort& Port)
+{
+	ADFSimLink* Link = Port.Link.Get();
+	UDFSimSubsystem* Sim = UWorld::GetSubsystem<UDFSimSubsystem>(GetWorld());
+	const DFSim::FLockstepClient* Client = Sim != nullptr ? Sim->GetClient() : nullptr;
+	if (Link == nullptr || Client == nullptr || Sim->GetSimulation() == nullptr)
+	{
+		return;
+	}
+
+	// The simulation as it stands between ticks, and what the others have sent for this tick and later
+	const DFSim::FLateJoinBundle Bundle = MakeLateJoinBundle(*Relay, *Sim->GetSimulation(), HostParams.SimVersion, Port.Player);
+
+	DFSim::FByteWriter Writer;
+	Bundle.Write(Writer);
+	if (static_cast<uint32>(Writer.Bytes.Num()) > MaxBundleSize)
+	{
+		UE_LOG(LogDFSimNet, Warning, TEXT("The game in progress is too big to send (%d bytes); the player takes no part in it"), Writer.Bytes.Num());
+		Relay->Leave(Port.Player);
+		Link->Destroy();
+		RemotePorts.RemoveAll([&Port](const TUniquePtr<FRemotePort>& Other) { return Other.Get() == &Port; });
+		return;
+	}
+
+	UE_LOG(LogDFSimNet, Display, TEXT("Player %d joins at tick %u: %d bytes of snapshot and %d messages"), Port.Player, Bundle.Snapshot.Tick, Writer.Bytes.Num(), Bundle.Messages.Num());
+	DFSim::SplitBlob(Writer.Bytes, ChunkSize, Port.Chunks);
+	Port.NextChunk = 0;
+	Port.Offset = 0;
+	Port.bTransferring = true;
+	Link->ClientBeginLateJoin(HostParams, Writer.Bytes.Num());
+
+	SetSeatActive(Port.Player, true);
+}
+
+void UDFSimNetworkSubsystem::SetSeatActive(uint16 Seat, bool bActive)
+{
+	if (UDFSimSubsystem* Sim = UWorld::GetSubsystem<UDFSimSubsystem>(GetWorld()))
+	{
+		Sim->SetPlayerActive(Seat, bActive);
+	}
+	for (const TUniquePtr<FRemotePort>& Port : RemotePorts)
+	{
+		// The peer that took the seat learns who plays from its bundle
+		if (Port->Player != Seat || !bActive)
+		{
+			Port->SetSeatActive(Seat, bActive);
+		}
+	}
+}
+
+void UDFSimNetworkSubsystem::PumpTransfers()
+{
+	for (const TUniquePtr<FRemotePort>& Port : RemotePorts)
+	{
+		Port->Pump(ChunksPerFrame);
 	}
 }

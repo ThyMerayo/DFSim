@@ -17,6 +17,34 @@ bool UDFSimSubsystem::StartSession(const DFSim::FLockstepConfig& Config, TUnique
 	return true;
 }
 
+bool UDFSimSubsystem::StartLateJoinedSession(
+	const DFSim::FLockstepConfig& Config, TUniquePtr<DFSim::ISimulation> InSimulation, TSharedRef<IDFSimTransport> InTransport, const DFSim::FLateJoinBundle& Bundle)
+{
+	if (Client.IsValid() || !InSimulation.IsValid() || Config.PlayerCount == 0 || Config.LocalPlayer >= Config.PlayerCount || Config.TickRate == 0 || Bundle.Player != Config.LocalPlayer
+		|| Bundle.Active.Num() != Config.PlayerCount || !Bundle.Snapshot.Restore(*InSimulation, Config.SimVersion))
+	{
+		return false;
+	}
+	Simulation = MoveTemp(InSimulation);
+	Transport = InTransport;
+	Client = MakeUnique<DFSim::FLockstepClient>(Config, *Simulation, DFSim::FLateJoin{ Bundle.Snapshot.Tick, Bundle.NextIssue });
+	bDesyncBroadcast = false;
+	if (!Bundle.Prime(*Client))
+	{
+		StopSession();
+		return false;
+	}
+	return true;
+}
+
+void UDFSimSubsystem::SetPlayerActive(uint16 Player, bool bActive)
+{
+	if (Client.IsValid())
+	{
+		Client->SetPlayerActive(Player, bActive);
+	}
+}
+
 void UDFSimSubsystem::StopSession()
 {
 	Client.Reset();
