@@ -9,7 +9,7 @@ Deterministic lockstep simulation core for a cross-platform, co-op factory game.
 | `DFSimCore` | `Core` only | The simulation: plain C++ state, fixed-point math, the owned RNG, state hashing, the replay format and runner, the lockstep input queue, desync detection, the lockstep client. No `UObject`s, no floats. |
 | `DFSimRuntime` | `DFSimCore`, `Engine` | The Unreal side: a world subsystem that drives a lockstep client from the game's frames, the transport interface, an in-process loopback network and the listen-server relay. |
 
-Still to come: the factory simulation itself, rendering.
+Still to come: what the buildings do each tick (items, belts, machines), rendering.
 
 ## Rules for `DFSimCore`
 
@@ -79,7 +79,7 @@ A simulation can write its whole state and read it back: `ISimulation::Save`, `L
 
 `RunReplay` takes a start and an end tick, so a replay can be played from a snapshot: its first checksum is `Replay.Checksums[StartTick / ChecksumInterval]`. `ReplayTool snapshot` records a game, snapshots the simulation partway, restores the bytes into another simulation and checks that the rest of the game gives the checksums of the full run; its output, snapshot bytes and hash included, is in `golden.txt` and compared across compilers.
 
-The toy simulation implements all of it; the factory simulation will have to, and its first tests are the same ones: a snapshot taken anywhere must restore to the same hash and play on identically.
+The toy simulation and the factory simulation implement all of it, and both have the same tests: a snapshot taken anywhere must restore to the same hash and play on identically.
 
 ## Late join, rejoin and empty seats
 
@@ -88,3 +88,13 @@ The game has `PlayerCount` seats and starts when `MinPlayers` of them are taken 
 A player who connects while the game runs, or comes back, takes the lowest empty seat. The host sends an `FLateJoinBundle` (`Snapshot/LateJoinBundle.h`): the seat, the first tick the player must send input for, who plays which seat, an `FSnapshot` of its own simulation between ticks, and the messages the relay passed on for that tick and later (the relay remembers them from the host's tick on). The bundle goes in 16 KiB chunks, four a frame, so a big snapshot cannot overrun the connection's reliable buffer (`FBlobAssembler` puts it together and refuses anything out of order, past the announced size or over the limit), and everything else for that peer waits in order until it is complete. The new client starts at the snapshot's tick (`FLateJoin`: queue, detector and `NextIssue` start there), catches up with the messages, and from then is level with the others. It has no replay from tick zero: the host's replay is the record of the game.
 
 `Scripts/RunListenServerSmoke.py --late` checks this over real processes: the host starts alone (`MinPlayers` 1), a client connects about 25 seconds later and joins the game in progress, and both play to tick 1500 with their detectors verifying each other's hashes. Tests: `DFSim.Core.LateJoin.*` (late start of queue and detector, active seats, chunks, bundle format and rejections) and `DFSim.Runtime.LateJoin.*` / `Relay.Seats` (a whole game in one process through the relay: a third player joins through the bytes and chunks, plays a command, a player leaves).
+
+## The factory simulation
+
+`FFactorySimulation` (`Factory/FactorySimulation.h`) is the game itself, built up in steps. So far it is the world and the rules of building; what the buildings do each tick comes next.
+
+The world is a grid of `Width` by `Height` tiles addressed by column and row, all integers, so there is nothing to round. Each tile has terrain (whether there is ore under it, laid out from the seed as a few diamond-shaped deposits) and what stands on it: nothing, belt, miner, furnace or chest, with the way it faces and the player who built it. Two commands exist (`EFactoryCommand`): `Place` (X, Y, building, direction) and `Remove` (X, Y). A command is refused, leaving the world as it was, when it is off the map, names a building or direction that does not exist, lands on a taken tile, puts a miner where there is no ore, takes down an empty tile or is unknown; the result is an `EFactoryResult`, and `Step` counts the refusals in the state, so a peer that refuses differently diverges at the next checkpoint. Commands run in the order the lockstep layer agreed on, and every tick advances the clock, with commands or without.
+
+Everything is saved, hashed and snapshotted, and `Load` rejects a state that could not have been saved: unknown buildings or directions, a miner on bare ground, an empty tile with an owner or a facing, a world of another size. One state has one byte sequence. When the layout, the rules or the format change, `FFactorySimulation::Version` goes up.
+
+`ReplayTool factory` records a random game of building and removing (aimed past the edges and at taken tiles on purpose, so refusals are part of it), snapshots the world partway, restores the bytes into another simulation and checks the rest of the game against the full run. Its output is in `golden.txt` and compared across the six builds. Tests: `DFSim.Core.Factory.World` (the seeded terrain), `Rules` (every result of building and removing) and `Save` (play in two halves through a snapshot, and every way `Load` refuses).
