@@ -12,6 +12,7 @@
 
 #include "DFSimNetworkSubsystem.h"
 #include "DFSimSubsystem.h"
+#include "Factory/FactorySimulation.h"
 #include "Testing/ToySimulation.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogDFSimSmoke, Log, All);
@@ -30,6 +31,51 @@ namespace DFSimSmoke
 		return FParse::Param(FCommandLine::Get(), TEXT("DFSimLate"));
 	}
 
+	// With -DFSimFactory the game is the factory simulation instead of the toy one: both players keep building the same
+	// line of miner, belt, furnace, belt and chest, whoever's command comes first in the agreed order winning
+	bool IsFactory()
+	{
+		return FParse::Param(FCommandLine::Get(), TEXT("DFSimFactory"));
+	}
+
+	constexpr uint64 GameSeed = 12345;
+	constexpr int32 LineLength = 5;
+
+	// Where the line goes: the first ore tile with room for it to the east, found in a world of the game's seed
+	bool FindLineStart(int32& OutX, int32& OutY)
+	{
+		const DFSim::FFactorySimulation World(GameSeed);
+		for (int32 Y = 0; Y < DFSim::FFactorySimulation::Height; ++Y)
+		{
+			for (int32 X = 0; X + LineLength <= DFSim::FFactorySimulation::Width; ++X)
+			{
+				if (World.GetTile(X, Y).Ore != 0)
+				{
+					OutX = X;
+					OutY = Y;
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	// The Step-th building of the line, east-facing
+	DFSim::FCommand LineCommand(int32 Step)
+	{
+		static constexpr DFSim::EBuilding Line[LineLength] = { DFSim::EBuilding::Miner, DFSim::EBuilding::Belt, DFSim::EBuilding::Furnace, DFSim::EBuilding::Belt, DFSim::EBuilding::Chest };
+		int32 X = 0;
+		int32 Y = 0;
+		(void)FindLineStart(X, Y);
+		DFSim::FCommand Command;
+		Command.Type = static_cast<uint16>(DFSim::EFactoryCommand::Place);
+		Command.Args[0] = X + Step;
+		Command.Args[1] = Y;
+		Command.Args[2] = static_cast<int32>(Line[Step]);
+		Command.Args[3] = static_cast<int32>(DFSim::EDirection::East);
+		return Command;
+	}
+
 	FDelegateHandle InitHandle;
 	FTSTicker::FDelegateHandle TickHandle;
 	int32 Frame = 0;
@@ -44,8 +90,8 @@ namespace DFSimSmoke
 		Params.InputDelay = 4;
 		Params.ChecksumInterval = 30;
 		Params.TickRate = 30;
-		Params.SimVersion = DFSim::FToySim::Version;
-		Params.Seed = 12345;
+		Params.SimVersion = IsFactory() ? DFSim::FFactorySimulation::Version : DFSim::FToySim::Version;
+		Params.Seed = GameSeed;
 		return Params;
 	}
 
@@ -57,7 +103,13 @@ namespace DFSimSmoke
 		}
 		if (UDFSimNetworkSubsystem* Network = UWorld::GetSubsystem<UDFSimNetworkSubsystem>(World))
 		{
-			Network->SetSimulationFactory([](const FDFSimSessionParams& Params) { return MakeUnique<DFSim::FToySimulation>(static_cast<uint64>(Params.Seed)); });
+			Network->SetSimulationFactory([](const FDFSimSessionParams& Params) -> TUniquePtr<DFSim::ISimulation> {
+				if (IsFactory())
+				{
+					return MakeUnique<DFSim::FFactorySimulation>(static_cast<uint64>(Params.Seed));
+				}
+				return MakeUnique<DFSim::FToySimulation>(static_cast<uint64>(Params.Seed));
+			});
 		}
 		World->OnWorldBeginPlay.AddLambda([WeakWorld = TWeakObjectPtr<UWorld>(World)]() {
 			UWorld* Started = WeakWorld.Get();
@@ -93,10 +145,22 @@ namespace DFSimSmoke
 		if (++Frame % 15 == 0)
 		{
 			DFSim::FCommand Command;
-			Command.Type = 0;
-			Command.Args[0] = Frame;
-			Command.Args[1] = 1 << 16;
-			(void)Sim->QueueCommand(Command);
+			if (IsFactory())
+			{
+				// A building every half second, in the order of the line, then nothing more
+				const int32 Step = Frame / 15 - 1;
+				if (Step < LineLength)
+				{
+					(void)Sim->QueueCommand(LineCommand(Step));
+				}
+			}
+			else
+			{
+				Command.Type = 0;
+				Command.Args[0] = Frame;
+				Command.Args[1] = 1 << 16;
+				(void)Sim->QueueCommand(Command);
+			}
 		}
 
 		const DFSim::FLockstepClient& Client = *Sim->GetClient();
@@ -113,6 +177,11 @@ namespace DFSimSmoke
 			for (const DFSim::FCommand& Command : Replay.Commands)
 			{
 				Commands += Command.Tick < static_cast<uint32>((CheckedChecksum + 1) * Client.GetConfig().ChecksumInterval) ? 1 : 0;
+			}
+			if (const DFSim::FFactorySimulation* Factory = IsFactory() ? static_cast<const DFSim::FFactorySimulation*>(Sim->GetSimulation()) : nullptr)
+			{
+				UE_LOG(LogDFSimSmoke, Display, TEXT("FACTORY buildings=%d mined=%u delivered=%u smelted=%u refused=%u"), Factory->CountBuildings(), Factory->GetMined(), Factory->GetDelivered(),
+					Factory->GetSmelted(), Factory->GetRefused());
 			}
 			UE_LOG(LogDFSimSmoke, Display, TEXT("RESULT player=%d tick=%u halted=%d verified=%u checksum=%016llx commands=%d"), Client.GetConfig().LocalPlayer, Client.GetTick(),
 				Client.IsHalted() ? 1 : 0, Client.GetDesyncDetector().VerifiedTick(), Checked, Commands);

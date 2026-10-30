@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plays a short game of the toy simulation between two real Unreal processes, a listen server and a client, and
+"""Plays a short game of the toy simulation (or, with --factory, the factory) between two real Unreal processes, a listen server and a client, and
 checks that they ran the same game: both reach the tick limit, nobody halted on a desync, and the checksum of an
 early checkpoint and the commands up to it are the same on both.
 
@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 
 MAP = "/Engine/Maps/Entry"
+FACTORY = re.compile(r"FACTORY buildings=(\d+) mined=(\d+) delivered=(\d+) smelted=(\d+) refused=(\d+)")
 RESULT = re.compile(r"RESULT player=(\d+) tick=(\d+) halted=(\d) verified=(\d+) checksum=([0-9a-f]+) commands=(\d+)")
 
 
@@ -36,6 +37,16 @@ def result_of(log: Path):
     return None
 
 
+def factory_of(log: Path):
+    if not log.exists():
+        return None
+    for line in log.read_text(errors="replace").splitlines():
+        match = FACTORY.search(line)
+        if match:
+            return tuple(int(value) for value in match.groups())
+    return None
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--engine", required=True, type=Path)
@@ -43,6 +54,7 @@ def main() -> int:
     parser.add_argument("--port", default=7777, type=int)
     parser.add_argument("--timeout", default=180, type=int, help="seconds to wait for the game to finish")
     parser.add_argument("--late", action="store_true", help="the host starts alone and the client joins the game in progress")
+    parser.add_argument("--factory", action="store_true", help="play the factory simulation: both peers build a line that mines, smelts and stores")
     options = parser.parse_args()
 
     exe = options.engine / "Engine" / "Binaries" / "Win64" / "UnrealEditor-Cmd.exe"
@@ -52,7 +64,7 @@ def main() -> int:
 
     folder = Path(tempfile.mkdtemp(prefix="dfsim_smoke_"))
     host_log, client_log = folder / "host.log", folder / "client.log"
-    extra = ["-DFSimLate"] if options.late else []
+    extra = (["-DFSimLate"] if options.late else []) + (["-DFSimFactory"] if options.factory else [])
     host = launch(exe, options.project, host_log, [f"{MAP}?listen", f"-port={options.port}", *extra])
     time.sleep(25 if options.late else 15)
     client = launch(exe, options.project, client_log, [MAP, f"-ExecCmds=open 127.0.0.1:{options.port}", *extra])
@@ -92,6 +104,16 @@ def main() -> int:
             problems.append("the checksums differ or are missing")
         if host_result[5] != client_result[5]:
             problems.append("the commands differ")
+    if options.factory:
+        for name, log in (("host", host_log), ("client", client_log)):
+            made = factory_of(log)
+            print(f"{name} factory: {made}")
+            if made is None:
+                problems.append(f"{name} did not report its factory")
+            else:
+                buildings, mined, delivered, smelted, refused = made
+                if buildings < 5 or mined == 0 or smelted == 0 or delivered == 0:
+                    problems.append(f"{name}'s factory did not work: {made}")
     if host_result[0] == client_result[0]:
         problems.append("both peers are the same player")
     for problem in problems:
