@@ -76,12 +76,13 @@ bool UDFSimSubsystem::StartLateJoinedSession(
 	return true;
 }
 
-void UDFSimSubsystem::SetPlayerActive(uint16 Player, bool bActive)
+void UDFSimSubsystem::SetPlayerActive(uint16 Player, bool bActive, uint32 FromTick)
 {
 	if (Client.IsValid())
 	{
-		Client->SetPlayerActive(Player, bActive);
-		UE_LOG(LogDFSim, Log, TEXT("Seat %d is %s from now on, at tick %u"), Player, bActive ? TEXT("played") : TEXT("empty, not waited for"), Client->GetTick());
+		Client->SetPlayerActive(Player, bActive, FromTick);
+		UE_LOG(LogDFSim, Log, TEXT("Seat %d is %s from now on, at tick %u%s"), Player, bActive ? TEXT("played") : TEXT("empty, not waited for"), Client->GetTick(),
+			bActive ? *FString::Printf(TEXT(" (their first hash is for the checkpoint after tick %u)"), FromTick) : TEXT(""));
 	}
 }
 

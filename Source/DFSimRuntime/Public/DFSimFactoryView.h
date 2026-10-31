@@ -53,6 +53,9 @@ private:
 	// Shows the selection on the screen
 	void ShowHelp() const;
 
+	// Shows who the local player is, how far the game has got and whether the peers still agree
+	void ShowStatus(const DFSim::FFactorySimulation& Factory) const;
+
 	// The factory simulation of the running session, or null while there is none or it is another game
 	const DFSim::FFactorySimulation* FindFactory() const;
 
@@ -61,6 +64,10 @@ private:
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> LayerMeshes;
+
+	// The marks that show who built what, one mesh per player color
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> OwnerMeshes;
 
 	// Draws the cursor on the screen's canvas, after the scene is done: the temporal anti-aliasing smears whatever jumps between frames (the
 	// instanced cubes have no motion vectors), and a cursor that follows the mouse leaves a ghost behind
@@ -76,7 +83,6 @@ private:
 	DFSim::EDirection Heading = DFSim::EDirection::East;
 
 	bool bSetUp = false;
-	bool bViewSet = false;
 	bool bDrawn = false;
 	bool bHelpShown = false;
 	uint32 DrawnTick = 0;

@@ -26,9 +26,15 @@ namespace DFSimView
 		Count
 	};
 
+	// Players are told apart by the color of a small block on their buildings; this many colors, then they repeat
+	constexpr int32 MaxOwners = 8;
+
 	struct FFactoryScene
 	{
 		TArray<FTransform> Layers[static_cast<int32>(ELayer::Count)];
+
+		// For each owner (modulo MaxOwners), the marks on the buildings that player built
+		TArray<FTransform> Owners[MaxOwners];
 
 		[[nodiscard]] const TArray<FTransform>& Get(ELayer Layer) const { return Layers[static_cast<int32>(Layer)]; }
 	};
@@ -63,6 +69,10 @@ namespace DFSimView
 		{
 			Layer.Reset();
 		}
+		for (TArray<FTransform>& Owner : Out.Owners)
+		{
+			Owner.Reset();
+		}
 		const float Unit = TileSize / 100.0f;
 		auto Block = [&](ELayer Layer, int32 X, int32 Y, float Height, float Width, float Thickness, FVector2D Offset = FVector2D::ZeroVector) {
 			FVector Center = TileCenter(X, Y, TileSize, Height);
@@ -82,6 +92,12 @@ namespace DFSimView
 				if (Tile.Ore != 0)
 				{
 					Block(ELayer::Ore, X, Y, 5.0f * Unit, 0.7f, 0.04f);
+				}
+				if (Tile.Building != static_cast<uint8>(EBuilding::None))
+				{
+					// A block in the tile's top left corner, above everything a building draws
+					Out.Owners[Tile.Owner % MaxOwners].Add(
+						FTransform(FRotator::ZeroRotator, TileCenter(X, Y, TileSize, 90.0f * Unit) + FVector(-0.3f * TileSize, -0.3f * TileSize, 0.0f), FVector(0.28f * Unit, 0.28f * Unit, 0.1f * Unit)));
 				}
 				switch (static_cast<EBuilding>(Tile.Building))
 				{

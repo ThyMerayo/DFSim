@@ -8,6 +8,8 @@ Drawing the running factory and letting the local player build in it. Everything
 
 What is drawn is worked out separately from drawing: `DFSimView::BuildFactoryScene` (`DFSimFactoryScene.h`) turns the simulation into plain transforms per layer, a function of the state alone, so it is tested without rendering (`DFSim.Runtime.View.Scene`: counts per layer, arrow directions, item positions, tile-size scaling, removal). Columns run along +X and rows along +Y, so north (-Y) is up the screen.
 
+Each building carries a small colored mark in its top left corner, the color of the player who built it (`FFactoryScene::Owners`, one list of marks per player, repeating after eight), and a line of text shows who the local player is, the tick, how far the peers are known to agree and the number of buildings, in red if they stopped agreeing. See [Playtest](playtest.md).
+
 To see it: run a listen server with a rendering editor or game, for example `UnrealEditor.exe <project> /Engine/Maps/Entry?listen -game -DFSimSmoke -DFSimFactory -DFSimLate -DFSimView`, which hosts the factory smoke game alone and draws it; add `-DFSimShot=<file.png>` to save a screenshot after 250 ticks.
 
 ## Building with the mouse

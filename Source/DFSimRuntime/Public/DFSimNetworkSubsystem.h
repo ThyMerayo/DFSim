@@ -93,7 +93,7 @@ private:
 	void AddRemotePlayer(APlayerController& Controller);
 	void StartGame();
 	void SendLateJoin(FRemotePort& Port);
-	void SetSeatActive(uint16 Seat, bool bActive);
+	void SetSeatActive(uint16 Seat, bool bActive, uint32 FromTick = 0);
 	void PumpTransfers();
 	void FinishLateJoin(ADFSimLink& Link);
 
