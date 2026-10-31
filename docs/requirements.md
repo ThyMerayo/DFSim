@@ -15,18 +15,18 @@ What the simulation has to become, what is decided and what is still open. Nothi
 | Stacking | Structures have height. Most kinds stand only on the ground or on a floor built for them; some kinds (belts) can stack many high | Agreed; the depth limits are open |
 | Terrain | Procedural and editable (terraforming possible); the ground under a whole footprint must be flat | Agreed; the details below are proposals |
 | Alignment | Chunk borders line up with Unreal World Partition cells | Agreed |
-| Visible area | About 100 x 100 up to 256 x 256 (meters assumed), zoomable, a window onto the world | Agreed |
+| Camera | First or third person, not a fixed view from above: what is visible is limited by view distance and detail levels, and can be very many structures | Agreed; the distances are open |
 | Adding a structure | Mostly data: no change to the simulation's loops | Agreed |
 | Power and fluids | Wanted, but later; the design leaves room for them | Deferred |
 | Determinism | As now: integers only, identical on every platform, checked by the cross-compiler run | Unchanged |
 
-The cost of the simulation follows the 1,000,000 structures, not the visible window: every peer simulates the whole world, including what nobody looks at.
+The cost of the simulation follows the 1,000,000 structures, not what is visible: every peer simulates the whole world, including what nobody looks at. The cost of the view follows what is visible, which is bounded only by view distance and detail levels.
 
 ## Units and coordinates
 
 - One step is 10 cm, the placement grid. A 4096 m side is 40,960 steps, so x and y fit 16 bits. Heights are in steps too.
 - Areas and distances are computed in 64 bits. Division by a negative number rounds toward zero in C++, so every place that needs a floor (chunk lookup) uses one function that is tested at the borders.
-- The view draws relative to a local origin (the window's corner), so the floats the engine receives stay small and exact.
+- The engine works in centimeters, so a position in steps is multiplied by 10. At 4 km a float is still precise to well under a millimeter (and Unreal 5 positions are doubles), so no shifting of the origin is needed.
 
 ## The world
 
@@ -78,10 +78,12 @@ The cost of the simulation follows the 1,000,000 structures, not the visible win
 
 ## The view
 
-- The view asks the simulation for the chunks under the window and redraws only those whose revision changed (and the edge chunks while panning). It no longer depends on the hash of the whole state.
-- One instanced mesh per kind of structure, positions relative to the window's origin. The terrain mesh comes from the shared height function.
-- The smallest structure is 1 m x 1 m, so a 256 x 256 m window holds at most 65,536 structures per level of stacking. A per-frame draw budget covers the stacked kinds, so a dense build cannot overload the view.
-- Picking turns the ray into a position on the ground plane relative to the origin; it does not depend on the size of the world.
+- **The visible count is not bounded.** The camera is first or third person, so from a hill it can see structures out to the view distance, in the worst case a large part of the 1,000,000. The budget is set by distance and detail levels, not by a window. None of this touches the simulation or the hash.
+- **Streamed by chunk around the camera and the avatar,** in step with World Partition. The view keeps instance data per chunk and rebuilds a chunk only when its revision changes; chunks come and go with the stream radius. The data is copied as compact records at a tick boundary, so the heavy work can run off the game thread.
+- **Detail levels per kind:** the full mesh near, a simpler one further out, and beyond a radius one merged proxy per chunk (built lazily from the chunk, cached and rebuilt when its revision changes). Small kinds are culled by distance. Animation (items moving on belts, machine effects) runs only near the camera, drawn from the simulation's state with interpolation.
+- **Instancing:** one instanced component per kind and chunk. Whether Nanite meshes carry the near range depends on the platforms, and cross-platform play means hardware without it: the plain instanced path has to work.
+- **Terrain mesh per chunk, generated from the shared height function** rather than a hand-made landscape, because terraforming changes it and it must match the simulation exactly.
+- **Collision and picking belong to the engine.** Avatars walk on and collide with simple boxes made from the definitions (footprint and height), local to each client. To place a structure the view traces from the camera, takes the surface it hits (a support id, or the ground), snaps the point to 10 cm and sends the command; the simulation validates it again at the execution tick. The same pure validation function draws the preview ghost.
 
 ## Adding a structure
 
@@ -99,6 +101,9 @@ Tests are generated from the table: every definition is placed, removed, saved, 
 - How many of the 1,000,000 structures work at once, and whether belts need a compressed lane model.
 - What terraforming can do (raise, lower, flatten, how much at once).
 - How many players, and the cost of a late join with a full-size world.
+- Are the avatars part of the simulation (their movement as lockstep commands) or purely local to each client? Local is much cheaper and is what this page assumes; then the simulation cannot check that a player is near what they build.
+- The view distances to aim for, and which platforms must run without Nanite.
+- Terrain rendering: generated per-chunk meshes (proposed) or an engine Landscape.
 
 ## Later: power and fluids
 
@@ -112,7 +117,7 @@ Each step is its own change and keeps the existing tests and the cross-compiler 
 2. Units, the chunked world, entities and the spatial index, with box placement, rotation, the support rule and the terrain function.
 3. The active set, scheduling and staggering, replacing the scans.
 4. The incremental and per-chunk hash, then chunked and streamed snapshots.
-5. The windowed view with pan and zoom.
+5. The streamed view: chunks around the camera, detail levels, merged proxies, generated terrain meshes and picking by trace.
 6. Terraforming.
 7. Power and fluid networks, once the steps above stand.
 8. Scale tests: a synthetic world of 1,000,000 structures with time and memory budgets, and a smaller one in the cross-compiler comparison.
