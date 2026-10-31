@@ -28,12 +28,13 @@ public:
 		Send(Held);
 	}
 
-	void SetSeatActive(uint16 Seat, bool bActive)
+	void SetSeatActive(uint16 Seat, bool bActive, uint32 FromTick)
 	{
 		FHeld Held;
 		Held.bControl = true;
 		Held.From = Seat;
 		Held.bActive = bActive;
+		Held.FromTick = FromTick;
 		Send(Held);
 	}
 
@@ -78,6 +79,7 @@ private:
 	{
 		bool bControl = false;
 		bool bActive = false;
+		uint32 FromTick = 0;
 		uint16 From = 0;
 		TArray<uint8> Bytes;
 	};
@@ -100,7 +102,7 @@ private:
 		{
 			if (Held.bControl)
 			{
-				Target->ClientSetPlayerActive(Held.From, Held.bActive);
+				Target->ClientSetPlayerActive(Held.From, Held.bActive, static_cast<int32>(Held.FromTick));
 			}
 			else
 			{
@@ -495,22 +497,23 @@ void UDFSimNetworkSubsystem::SendLateJoin(FRemotePort& Port)
 	Port.bTransferring = true;
 	Link->ClientBeginLateJoin(HostParams, Writer.Bytes.Num());
 
-	SetSeatActive(Port.Player, true);
+	// Their first hash is for the first checkpoint after the snapshot's tick
+	SetSeatActive(Port.Player, true, Bundle.Snapshot.Tick);
 }
 
-void UDFSimNetworkSubsystem::SetSeatActive(uint16 Seat, bool bActive)
+void UDFSimNetworkSubsystem::SetSeatActive(uint16 Seat, bool bActive, uint32 FromTick)
 {
 	UE_LOG(LogDFSimNet, Verbose, TEXT("Seat %d is %s: telling every peer"), Seat, bActive ? TEXT("taken") : TEXT("empty"));
 	if (UDFSimSubsystem* Sim = UWorld::GetSubsystem<UDFSimSubsystem>(GetWorld()))
 	{
-		Sim->SetPlayerActive(Seat, bActive);
+		Sim->SetPlayerActive(Seat, bActive, FromTick);
 	}
 	for (const TUniquePtr<FRemotePort>& Port : RemotePorts)
 	{
 		// The peer that took the seat learns who plays from its bundle
 		if (Port->Player != Seat || !bActive)
 		{
-			Port->SetSeatActive(Seat, bActive);
+			Port->SetSeatActive(Seat, bActive, FromTick);
 		}
 	}
 }

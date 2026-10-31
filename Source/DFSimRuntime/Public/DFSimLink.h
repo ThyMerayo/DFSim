@@ -35,7 +35,7 @@ public:
 
 	// Host to peer: somebody started or stopped playing that seat
 	UFUNCTION(Client, Reliable)
-	void ClientSetPlayerActive(int32 Player, bool bActive);
+	void ClientSetPlayerActive(int32 Player, bool bActive, int32 FromTick);
 
 	// Host to a peer that joins a game in progress: the game's parameters, then TotalBytes of join bundle in chunks
 	UFUNCTION(Client, Reliable)

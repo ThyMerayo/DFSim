@@ -43,11 +43,11 @@ void ADFSimLink::ClientReceiveMessage_Implementation(int32 From, const TArray<ui
 	}
 }
 
-void ADFSimLink::ClientSetPlayerActive_Implementation(int32 Player, bool bActive)
+void ADFSimLink::ClientSetPlayerActive_Implementation(int32 Player, bool bActive, int32 FromTick)
 {
 	if (UDFSimSubsystem* Sim = UWorld::GetSubsystem<UDFSimSubsystem>(GetWorld()))
 	{
-		Sim->SetPlayerActive(static_cast<uint16>(Player), bActive);
+		Sim->SetPlayerActive(static_cast<uint16>(Player), bActive, static_cast<uint32>(FromTick));
 	}
 }
 
