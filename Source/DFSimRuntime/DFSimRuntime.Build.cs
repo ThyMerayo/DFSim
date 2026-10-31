@@ -19,5 +19,8 @@ public class DFSimRuntime : ModuleRules
 				"DFSimCore",
 			}
 			);
+
+		// The key names the view's mouse and keyboard input look for
+		PrivateDependencyModuleNames.Add("InputCore");
 	}
 }

@@ -6,11 +6,15 @@
 
 #include "Containers/Ticker.h"
 #include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "UnrealClient.h"
 
+#include "DFSimFactoryInput.h"
 #include "DFSimFactoryView.h"
 #include "DFSimNetworkSubsystem.h"
 #include "DFSimSubsystem.h"
@@ -85,6 +89,7 @@ namespace DFSimSmoke
 	bool bReported = false;
 	bool bViewSpawned = false;
 	bool bShotTaken = false;
+	bool bPickChecked = false;
 
 	FDFSimSessionParams MakeParams()
 	{
@@ -173,13 +178,49 @@ namespace DFSimSmoke
 		// saves a screenshot of it once a few hundred ticks have run
 		if (IsFactory() && !bViewSpawned && FParse::Param(FCommandLine::Get(), TEXT("DFSimView")))
 		{
-			bViewSpawned = Sim->GetWorld()->SpawnActor<ADFSimFactoryView>() != nullptr;
+			ADFSimFactoryView* View = Sim->GetWorld()->SpawnActor<ADFSimFactoryView>();
+			bViewSpawned = View != nullptr;
+			// With -DFSimPick there is no mouse, so the cursor is put on a tile to be seen in the screenshot
+			if (View != nullptr && FParse::Param(FCommandLine::Get(), TEXT("DFSimPick")))
+			{
+				View->HoverAt(16, 16);
+			}
 		}
 		FString ShotPath;
 		if (bViewSpawned && !bShotTaken && FParse::Value(FCommandLine::Get(), TEXT("DFSimShot="), ShotPath) && Client.GetTick() >= 250)
 		{
-			FScreenshotRequest::RequestScreenshot(ShotPath, false, false);
+			FScreenshotRequest::RequestScreenshot(ShotPath, FParse::Param(FCommandLine::Get(), TEXT("DFSimPick")), false);
 			bShotTaken = true;
+		}
+		// -DFSimPick checks the mouse picking without a mouse: where the middle of some tiles is on the screen, as the view frames the grid, must
+		// pick those tiles
+		if (bViewSpawned && !bPickChecked && FParse::Param(FCommandLine::Get(), TEXT("DFSimPick")) && Client.GetTick() >= 250)
+		{
+			bPickChecked = true;
+			APlayerController* Controller = UGameplayStatics::GetPlayerController(Sim->GetWorld(), 0);
+			FVector2D Size = FVector2D::ZeroVector;
+			if (Controller != nullptr && GEngine != nullptr && GEngine->GameViewport != nullptr)
+			{
+				GEngine->GameViewport->GetViewportSize(Size);
+				const double Tile = Size.Y / (DFSim::FFactorySimulation::Height * 1.05);
+				const double Left = (Size.X - Tile * DFSim::FFactorySimulation::Width) * 0.5;
+				const double Top = (Size.Y - Tile * DFSim::FFactorySimulation::Height) * 0.5;
+				const int32 Wanted[4][2] = { { 0, 0 }, { 16, 16 }, { 31, 31 }, { 5, 27 } };
+				for (const int32(&Want)[2] : Wanted)
+				{
+					FVector Origin;
+					FVector Direction;
+					FVector Ground;
+					int32 X = -1;
+					int32 Y = -1;
+					if (Controller->DeprojectScreenPositionToWorld(static_cast<float>(Left + (Want[0] + 0.5) * Tile), static_cast<float>(Top + (Want[1] + 0.5) * Tile), Origin, Direction)
+						&& DFSimView::RayToGround(Origin, Direction, Ground))
+					{
+						(void)DFSimView::TileAt(Ground, 100.0f, X, Y);
+					}
+					UE_LOG(LogDFSimSmoke, Display, TEXT("PICK want=%d,%d got=%d,%d"), Want[0], Want[1], X, Y);
+				}
+			}
 		}
 		if (Client.GetTick() >= (IsLate() ? TicksToRunLate : TicksToRun) && FinishedAt < 0.0)
 		{

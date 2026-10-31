@@ -3,6 +3,9 @@
 #include "DFSimFactoryView.h"
 
 #include "Camera/CameraComponent.h"
+#include "CanvasItem.h"
+#include "Debug/DebugDrawService.h"
+#include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Components/DirectionalLightComponent.h"
@@ -13,6 +16,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 
+#include "DFSimFactoryInput.h"
 #include "DFSimSubsystem.h"
 
 namespace
@@ -79,6 +83,8 @@ void ADFSimFactoryView::SetUp()
 		Light->SetupAttachment(GetRootComponent());
 		Light->SetIntensity(Intensities[Index]);
 		Light->SetCastShadows(false);
+		// Only one light can be the one forward shading and fog use, and the engine warns on the screen about two that tie
+		Light->ForwardShadingPriority = 1 - Index;
 		Light->SetRelativeRotation(Directions[Index]);
 		Light->RegisterComponent();
 	}
@@ -95,6 +101,57 @@ void ADFSimFactoryView::SetUp()
 	Camera->SetRelativeLocation(FVector(0.0f, 0.0f, 3000.0f));
 	Camera->SetRelativeRotation(FRotator(-90.0f, -90.0f, 0.0f));
 	Fit();
+	CursorDrawHandle = UDebugDrawService::Register(TEXT("Game"), FDebugDrawDelegate::CreateUObject(this, &ADFSimFactoryView::DrawCursor));
+}
+
+void ADFSimFactoryView::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (CursorDrawHandle.IsValid())
+	{
+		UDebugDrawService::Unregister(CursorDrawHandle);
+		CursorDrawHandle.Reset();
+	}
+	Super::EndPlay(Reason);
+}
+
+void ADFSimFactoryView::HoverAt(int32 X, int32 Y)
+{
+	bHover = true;
+	bHoverForced = true;
+	HoverX = X;
+	HoverY = Y;
+}
+
+void ADFSimFactoryView::DrawCursor(UCanvas* Canvas, APlayerController* Controller)
+{
+	if (!bHover || Canvas == nullptr || Controller == nullptr || Controller != UGameplayStatics::GetPlayerController(this, 0))
+	{
+		return;
+	}
+	// Above the tallest building, so the frame is never hidden by one
+	const float Height = 100.0f * TileSize / 100.0f;
+	FVector Corners[4];
+	DFSimView::TileCorners(HoverX, HoverY, TileSize, Corners, Height);
+	FVector From;
+	FVector To;
+	DFSimView::FacingLine(HoverX, HoverY, Heading, TileSize, From, To, Height);
+
+	auto Line = [&](const FVector& A, const FVector& B) {
+		FVector2D ScreenA;
+		FVector2D ScreenB;
+		if (Controller->ProjectWorldLocationToScreen(A, ScreenA) && Controller->ProjectWorldLocationToScreen(B, ScreenB))
+		{
+			FCanvasLineItem Item(ScreenA, ScreenB);
+			Item.SetColor(FLinearColor(1.0f, 0.9f, 0.2f));
+			Item.LineThickness = 3.0f;
+			Canvas->DrawItem(Item);
+		}
+	};
+	for (int32 Index = 0; Index < 4; ++Index)
+	{
+		Line(Corners[Index], Corners[(Index + 1) % 4]);
+	}
+	Line(From, To);
 }
 
 void ADFSimFactoryView::Fit()
@@ -110,6 +167,80 @@ void ADFSimFactoryView::Fit()
 	const float Extent = TileSize * DFSim::FFactorySimulation::Width;
 	Camera->SetAspectRatio(Aspect);
 	Camera->SetOrthoWidth(Extent * 1.05f * FMath::Max(1.0f, Aspect));
+}
+
+void ADFSimFactoryView::HandleInput(APlayerController& Controller)
+{
+	Controller.bShowMouseCursor = true;
+
+	const FKey Digits[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four };
+	const DFSim::EBuilding Buildings[] = { DFSim::EBuilding::Belt, DFSim::EBuilding::Miner, DFSim::EBuilding::Furnace, DFSim::EBuilding::Chest };
+	bool bChanged = false;
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Digits); ++Index)
+	{
+		if (Controller.WasInputKeyJustPressed(Digits[Index]))
+		{
+			Selected = Buildings[Index];
+			bChanged = true;
+		}
+	}
+	if (Controller.WasInputKeyJustPressed(EKeys::R))
+	{
+		Heading = DFSimView::Rotated(Heading);
+		bChanged = true;
+	}
+
+	// The tile under the mouse, if the mouse is over the grid; a forced cursor stays until the mouse is over a tile of its own
+	int32 X = 0;
+	int32 Y = 0;
+	bool bOver = false;
+	FVector Origin;
+	FVector Direction;
+	FVector Ground;
+	if (Controller.DeprojectMousePositionToWorld(Origin, Direction) && DFSimView::RayToGround(Origin, Direction, Ground))
+	{
+		bOver = DFSimView::TileAt(Ground, TileSize, X, Y);
+	}
+	if (bOver)
+	{
+		bHoverForced = false;
+		bHover = true;
+		HoverX = X;
+		HoverY = Y;
+	}
+	else if (!bHoverForced)
+	{
+		bHover = false;
+	}
+
+	if (bOver)
+	{
+		UDFSimSubsystem* Session = GetWorld()->GetSubsystem<UDFSimSubsystem>();
+		if (Controller.WasInputKeyJustPressed(EKeys::LeftMouseButton))
+		{
+			(void)Session->QueueCommand(DFSimView::PlaceCommand(X, Y, Selected, Heading));
+		}
+		if (Controller.WasInputKeyJustPressed(EKeys::RightMouseButton))
+		{
+			(void)Session->QueueCommand(DFSimView::RemoveCommand(X, Y));
+		}
+	}
+	if (bChanged || !bHelpShown)
+	{
+		bHelpShown = true;
+		ShowHelp();
+	}
+}
+
+void ADFSimFactoryView::ShowHelp() const
+{
+	static const TCHAR* const Names[] = { TEXT("nothing"), TEXT("belt"), TEXT("miner"), TEXT("furnace"), TEXT("chest") };
+	static const TCHAR* const Ways[] = { TEXT("east"), TEXT("north"), TEXT("west"), TEXT("south") };
+	if (GEngine != nullptr)
+	{
+		GEngine->AddOnScreenDebugMessage(7731, 3600.0f, FColor::Yellow,
+			FString::Printf(TEXT("Building: %s facing %s   [1-4] belt, miner, furnace, chest   [R] turn   [left click] place   [right click] remove"), Names[static_cast<int32>(Selected)], Ways[static_cast<int32>(Heading)]));
+	}
 }
 
 const DFSim::FFactorySimulation* ADFSimFactoryView::FindFactory() const
@@ -142,6 +273,14 @@ void ADFSimFactoryView::Tick(float DeltaSeconds)
 		{
 			Controller->SetViewTarget(this);
 			bViewSet = true;
+		}
+	}
+
+	if (bViewSet)
+	{
+		if (APlayerController* Controller = UGameplayStatics::GetPlayerController(this, 0))
+		{
+			HandleInput(*Controller);
 		}
 	}
 
