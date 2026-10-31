@@ -1,0 +1,111 @@
+# Requirements and the road to a large world
+
+What the simulation has to become, what is decided and what is still open. Nothing here is built yet: the simulation in [The factory simulation](factory-simulation.md) is the prototype (a fixed 32 x 32 grid, five building kinds, every tile scanned every tick). This page is where requirements are kept as they are agreed, and the plan that follows from them.
+
+## Targets
+
+| Requirement | Value | State |
+| --- | --- | --- |
+| Kinds of structure | 100 or more | Agreed |
+| Structures placed in the world | 1,000,000 in all, anywhere on the map | Agreed |
+| World size | 4 km x 4 km (replaces the earlier 1,000,000 x 1,000,000 tiles) | Agreed; the exact side (4096 m proposed) is open |
+| Space | Continuous, not cells: positions in steps of 10 cm | Agreed |
+| Structure size | Differs by kind; fixed by the kind unless decided otherwise | Open |
+| Rotation | Quarter turns (90 degrees) only | Agreed |
+| Stacking | A structure can carry others on its surfaces; structures have height | Agreed |
+| Terrain | Procedural and editable (terraforming possible); the ground under a whole footprint must be flat | Agreed; the details below are proposals |
+| Alignment | Chunk borders line up with Unreal World Partition cells | Agreed |
+| Visible area | About 100 x 100 up to 256 x 256 (meters assumed), zoomable, a window onto the world | Agreed |
+| Adding a structure | Mostly data: no change to the simulation's loops | Agreed |
+| Determinism | As now: integers only, identical on every platform, checked by the cross-compiler run | Unchanged |
+
+The cost of the simulation follows the 1,000,000 structures, not the visible window: every peer simulates the whole world, including what nobody looks at.
+
+## Units and coordinates
+
+- One step is 10 cm, the placement grid. A 4096 m side is 40,960 steps, so x and y fit 16 bits. Heights are in steps too.
+- Areas and distances are computed in 64 bits. Division by a negative number rounds toward zero in C++, so every place that needs a floor (chunk lookup) uses one function that is tested at the borders.
+- The view draws relative to a local origin (the window's corner), so the floats the engine receives stay small and exact.
+
+## The world
+
+- **Chunks.** The map is a dense array of chunks (proposed 16 m, so 256 x 256 = 65,536 of them in a 4096 m world), aligned to the World Partition cells (proposed 128 m: 8 x 8 chunks each, 32 x 32 cells). Each chunk holds a sorted list of the ids of the structures whose box touches it. A dense array of chunks is affordable at this size, and it is simpler and more predictable than a hash table.
+- **Bounded sizes.** A structure is at most one chunk wide and deep (proposed 16 m, to confirm) and has a maximum height, so a placement test touches at most four chunks. Terraforming and any other area command have a size cap, so no single command can stall every peer's tick.
+- **Canonical order.** Everything that iterates does so by entity id or by position, never by the order a container happens to hold, so a peer that loaded a snapshot behaves like one that played from the start.
+
+## Terrain
+
+- **A pure function.** Height, ground kind and resource are an integer function of (seed, position), sampled on a lattice (proposed 1 m) and interpolated on triangles with fixed point. Nothing of the untouched terrain is stored.
+- **One source for the sim and the view.** The terrain mesh samples the same integer function (and the same triangulation) and only then converts to floats, so a structure never floats above the ground or sinks into it.
+- **Terraforming as deltas.** Changed heights are kept as sparse overrides per chunk, only for chunks that were edited (proposed 2 bytes per lattice point). Depleted resources are overrides too.
+- **Flat footprints.** A structure may be placed on the ground only if every lattice point of every lattice cell its floor touches has the same height; the structure's floor is at that height. This is conservative: a footprint that only partly covers a sloped cell is refused.
+- **Terraforming under structures.** A terraform command is refused if it changes any lattice point a structure stands on (proposed; otherwise a structure could be left on sloped ground).
+- **Resources under a footprint** are counted from integer sample points inside a work area, not looked up per tile.
+
+## Structures
+
+- **Definitions are a table.** Each kind is a row with a permanent numeric id (never reused, never renumbered), a name, a box size (width, depth, height), a behavior and integer parameters. Items and recipes have tables too. A generic recipe-driven producer covers most machines (furnace, assembler, refinery); a genuinely new mechanic is a new behavior, anything else is a new row.
+- **Attachments, in local space and rotated with the structure:** ports (position, direction, type), surfaces other structures can stand on (a rectangle at a height, with allowed tags) and work areas.
+- **Content is part of the version.** The table is baked into an integer-only binary the core loads and validates (the editor's data assets are not available to the core). Its hash is exchanged at connect time next to the simulation version, so peers with different content refuse to play together instead of desyncing.
+- **Entities.** A dense array with stable ids and a generation counter; a small shared header (kind, owner, rotation, position, support, child count) and a state record per behavior in separate arrays. No pointers in state, only indices. The free list is part of the saved state. Roughly 30 to 50 MB for 1,000,000 structures.
+
+## Stacking
+
+- **Support.** A structure stands on the ground or on one other structure's surface. Its height is derived by the simulation from that support; the command never carries one.
+- **Placement test:** the footprint fits inside the surface, the tags match, nothing overlaps (a box test against the chunks it touches) and, on the ground, the footprint is flat.
+- **Removal.** A structure that still carries others cannot be removed (it keeps a child count). The interface can chain the commands, top first. Nothing moves once placed.
+- **Caps.** Stack depth and the number of children per structure are limited.
+
+## Logistics
+
+- **Links are made when building, not each tick.** Placing or removing a structure looks for ports near its own and stores explicit links (entity id and port index). The tick follows stored links and does no spatial queries.
+- **Belts are segments** with item positions along their length in fixed point, not an item per tile.
+
+## Cost of a tick
+
+- **Only what has work is updated.** Idle or blocked structures sleep and their neighbors wake them. A machine stores the tick it is ready at instead of counting progress. The schedule is ordered by (tick, id).
+- **Updates are staggered** by id so that belts do not all move on the same tick.
+- **Network-wide systems** (power, fluids), if any, are incremental, never a scan.
+
+## Hash and snapshots
+
+- **Incremental hash.** The state hash is a sum of a mixed per-entity hash, so a change costs the change only and the order of the entities does not matter. A hash per chunk lies below it: a desync report can name the chunks that differ.
+- **Chunked snapshots.** Chunks carry revision counters, so a capture shares the unchanged ones. They are compressed and streamed to a late joiner, and the chunks under their camera can go first. The 64 MiB state limit and the 16 KiB pieces are revisited.
+- **Validation on load.** A loaded snapshot is checked (no overlaps, every support valid, the index agrees with the entities, child counts right), so a corrupt or hostile one cannot break the world.
+
+## The view
+
+- The view asks the simulation for the chunks under the window and redraws only those whose revision changed (and the edge chunks while panning). It no longer depends on the hash of the whole state.
+- One instanced mesh per kind of structure, positions relative to the window's origin. The terrain mesh comes from the shared height function.
+- A minimum structure size and a per-frame draw budget keep a dense build from overloading the view.
+- Picking turns the ray into a position on the ground plane relative to the origin; it does not depend on the size of the world.
+
+## Adding a structure
+
+1. Add a row to the definitions table (box, ports, surfaces, behavior, parameters), with a new id.
+2. Add the art, keyed by the id.
+3. If it needs a behavior that does not exist, implement that behavior once; later structures reuse it.
+
+Tests are generated from the table: every definition is placed, removed, saved, restored and hashed, and the random games of the cross-compiler check draw from all of them, so a new row is covered without new test code.
+
+## Open questions
+
+- The world's exact side, the terrain lattice (1 m proposed) and the chunk (16 m) and World Partition cell (128 m) sizes.
+- Are structure sizes fixed by kind, or chosen by the player (a platform of any length)?
+- The smallest structure and the deepest stack.
+- The slowest hardware to support, which sets the tick budget.
+- How many of the 1,000,000 structures work at once, and whether belts need a compressed lane model.
+- Power or fluid networks, and what terraforming can do (raise, lower, flatten, how much at once).
+- How many players, and the cost of a late join with a full-size world.
+
+## Order of work
+
+Each step is its own change and keeps the existing tests and the cross-compiler check green.
+
+1. The definitions table and behavior dispatch on the current world, replacing the building enum.
+2. Units, the chunked world, entities and the spatial index, with box placement, rotation, the support rule and the terrain function.
+3. The active set, scheduling and staggering, replacing the scans.
+4. The incremental and per-chunk hash, then chunked and streamed snapshots.
+5. The windowed view with pan and zoom.
+6. Terraforming.
+7. Scale tests: a synthetic world of 1,000,000 structures with time and memory budgets, and a smaller one in the cross-compiler comparison.
