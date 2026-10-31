@@ -18,6 +18,10 @@ class UDFSimSubsystem;
 // layer of DFSimView::FFactoryScene, rebuilt whenever the simulation has run a tick. It only reads the simulation, so
 // what it shows can never change what is simulated. Place one in the level, or spawn it; it makes itself the local
 // player's view.
+//
+// It is also where the local player builds: the mouse picks a tile, the left button places the selected building (1 to
+// 4 pick belt, miner, furnace or chest, R turns it), the right button takes down what stands there. Each click is only
+// queued as a command for the session, so it happens on every peer at the same tick, or not at all.
 UCLASS()
 class DFSIMRUNTIME_API ADFSimFactoryView : public AActor
 {
@@ -38,6 +42,12 @@ private:
 	// Frames the grid in the window as it is now
 	void Fit();
 
+	// Reads the mouse and keys of the local player and queues what they ask for
+	void HandleInput(APlayerController& Controller);
+
+	// Shows the selection on the screen
+	void ShowHelp() const;
+
 	// The factory simulation of the running session, or null while there is none or it is another game
 	const DFSim::FFactorySimulation* FindFactory() const;
 
@@ -47,9 +57,17 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> LayerMeshes;
 
+	// The cursor over the tile under the mouse
+	UPROPERTY(Transient)
+	TObjectPtr<UInstancedStaticMeshComponent> CursorMesh;
+
+	DFSim::EBuilding Selected = DFSim::EBuilding::Belt;
+	DFSim::EDirection Heading = DFSim::EDirection::East;
+
 	bool bSetUp = false;
 	bool bViewSet = false;
 	bool bDrawn = false;
+	bool bHelpShown = false;
 	uint32 DrawnTick = 0;
 	uint64 DrawnHash = 0;
 };
