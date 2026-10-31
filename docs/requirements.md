@@ -8,7 +8,7 @@ What the simulation has to become, what is decided and what is still open. Nothi
 | --- | --- | --- |
 | Kinds of structure | 100 or more | Agreed |
 | Structures placed in the world | 1,000,000 in all, anywhere on the map | Agreed |
-| World size | 4 km x 4 km (replaces the earlier 1,000,000 x 1,000,000 tiles) | Agreed; the exact side (4096 m proposed) is open |
+| World size | 4 km x 4 km, an open world on World Partition (the earlier 1,000,000 x 1,000,000 tiles was the fixed-cell prototype's figure and no longer applies) | Agreed; the exact side (4096 m proposed) is open |
 | Space | Continuous, not cells: positions in steps of 10 cm | Agreed |
 | Structure size | Differs by kind; fixed by the kind unless decided otherwise | Open |
 | Rotation | Quarter turns (90 degrees) only | Agreed |
