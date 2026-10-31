@@ -1,0 +1,27 @@
+# Playtest: several clients playing together
+
+A small prototype for trying the factory game with several peers on one machine, or across a network. One peer hosts a listen server, the others join it, and every window draws the same factory. Back to the [README](../README.md).
+
+## Running it
+
+`Scripts/RunPlaytest.py` opens one window per player, tiled on the screen: the first hosts, the others join it a few seconds apart, as players joining a game in progress (the host starts alone and the others take the empty seats through a [snapshot](networking.md)).
+
+```
+python Scripts/RunPlaytest.py --engine <engine dir> --project <.uproject> --players 3
+```
+
+Build the editor target of the project first. Options: `--players N` (seats and windows, default 3), `--bots K` (the last K joining windows play by themselves) and `--host-bot` (the host does too), `--size WxH` and `--cols` (window size and windows per row), `--port`, `--seed`, `--join-delay` (seconds between windows), `--verbose` (detailed [logging](../README.md#logging) in every window). Close the host's window or press Ctrl+C to end it.
+
+To run it by hand, start the host with `UnrealEditor.exe <project> /Engine/Maps/Entry?listen -game -DFSimPlay -DFSimPlayers=4` and each other peer with `UnrealEditor.exe <project> /Engine/Maps/Entry -game -DFSimPlay "-ExecCmds=open <host address>"`. Other options of `-DFSimPlay`, all optional: `-DFSimMinPlayers=M` (players the host waits for, default 1), `-DFSimSeed=S`, `-DFSimBot`, `-DFSimPlayExit=T` (report and exit after T seconds) and `-DFSimPlayShot=<file.png>` (a screenshot three seconds before that). The mode lives in `DFSimPlay.cpp` and, like the smoke test, does not exist in shipping builds.
+
+## Playing
+
+Every window is the [view](factory-view.md) of the same game. Click to place the selected building, right-click to take one down, **1** to **4** and **R** to choose and turn. The line at the top shows who you are, the tick, how far all the peers are known to agree and the number of buildings; it turns red and says so if the peers ever stop agreeing, and the game halts. Each building carries a small colored mark in its top left corner, the color of the player who built it (red, green, blue, yellow, magenta, cyan, orange, white for players 0 to 7; further players repeat the colors). Two players clicking the same tile in the same moment is fine: the order the lockstep layer agreed on decides, and the other click is refused in every window alike.
+
+## Bots
+
+`-DFSimBot` makes a peer play by itself, so a game of several peers can be tried without several people (`DFSimFactoryBot.h`, `DFSimView::BotCommand`). From what the factory looks like it chooses a command like a click would: mostly a miner on free ore or a belt, furnace or chest ahead of an existing building, now and then taking a building down. A bot reads the simulation but never writes it, and its randomness is its own stream, different for each player, so the peers' choices differ while the commands go through the lockstep layer like anybody's. Some are refused on purpose: another peer got there first, or a miner has no ore. `DFSim.Runtime.View.Play` tests the bot (valid commands, the same game for the same seed, a different one for another, several bots at once) and the owner marks.
+
+## Checking a run
+
+`python Scripts/RunPlaytest.py ... --players 4 --bots 3 --host-bot --duration 70` ends by itself and checks the result: every peer reports (`PLAY player=... tick=... verified=... halted=... owners=...` in its log), none was halted by a desync, each knows the peers agree up to within a checkpoint or so of its last tick, every bot has buildings of its own standing, and the players are 0 to N-1. Add `--shots` for a screenshot of each window. The logs are in a folder it prints.

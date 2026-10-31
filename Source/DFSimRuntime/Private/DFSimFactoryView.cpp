@@ -33,6 +33,18 @@ namespace
 		FLinearColor(0.8f, 0.4f, 0.1f), // ore item
 		FLinearColor(0.7f, 0.75f, 0.8f), // plate item
 	};
+
+	// The color of each player's marks, bright against every layer above
+	const FLinearColor OwnerColors[DFSimView::MaxOwners] = {
+		FLinearColor(1.0f, 0.15f, 0.15f), // red
+		FLinearColor(0.15f, 1.0f, 0.2f), // green
+		FLinearColor(0.2f, 0.4f, 1.0f), // blue
+		FLinearColor(1.0f, 0.9f, 0.1f), // yellow
+		FLinearColor(1.0f, 0.2f, 1.0f), // magenta
+		FLinearColor(0.1f, 1.0f, 1.0f), // cyan
+		FLinearColor(1.0f, 0.5f, 0.0f), // orange
+		FLinearColor(1.0f, 1.0f, 1.0f), // white
+	};
 } // namespace
 
 ADFSimFactoryView::ADFSimFactoryView()
@@ -73,6 +85,22 @@ void ADFSimFactoryView::SetUp()
 		Layer->RegisterComponent();
 		LayerMeshes.Add(Layer);
 	}
+	for (int32 Index = 0; Index < DFSimView::MaxOwners; ++Index)
+	{
+		UInstancedStaticMeshComponent* Marks = NewObject<UInstancedStaticMeshComponent>(this);
+		Marks->SetStaticMesh(Cube);
+		Marks->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Marks->SetCastShadow(false);
+		Marks->SetupAttachment(GetRootComponent());
+		if (Base != nullptr)
+		{
+			UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(Base, this);
+			Material->SetVectorParameterValue(TEXT("Color"), OwnerColors[Index]);
+			Marks->SetMaterial(0, Material);
+		}
+		Marks->RegisterComponent();
+		OwnerMeshes.Add(Marks);
+	}
 
 	// The levels a game starts on may have no light at all: a key light and a weaker one from the other side
 	const float Intensities[2] = { 2.5f, 1.0f };
@@ -97,6 +125,10 @@ void ADFSimFactoryView::SetUp()
 	for (UInstancedStaticMeshComponent* Layer : LayerMeshes)
 	{
 		Layer->SetRelativeLocation(-Middle);
+	}
+	for (UInstancedStaticMeshComponent* Marks : OwnerMeshes)
+	{
+		Marks->SetRelativeLocation(-Middle);
 	}
 	Camera->SetRelativeLocation(FVector(0.0f, 0.0f, 3000.0f));
 	Camera->SetRelativeRotation(FRotator(-90.0f, -90.0f, 0.0f));
@@ -243,6 +275,26 @@ void ADFSimFactoryView::ShowHelp() const
 	}
 }
 
+void ADFSimFactoryView::ShowStatus(const DFSim::FFactorySimulation& Factory) const
+{
+	const UDFSimSubsystem* Session = GetWorld()->GetSubsystem<UDFSimSubsystem>();
+	if (GEngine == nullptr || Session == nullptr || Session->GetClient() == nullptr)
+	{
+		return;
+	}
+	const DFSim::FLockstepClient& Client = *Session->GetClient();
+	const uint16 Local = Client.GetConfig().LocalPlayer;
+	if (Client.IsHalted())
+	{
+		GEngine->AddOnScreenDebugMessage(7732, 1.0f, FColor::Red,
+			FString::Printf(TEXT("Player %d: DESYNC at tick %u, the peers no longer agree and the game is halted (see the log)"), Local, Client.GetTick()));
+		return;
+	}
+	GEngine->AddOnScreenDebugMessage(7732, 1.0f, OwnerColors[Local % DFSimView::MaxOwners].ToFColor(true),
+		FString::Printf(TEXT("Player %d of %d   tick %u   peers agree through tick %u   %d buildings"), Local, Client.GetConfig().PlayerCount, Client.GetTick(), Client.GetDesyncDetector().VerifiedTick(),
+			Factory.CountBuildings()));
+}
+
 const DFSim::FFactorySimulation* ADFSimFactoryView::FindFactory() const
 {
 	const UWorld* World = GetWorld();
@@ -267,21 +319,16 @@ void ADFSimFactoryView::Tick(float DeltaSeconds)
 		SetUp();
 	}
 	Fit();
-	if (!bViewSet)
+	ShowStatus(*Factory);
+	if (APlayerController* Controller = UGameplayStatics::GetPlayerController(this, 0))
 	{
-		if (APlayerController* Controller = UGameplayStatics::GetPlayerController(this, 0))
+		// The game mode gives a player a pawn and its view when they connect, which on a client is some time after this view exists: so it is
+		// taken back whenever it is not ours
+		if (Controller->GetViewTarget() != this)
 		{
 			Controller->SetViewTarget(this);
-			bViewSet = true;
 		}
-	}
-
-	if (bViewSet)
-	{
-		if (APlayerController* Controller = UGameplayStatics::GetPlayerController(this, 0))
-		{
-			HandleInput(*Controller);
-		}
+		HandleInput(*Controller);
 	}
 
 	// Redraw when the simulation moved on; a restored snapshot can land on the tick drawn last, so the hash counts too
@@ -300,5 +347,10 @@ void ADFSimFactoryView::Tick(float DeltaSeconds)
 	{
 		LayerMeshes[Index]->ClearInstances();
 		LayerMeshes[Index]->AddInstances(Scene.Layers[Index], false, false);
+	}
+	for (int32 Index = 0; Index < OwnerMeshes.Num(); ++Index)
+	{
+		OwnerMeshes[Index]->ClearInstances();
+		OwnerMeshes[Index]->AddInstances(Scene.Owners[Index], false, false);
 	}
 }
