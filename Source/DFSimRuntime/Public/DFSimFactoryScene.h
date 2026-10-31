@@ -78,7 +78,7 @@ namespace DFSimView
 				const FTile& Tile = Sim.GetTile(X, Y);
 				// Ground and ore are thin slabs, the ore a little smaller and above, all just over the level's own floor at zero; heights
 				// are the block's middle
-				Block(ELayer::Ground, X, Y, 2.0f * Unit, 0.98f, 0.04f);
+				Block(ELayer::Ground, X, Y, 2.0f * Unit, 0.94f, 0.04f); // the gap is 6% of a tile, a couple of pixels, so the seams stay visible
 				if (Tile.Ore != 0)
 				{
 					Block(ELayer::Ore, X, Y, 5.0f * Unit, 0.7f, 0.04f);

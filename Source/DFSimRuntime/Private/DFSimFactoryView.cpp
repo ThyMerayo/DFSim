@@ -46,8 +46,7 @@ ADFSimFactoryView::ADFSimFactoryView()
 	Camera->PostProcessSettings.bOverride_AutoExposureMinBrightness = true;
 	Camera->PostProcessSettings.bOverride_AutoExposureMaxBrightness = true;
 	Camera->PostProcessSettings.AutoExposureMinBrightness = 1.0f;
-	Camera->PostProcessSettings.AutoExposureMaxBrightness = 1.0f;
-}
+	Camera->PostProcessSettings.AutoExposureMaxBrightness = 1.0f;}
 
 void ADFSimFactoryView::SetUp()
 {
