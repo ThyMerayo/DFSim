@@ -146,6 +146,9 @@ bool FDFSimSubsystemDesyncTest::RunTest(const FString& Parameters)
 	using namespace DFSim;
 	using namespace DFSim::Tests;
 
+	// Every peer logs the desync as an error, which is what makes it easy to find in a log
+	AddExpectedError(TEXT("Desync: the peers disagree"), EAutomationExpectedErrorFlags::Contains, 3);
+
 	// Peer 2 simulates something nobody sent on tick 25
 	FSubsystemPeers Peers(3, 2, 25);
 	TArray<int32> Events;

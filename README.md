@@ -31,8 +31,12 @@ Build the editor target of a project that has the plugin first.
 - Tests: `UnrealEditor-Cmd.exe <project> "-ExecCmds=Automation RunTests DFSim; Quit" -unattended -nullrhi -nosplash "-TestExit=Automation Test Queue Empty" -stdout`
 - Purity lint: `python Scripts/CheckSimPurity.py`
 - Cross-compiler check: `python Scripts/CompareReplayChecksums.py` (`--update-golden` only for an intentional change to the simulation rules)
-- Two-process game: `python Scripts/RunListenServerSmoke.py --engine <engine dir> --project <.uproject>`, with `--factory` and `--late` to play the factory and join late
+- Two-process game: `python Scripts/RunListenServerSmoke.py --engine <engine dir> --project <.uproject>`, with `--factory` and `--late` to play the factory and join late, and `--verbose` for the detailed log
 - See the factory: `UnrealEditor.exe <project> /Engine/Maps/Entry?listen -game -DFSimSmoke -DFSimFactory -DFSimLate -DFSimView`
+
+## Logging
+
+`DFSimRuntime` logs under two categories, so a game can be followed from its log: `LogDFSim` (one peer's session: it starting, stopping or joining in progress, seats changing, refused messages, a desync with every peer's hash) and `LogDFSimNet` (hosting and connecting: players connecting and leaving, the game starting, a game in progress being captured, sent in pieces and joined). At the default level (`Log`) each of these is one line; `Verbose` adds the detail behind them (every command queued, the snapshot's tick and hash, each piece of a transfer, every seat change), and `VeryVerbose` what happens every tick or message (messages relayed, how far the peers are known to agree). Turn them up in the console with `Log LogDFSim Verbose`, or on the command line with `-LogCmds="LogDFSim Verbose, LogDFSimNet Verbose"`. The categories are declared in `Private/DFSimLog.h`.
 
 ## Status
 
