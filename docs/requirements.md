@@ -10,13 +10,14 @@ What the simulation has to become, what is decided and what is still open. Nothi
 | Structures placed in the world | 1,000,000 in all, anywhere on the map | Agreed |
 | World size | 4 km x 4 km, an open world on World Partition (the earlier 1,000,000 x 1,000,000 tiles was the fixed-cell prototype's figure and no longer applies) | Agreed; the exact side (4096 m proposed) is open |
 | Space | Continuous, not cells: positions in steps of 10 cm | Agreed |
-| Structure size | Differs by kind; fixed by the kind unless decided otherwise | Open |
+| Structure size | Fixed by the kind; the smallest is 1 m x 1 m | Agreed |
 | Rotation | Quarter turns (90 degrees) only | Agreed |
-| Stacking | A structure can carry others on its surfaces; structures have height | Agreed |
+| Stacking | Structures have height. Most kinds stand only on the ground or on a floor built for them; some kinds (belts) can stack many high | Agreed; the depth limits are open |
 | Terrain | Procedural and editable (terraforming possible); the ground under a whole footprint must be flat | Agreed; the details below are proposals |
 | Alignment | Chunk borders line up with Unreal World Partition cells | Agreed |
 | Visible area | About 100 x 100 up to 256 x 256 (meters assumed), zoomable, a window onto the world | Agreed |
 | Adding a structure | Mostly data: no change to the simulation's loops | Agreed |
+| Power and fluids | Wanted, but later; the design leaves room for them | Deferred |
 | Determinism | As now: integers only, identical on every platform, checked by the cross-compiler run | Unchanged |
 
 The cost of the simulation follows the 1,000,000 structures, not the visible window: every peer simulates the whole world, including what nobody looks at.
@@ -47,6 +48,7 @@ The cost of the simulation follows the 1,000,000 structures, not the visible win
 - **Definitions are a table.** Each kind is a row with a permanent numeric id (never reused, never renumbered), a name, a box size (width, depth, height), a behavior and integer parameters. Items and recipes have tables too. A generic recipe-driven producer covers most machines (furnace, assembler, refinery); a genuinely new mechanic is a new behavior, anything else is a new row.
 - **Attachments, in local space and rotated with the structure:** ports (position, direction, type), surfaces other structures can stand on (a rectangle at a height, with allowed tags) and work areas.
 - **Content is part of the version.** The table is baked into an integer-only binary the core loads and validates (the editor's data assets are not available to the core). Its hash is exchanged at connect time next to the simulation version, so peers with different content refuse to play together instead of desyncing.
+- **Sizes are fixed by kind.** Footprint and height live in the table, never in a structure's state, so the state of a structure holds no size and every box test reads the definition.
 - **Entities.** A dense array with stable ids and a generation counter; a small shared header (kind, owner, rotation, position, support, child count) and a state record per behavior in separate arrays. No pointers in state, only indices. The free list is part of the saved state. Roughly 30 to 50 MB for 1,000,000 structures.
 
 ## Stacking
@@ -54,7 +56,8 @@ The cost of the simulation follows the 1,000,000 structures, not the visible win
 - **Support.** A structure stands on the ground or on one other structure's surface. Its height is derived by the simulation from that support; the command never carries one.
 - **Placement test:** the footprint fits inside the surface, the tags match, nothing overlaps (a box test against the chunks it touches) and, on the ground, the footprint is flat.
 - **Removal.** A structure that still carries others cannot be removed (it keeps a child count). The interface can chain the commands, top first. Nothing moves once placed.
-- **Caps.** Stack depth and the number of children per structure are limited.
+- **Which kinds stack.** Each kind has a stacking rule. By default a structure stands only on the ground or on a surface (a floor built for the purpose): nothing stacks on other structures unless a new floor is built above. A few kinds, belts first, may also stack on their own kind, many levels high, with the height of a level and the clearance set by the kind. The placement test reads the rule from the definition.
+- **Caps.** Stack depth (a larger limit for the freely stacking kinds), floors per building and the number of children per structure are limited.
 
 ## Logistics
 
@@ -77,7 +80,7 @@ The cost of the simulation follows the 1,000,000 structures, not the visible win
 
 - The view asks the simulation for the chunks under the window and redraws only those whose revision changed (and the edge chunks while panning). It no longer depends on the hash of the whole state.
 - One instanced mesh per kind of structure, positions relative to the window's origin. The terrain mesh comes from the shared height function.
-- A minimum structure size and a per-frame draw budget keep a dense build from overloading the view.
+- The smallest structure is 1 m x 1 m, so a 256 x 256 m window holds at most 65,536 structures per level of stacking. A per-frame draw budget covers the stacked kinds, so a dense build cannot overload the view.
 - Picking turns the ray into a position on the ground plane relative to the origin; it does not depend on the size of the world.
 
 ## Adding a structure
@@ -91,12 +94,15 @@ Tests are generated from the table: every definition is placed, removed, saved, 
 ## Open questions
 
 - The world's exact side, the terrain lattice (1 m proposed) and the chunk (16 m) and World Partition cell (128 m) sizes.
-- Are structure sizes fixed by kind, or chosen by the player (a platform of any length)?
-- The smallest structure and the deepest stack.
+- How many levels belts (and the other freely stacking kinds) may stack, and how many floors a building may have.
 - The slowest hardware to support, which sets the tick budget.
 - How many of the 1,000,000 structures work at once, and whether belts need a compressed lane model.
-- Power or fluid networks, and what terraforming can do (raise, lower, flatten, how much at once).
+- What terraforming can do (raise, lower, flatten, how much at once).
 - How many players, and the cost of a late join with a full-size world.
+
+## Later: power and fluids
+
+Wanted, but not in the first steps. Ports already have a type, so power and fluid connections are links like the belt ones, made when building. What has to be decided when they come is how a network is kept: it must be updated incrementally (a connection joins or splits networks), never rebuilt by a scan, and its state goes into the hash and the snapshot like everything else.
 
 ## Order of work
 
@@ -108,4 +114,5 @@ Each step is its own change and keeps the existing tests and the cross-compiler 
 4. The incremental and per-chunk hash, then chunked and streamed snapshots.
 5. The windowed view with pan and zoom.
 6. Terraforming.
-7. Scale tests: a synthetic world of 1,000,000 structures with time and memory budgets, and a smaller one in the cross-compiler comparison.
+7. Power and fluid networks, once the steps above stand.
+8. Scale tests: a synthetic world of 1,000,000 structures with time and memory budgets, and a smaller one in the cross-compiler comparison.
