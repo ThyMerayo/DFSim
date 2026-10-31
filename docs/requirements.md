@@ -13,9 +13,10 @@ What the simulation has to become, what is decided and what is still open. Nothi
 | Structure size | Fixed by the kind; the smallest is 1 m x 1 m | Agreed |
 | Rotation | Quarter turns (90 degrees) only | Agreed |
 | Stacking | Structures have height. Most kinds stand only on the ground or on a floor built for them; some kinds (belts) can stack many high | Agreed; the depth limits are open |
-| Terrain | Procedural and editable (terraforming possible); the ground under a whole footprint must be flat | Agreed; the details below are proposals |
+| Terrain | Procedural, and it can be built up (raised) but never dug away; the ground under a whole footprint must be flat | Agreed; the details below are proposals |
 | Alignment | Chunk borders line up with Unreal World Partition cells | Agreed |
-| Camera | First or third person, not a fixed view from above: what is visible is limited by view distance and detail levels, and can be very many structures | Agreed; the distances are open |
+| Camera | First or third person, not a fixed view from above: what is visible can be very many structures | Agreed; Nanite is assumed, view distances are not a concern for now |
+| Avatars | Local to each client, not part of the simulation; they interact with structures and belts through commands | Agreed |
 | Adding a structure | Mostly data: no change to the simulation's loops | Agreed |
 | Power and fluids | Wanted, but later; the design leaves room for them | Deferred |
 | Determinism | As now: integers only, identical on every platform, checked by the cross-compiler run | Unchanged |
@@ -38,9 +39,9 @@ The cost of the simulation follows the 1,000,000 structures, not what is visible
 
 - **A pure function.** Height, ground kind and resource are an integer function of (seed, position), sampled on a lattice (proposed 1 m) and interpolated on triangles with fixed point. Nothing of the untouched terrain is stored.
 - **One source for the sim and the view.** The terrain mesh samples the same integer function (and the same triangulation) and only then converts to floats, so a structure never floats above the ground or sinks into it.
-- **Terraforming as deltas.** Changed heights are kept as sparse overrides per chunk, only for chunks that were edited (proposed 2 bytes per lattice point). Depleted resources are overrides too.
+- **Raising only, kept as deltas.** Terraforming adds ground and never removes it: the height at a lattice point is the generated height plus a non-negative raise, kept as sparse overrides per chunk, only for edited chunks (proposed 2 bytes per lattice point). Depleted resources are overrides too. Raising cannot undermine anything: no tunnels, no structure losing its ground. A flat pad is made by filling up to a level, so it is as high as the highest point of the area.
 - **Flat footprints.** A structure may be placed on the ground only if every lattice point of every lattice cell its floor touches has the same height; the structure's floor is at that height. This is conservative: a footprint that only partly covers a sloped cell is refused.
-- **Terraforming under structures.** A terraform command is refused if it changes any lattice point a structure stands on (proposed; otherwise a structure could be left on sloped ground).
+- **Raising near structures.** A raise is refused if it changes any lattice point of a lattice cell that a structure's footprint touches, or would bring the ground up into any structure's box (proposed; otherwise a structure could end up on sloped ground or buried). Raising next to a structure is fine.
 - **Resources under a footprint** are counted from integer sample points inside a work area, not looked up per tile.
 
 ## Structures
@@ -58,6 +59,16 @@ The cost of the simulation follows the 1,000,000 structures, not what is visible
 - **Removal.** A structure that still carries others cannot be removed (it keeps a child count). The interface can chain the commands, top first. Nothing moves once placed.
 - **Which kinds stack.** Each kind has a stacking rule. By default a structure stands only on the ground or on a surface (a floor built for the purpose): nothing stacks on other structures unless a new floor is built above. A few kinds, belts first, may also stack on their own kind, many levels high, with the height of a level and the clearance set by the kind. The placement test reads the rule from the definition.
 - **Caps.** Stack depth (a larger limit for the freely stacking kinds), floors per building and the number of children per structure are limited.
+
+## Avatars and interaction
+
+- **Avatars are local.** Position, movement and camera are not in the simulation, not hashed, not in snapshots and not in the lockstep queue. Other players' avatars are shown from a separate channel that is not part of the simulation (position updates through the relay, cosmetic only).
+- **Interacting is a command.** Anything an avatar does to the world (open a chest, take or put items, set a recipe, switch something) is an interact command: the target's entity id and generation, an action and arguments. The generation makes a stale reference to a removed or replaced structure refuse deterministically.
+- **Each behavior declares its actions,** so a new structure of an existing behavior gets its interactions with its table row.
+- **The simulation holds each seat's inventory,** because taking from a chest changes simulation state. It is in the hash and in snapshots.
+- **Belts.** Items sit on a segment at a distance along it. Taking or putting names the segment and a distance, projected forward by the input delay (the command runs that many ticks after the click, and the belt moves meanwhile); the nearest item within a tolerance is taken, otherwise the command is refused. Putting needs a gap.
+- **Reach is not checked** by the simulation, which does not know where avatars are; the client checks it loosely. Acceptable for co-op.
+- **Standing on a moving belt** carries the avatar: a local effect from the belt's definition (direction and speed), with no state.
 
 ## Logistics
 
@@ -80,8 +91,8 @@ The cost of the simulation follows the 1,000,000 structures, not what is visible
 
 - **The visible count is not bounded.** The camera is first or third person, so from a hill it can see structures out to the view distance, in the worst case a large part of the 1,000,000. The budget is set by distance and detail levels, not by a window. None of this touches the simulation or the hash.
 - **Streamed by chunk around the camera and the avatar,** in step with World Partition. The view keeps instance data per chunk and rebuilds a chunk only when its revision changes; chunks come and go with the stream radius. The data is copied as compact records at a tick boundary, so the heavy work can run off the game thread.
-- **Detail levels per kind:** the full mesh near, a simpler one further out, and beyond a radius one merged proxy per chunk (built lazily from the chunk, cached and rebuilt when its revision changes). Small kinds are culled by distance. Animation (items moving on belts, machine effects) runs only near the camera, drawn from the simulation's state with interpolation.
-- **Instancing:** one instanced component per kind and chunk. Whether Nanite meshes carry the near range depends on the platforms, and cross-platform play means hardware without it: the plain instanced path has to work.
+- **Nanite carries the geometry.** Nanite is assumed on every platform, so the structures' meshes are Nanite static meshes in instanced components and the engine does the detail levels and the culling; view distances are not a concern for now. Moving and translucent parts (items on belts, machine effects) stay outside Nanite and run only near the camera, drawn from the simulation's state with interpolation. Merged per-chunk proxies are an optimization to add only if a test scene of 1,000,000 structures shows it is needed.
+- **Instancing:** one instanced component per kind and chunk, so a chunk whose revision changed rebuilds only its own instances.
 - **Terrain mesh per chunk, generated from the shared height function** rather than a hand-made landscape, because terraforming changes it and it must match the simulation exactly.
 - **Collision and picking belong to the engine.** Avatars walk on and collide with simple boxes made from the definitions (footprint and height), local to each client. To place a structure the view traces from the camera, takes the surface it hits (a support id, or the ground), snaps the point to 10 cm and sends the command; the simulation validates it again at the execution tick. The same pure validation function draws the preview ghost.
 
@@ -99,10 +110,9 @@ Tests are generated from the table: every definition is placed, removed, saved, 
 - How many levels belts (and the other freely stacking kinds) may stack, and how many floors a building may have.
 - The slowest hardware to support, which sets the tick budget.
 - How many of the 1,000,000 structures work at once, and whether belts need a compressed lane model.
-- What terraforming can do (raise, lower, flatten, how much at once).
+- How much a raise may add at once and over what area; whether raised ground can ever be lowered back to the generated height (the page assumes not); what happens to resources buried under it.
 - How many players, and the cost of a late join with a full-size world.
-- Are the avatars part of the simulation (their movement as lockstep commands) or purely local to each client? Local is much cheaper and is what this page assumes; then the simulation cannot check that a player is near what they build.
-- The view distances to aim for, and which platforms must run without Nanite.
+- Whether a seat's inventory stays when the player leaves and another takes the seat, and what happens to a player's items on rejoin.
 - Terrain rendering: generated per-chunk meshes (proposed) or an engine Landscape.
 
 ## Later: power and fluids
@@ -116,8 +126,9 @@ Each step is its own change and keeps the existing tests and the cross-compiler 
 1. The definitions table and behavior dispatch on the current world, replacing the building enum.
 2. Units, the chunked world, entities and the spatial index, with box placement, rotation, the support rule and the terrain function.
 3. The active set, scheduling and staggering, replacing the scans.
-4. The incremental and per-chunk hash, then chunked and streamed snapshots.
-5. The streamed view: chunks around the camera, detail levels, merged proxies, generated terrain meshes and picking by trace.
-6. Terraforming.
-7. Power and fluid networks, once the steps above stand.
-8. Scale tests: a synthetic world of 1,000,000 structures with time and memory budgets, and a smaller one in the cross-compiler comparison.
+4. Avatar interaction: per-seat inventories and interact commands on structures and belts.
+5. The incremental and per-chunk hash, then chunked and streamed snapshots.
+6. The streamed view: chunks around the camera, Nanite instancing, generated terrain meshes and picking by trace.
+7. Terraforming (raising only).
+8. Power and fluid networks, once the steps above stand.
+9. Scale tests: a synthetic world of 1,000,000 structures with time and memory budgets, a view test scene of the same size, and a smaller world in the cross-compiler comparison.
