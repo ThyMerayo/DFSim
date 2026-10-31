@@ -3,6 +3,8 @@
 #include "DFSimFactoryView.h"
 
 #include "Camera/CameraComponent.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -37,7 +39,7 @@ ADFSimFactoryView::ADFSimFactoryView()
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(Root);
 	Camera->SetProjectionMode(ECameraProjectionMode::Orthographic);
-	Camera->bConstrainAspectRatio = false;
+	Camera->bConstrainAspectRatio = true;
 
 	// A dark level would have the eye adaptation turn the colors to white: hold the exposure steady
 	Camera->PostProcessBlendWeight = 1.0f;
@@ -82,11 +84,33 @@ void ADFSimFactoryView::SetUp()
 		Light->RegisterComponent();
 	}
 
-	// Above the middle of the grid, looking straight down
-	const float Extent = TileSize * DFSim::FFactorySimulation::Width;
-	Camera->SetRelativeLocation(FVector(Extent * 0.5f, DFSim::FFactorySimulation::Height * TileSize * 0.5f, 3000.0f));
+	// Looking straight down from right above the actor, which sits in the middle of the grid: an orthographic view is moved to the view target's
+	// place, so a camera off to the side of its own actor would be put back above it and the picture shifted. The meshes' own offset gives their
+	// instances the grid's coordinates back
+	const FVector Middle(TileSize * DFSim::FFactorySimulation::Width * 0.5f, TileSize * DFSim::FFactorySimulation::Height * 0.5f, 0.0f);
+	SetActorLocation(Middle);
+	for (UInstancedStaticMeshComponent* Layer : LayerMeshes)
+	{
+		Layer->SetRelativeLocation(-Middle);
+	}
+	Camera->SetRelativeLocation(FVector(0.0f, 0.0f, 3000.0f));
 	Camera->SetRelativeRotation(FRotator(-90.0f, -90.0f, 0.0f));
-	Camera->SetOrthoWidth(Extent * 1.05f);
+	Fit();
+}
+
+void ADFSimFactoryView::Fit()
+{
+	// The whole grid, with a margin, in the shorter side of the window: an orthographic width is the horizontal extent, so a window wider than
+	// tall needs it widened by the aspect ratio to keep the grid's height in view
+	FVector2D Size = FVector2D::ZeroVector;
+	if (GEngine != nullptr && GEngine->GameViewport != nullptr)
+	{
+		GEngine->GameViewport->GetViewportSize(Size);
+	}
+	const float Aspect = Size.X > 1.0 && Size.Y > 1.0 ? static_cast<float>(Size.X / Size.Y) : 16.0f / 9.0f;
+	const float Extent = TileSize * DFSim::FFactorySimulation::Width;
+	Camera->SetAspectRatio(Aspect);
+	Camera->SetOrthoWidth(Extent * 1.05f * FMath::Max(1.0f, Aspect));
 }
 
 const DFSim::FFactorySimulation* ADFSimFactoryView::FindFactory() const
@@ -112,6 +136,7 @@ void ADFSimFactoryView::Tick(float DeltaSeconds)
 	{
 		SetUp();
 	}
+	Fit();
 	if (!bViewSet)
 	{
 		if (APlayerController* Controller = UGameplayStatics::GetPlayerController(this, 0))

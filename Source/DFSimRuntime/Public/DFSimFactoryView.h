@@ -35,6 +35,9 @@ public:
 private:
 	void SetUp();
 
+	// Frames the grid in the window as it is now
+	void Fit();
+
 	// The factory simulation of the running session, or null while there is none or it is another game
 	const DFSim::FFactorySimulation* FindFactory() const;
 
