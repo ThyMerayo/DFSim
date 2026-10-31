@@ -36,7 +36,7 @@ public:
 	bool StartLateJoinedSession(const DFSim::FLockstepConfig& Config, TUniquePtr<DFSim::ISimulation> InSimulation, TSharedRef<IDFSimTransport> InTransport, const DFSim::FLateJoinBundle& Bundle);
 
 	// Nobody plays that seat at the moment, or somebody does again; see FDFSimRelay
-	void SetPlayerActive(uint16 Player, bool bActive);
+	void SetPlayerActive(uint16 Player, bool bActive, uint32 FromTick = 0);
 
 	void StopSession();
 
