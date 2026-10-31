@@ -78,4 +78,7 @@ private:
 	TSharedPtr<IDFSimTransport> Transport;
 	TUniquePtr<DFSim::FLockstepClient> Client;
 	bool bDesyncBroadcast = false;
+
+	// How far the peers were last logged as agreeing, to log each step once
+	uint32 LoggedVerified = 0;
 };

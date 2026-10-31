@@ -55,6 +55,7 @@ def main() -> int:
     parser.add_argument("--timeout", default=180, type=int, help="seconds to wait for the game to finish")
     parser.add_argument("--late", action="store_true", help="the host starts alone and the client joins the game in progress")
     parser.add_argument("--factory", action="store_true", help="play the factory simulation: both peers build a line that mines, smelts and stores")
+    parser.add_argument("--verbose", action="store_true", help="run both peers with LogDFSim and LogDFSimNet at Verbose")
     options = parser.parse_args()
 
     exe = options.engine / "Engine" / "Binaries" / "Win64" / "UnrealEditor-Cmd.exe"
@@ -65,6 +66,8 @@ def main() -> int:
     folder = Path(tempfile.mkdtemp(prefix="dfsim_smoke_"))
     host_log, client_log = folder / "host.log", folder / "client.log"
     extra = (["-DFSimLate"] if options.late else []) + (["-DFSimFactory"] if options.factory else [])
+    if options.verbose:
+        extra.append("-LogCmds=LogDFSim Verbose, LogDFSimNet Verbose")
     host = launch(exe, options.project, host_log, [f"{MAP}?listen", f"-port={options.port}", *extra])
     time.sleep(25 if options.late else 15)
     client = launch(exe, options.project, client_log, [MAP, f"-ExecCmds=open 127.0.0.1:{options.port}", *extra])

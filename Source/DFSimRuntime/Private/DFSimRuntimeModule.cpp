@@ -2,7 +2,11 @@
 
 #include "Modules/ModuleManager.h"
 
+#include "DFSimLog.h"
 #include "DFSimSmoke.h"
+
+DEFINE_LOG_CATEGORY(LogDFSim);
+DEFINE_LOG_CATEGORY(LogDFSimNet);
 
 class FDFSimRuntimeModule : public IModuleInterface
 {

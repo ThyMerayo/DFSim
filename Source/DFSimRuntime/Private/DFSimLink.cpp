@@ -2,6 +2,7 @@
 
 #include "DFSimLink.h"
 
+#include "DFSimLog.h"
 #include "DFSimNetworkSubsystem.h"
 #include "DFSimRelay.h"
 #include "DFSimSubsystem.h"
@@ -18,7 +19,12 @@ ADFSimLink::ADFSimLink()
 bool ADFSimLink::ServerSendMessage_Validate(const TArray<uint8>& Message)
 {
 	// Returning false disconnects a peer that sends what the protocol never does
-	return Message.Num() <= FDFSimRelay::MaxMessageSize;
+	const bool bValid = Message.Num() <= FDFSimRelay::MaxMessageSize;
+	if (!bValid)
+	{
+		UE_LOG(LogDFSimNet, Warning, TEXT("A peer sent a message of %d bytes, over the limit of %d: disconnecting it"), Message.Num(), static_cast<int32>(FDFSimRelay::MaxMessageSize));
+	}
+	return bValid;
 }
 
 void ADFSimLink::ServerSendMessage_Implementation(const TArray<uint8>& Message)
