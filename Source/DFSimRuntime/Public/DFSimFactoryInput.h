@@ -8,7 +8,7 @@
 #include "Replay/Command.h"
 
 // What the player's mouse and keys mean to the factory, as plain functions: which tile a point on the screen is over, what
-// to ask the simulation for, and what the cursor looks like. Like the scene they are separate from the actor that reads
+// to ask the simulation for, and where the cursor goes. Like the scene they are separate from the actor that reads
 // the devices, so they can be tested without a window, and they never touch the simulation: a click only becomes a command
 // to queue, which every peer then runs in the agreed order.
 namespace DFSimView
@@ -76,21 +76,20 @@ namespace DFSimView
 		return Command;
 	}
 
-	// The cursor over a tile: a frame around it and a block on the side the building would face, floating above everything
-	// the scene draws
-	inline void BuildCursor(int32 X, int32 Y, DFSim::EDirection Direction, float TileSize, TArray<FTransform>& Out)
+	// The corners of a tile on the ground, going round it: top left, top right, bottom right, bottom left on the screen
+	inline void TileCorners(int32 X, int32 Y, float TileSize, FVector (&Out)[4], float Height = 0.0f)
 	{
-		Out.Reset();
-		const float Unit = TileSize / 100.0f;
-		const float Bar = 0.08f;
-		const FVector Middle = TileCenter(X, Y, TileSize, 100.0f * Unit);
-		// Two bars along X above and below the tile, two along Y to its left and right
-		const float Side = 0.5f - Bar * 0.5f;
-		Out.Add(FTransform(FRotator::ZeroRotator, Middle + FVector(0.0f, -Side * TileSize, 0.0f), FVector(1.0f * Unit, Bar * Unit, 0.04f * Unit)));
-		Out.Add(FTransform(FRotator::ZeroRotator, Middle + FVector(0.0f, Side * TileSize, 0.0f), FVector(1.0f * Unit, Bar * Unit, 0.04f * Unit)));
-		Out.Add(FTransform(FRotator::ZeroRotator, Middle + FVector(-Side * TileSize, 0.0f, 0.0f), FVector(Bar * Unit, 1.0f * Unit, 0.04f * Unit)));
-		Out.Add(FTransform(FRotator::ZeroRotator, Middle + FVector(Side * TileSize, 0.0f, 0.0f), FVector(Bar * Unit, 1.0f * Unit, 0.04f * Unit)));
+		Out[0] = FVector(X * TileSize, Y * TileSize, Height);
+		Out[1] = FVector((X + 1) * TileSize, Y * TileSize, Height);
+		Out[2] = FVector((X + 1) * TileSize, (Y + 1) * TileSize, Height);
+		Out[3] = FVector(X * TileSize, (Y + 1) * TileSize, Height);
+	}
+
+	// The line from the middle of a tile to a point near its edge on the side a building there would face
+	inline void FacingLine(int32 X, int32 Y, DFSim::EDirection Direction, float TileSize, FVector& OutFrom, FVector& OutTo, float Height = 0.0f)
+	{
 		const FVector2D Step = Facing(static_cast<uint8>(Direction));
-		Out.Add(FTransform(FRotator::ZeroRotator, Middle + FVector(Step.X * 0.25f * TileSize, Step.Y * 0.25f * TileSize, 0.0f), FVector(0.25f * Unit, 0.25f * Unit, 0.04f * Unit)));
+		OutFrom = TileCenter(X, Y, TileSize, Height);
+		OutTo = OutFrom + FVector(Step.X * 0.4f * TileSize, Step.Y * 0.4f * TileSize, 0.0f);
 	}
 } // namespace DFSimView

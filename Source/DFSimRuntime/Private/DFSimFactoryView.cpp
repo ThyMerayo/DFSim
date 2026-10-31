@@ -3,6 +3,9 @@
 #include "DFSimFactoryView.h"
 
 #include "Camera/CameraComponent.h"
+#include "CanvasItem.h"
+#include "Debug/DebugDrawService.h"
+#include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Components/DirectionalLightComponent.h"
@@ -71,20 +74,6 @@ void ADFSimFactoryView::SetUp()
 		LayerMeshes.Add(Layer);
 	}
 
-	// The cursor, drawn as plain cubes like the rest
-	CursorMesh = NewObject<UInstancedStaticMeshComponent>(this);
-	CursorMesh->SetStaticMesh(Cube);
-	CursorMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	CursorMesh->SetCastShadow(false);
-	CursorMesh->SetupAttachment(GetRootComponent());
-	if (Base != nullptr)
-	{
-		UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(Base, this);
-		Material->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.0f, 0.9f, 0.2f));
-		CursorMesh->SetMaterial(0, Material);
-	}
-	CursorMesh->RegisterComponent();
-
 	// The levels a game starts on may have no light at all: a key light and a weaker one from the other side
 	const float Intensities[2] = { 2.5f, 1.0f };
 	const FRotator Directions[2] = { FRotator(-60.0f, 30.0f, 0.0f), FRotator(-50.0f, 210.0f, 0.0f) };
@@ -94,6 +83,8 @@ void ADFSimFactoryView::SetUp()
 		Light->SetupAttachment(GetRootComponent());
 		Light->SetIntensity(Intensities[Index]);
 		Light->SetCastShadows(false);
+		// Only one light can be the one forward shading and fog use, and the engine warns on the screen about two that tie
+		Light->ForwardShadingPriority = 1 - Index;
 		Light->SetRelativeRotation(Directions[Index]);
 		Light->RegisterComponent();
 	}
@@ -107,10 +98,60 @@ void ADFSimFactoryView::SetUp()
 	{
 		Layer->SetRelativeLocation(-Middle);
 	}
-	CursorMesh->SetRelativeLocation(-Middle);
 	Camera->SetRelativeLocation(FVector(0.0f, 0.0f, 3000.0f));
 	Camera->SetRelativeRotation(FRotator(-90.0f, -90.0f, 0.0f));
 	Fit();
+	CursorDrawHandle = UDebugDrawService::Register(TEXT("Game"), FDebugDrawDelegate::CreateUObject(this, &ADFSimFactoryView::DrawCursor));
+}
+
+void ADFSimFactoryView::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (CursorDrawHandle.IsValid())
+	{
+		UDebugDrawService::Unregister(CursorDrawHandle);
+		CursorDrawHandle.Reset();
+	}
+	Super::EndPlay(Reason);
+}
+
+void ADFSimFactoryView::HoverAt(int32 X, int32 Y)
+{
+	bHover = true;
+	bHoverForced = true;
+	HoverX = X;
+	HoverY = Y;
+}
+
+void ADFSimFactoryView::DrawCursor(UCanvas* Canvas, APlayerController* Controller)
+{
+	if (!bHover || Canvas == nullptr || Controller == nullptr || Controller != UGameplayStatics::GetPlayerController(this, 0))
+	{
+		return;
+	}
+	// Above the tallest building, so the frame is never hidden by one
+	const float Height = 100.0f * TileSize / 100.0f;
+	FVector Corners[4];
+	DFSimView::TileCorners(HoverX, HoverY, TileSize, Corners, Height);
+	FVector From;
+	FVector To;
+	DFSimView::FacingLine(HoverX, HoverY, Heading, TileSize, From, To, Height);
+
+	auto Line = [&](const FVector& A, const FVector& B) {
+		FVector2D ScreenA;
+		FVector2D ScreenB;
+		if (Controller->ProjectWorldLocationToScreen(A, ScreenA) && Controller->ProjectWorldLocationToScreen(B, ScreenB))
+		{
+			FCanvasLineItem Item(ScreenA, ScreenB);
+			Item.SetColor(FLinearColor(1.0f, 0.9f, 0.2f));
+			Item.LineThickness = 3.0f;
+			Canvas->DrawItem(Item);
+		}
+	};
+	for (int32 Index = 0; Index < 4; ++Index)
+	{
+		Line(Corners[Index], Corners[(Index + 1) % 4]);
+	}
+	Line(From, To);
 }
 
 void ADFSimFactoryView::Fit()
@@ -149,7 +190,7 @@ void ADFSimFactoryView::HandleInput(APlayerController& Controller)
 		bChanged = true;
 	}
 
-	// The tile under the mouse, if the mouse is over the grid
+	// The tile under the mouse, if the mouse is over the grid; a forced cursor stays until the mouse is over a tile of its own
 	int32 X = 0;
 	int32 Y = 0;
 	bool bOver = false;
@@ -160,14 +201,20 @@ void ADFSimFactoryView::HandleInput(APlayerController& Controller)
 	{
 		bOver = DFSimView::TileAt(Ground, TileSize, X, Y);
 	}
-
-	CursorMesh->ClearInstances();
 	if (bOver)
 	{
-		TArray<FTransform> Cursor;
-		DFSimView::BuildCursor(X, Y, Heading, TileSize, Cursor);
-		CursorMesh->AddInstances(Cursor, false, false);
+		bHoverForced = false;
+		bHover = true;
+		HoverX = X;
+		HoverY = Y;
+	}
+	else if (!bHoverForced)
+	{
+		bHover = false;
+	}
 
+	if (bOver)
+	{
 		UDFSimSubsystem* Session = GetWorld()->GetSubsystem<UDFSimSubsystem>();
 		if (Controller.WasInputKeyJustPressed(EKeys::LeftMouseButton))
 		{

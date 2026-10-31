@@ -73,18 +73,20 @@ bool FDFSimFactoryInputTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("The tile is empty"), Sim.GetTile(OreX, OreY).Building == static_cast<uint8>(EBuilding::None));
 	TestTrue(TEXT("Removing nothing is refused"), Sim.Apply(RemoveCommand(OreX, OreY)) == EFactoryResult::Empty);
 
-	// The cursor: a frame and a facing block, all over the chosen tile and above everything the scene draws
-	TArray<FTransform> Cursor;
-	BuildCursor(4, 7, EDirection::East, 100.0f, Cursor);
-	TestEqual(TEXT("Four bars and an arrow"), Cursor.Num(), 5);
-	for (const FTransform& Piece : Cursor)
-	{
-		TestTrue(TEXT("Over the tile"), FMath::Abs(Piece.GetLocation().X - 450.0) <= 50.0 && FMath::Abs(Piece.GetLocation().Y - 750.0) <= 50.0);
-		TestTrue(TEXT("Above the tallest building"), Piece.GetLocation().Z > 90.0);
-	}
-	TestTrue(TEXT("The arrow is on the east side"), Cursor[4].GetLocation().X > 450.0);
-	BuildCursor(4, 7, EDirection::North, 100.0f, Cursor);
-	TestTrue(TEXT("North is up the screen, to smaller Y"), Cursor[4].GetLocation().Y < 750.0);
+	// The cursor: the tile's corners going round it, and a line from its middle toward the facing side
+	FVector Corners[4];
+	TileCorners(4, 7, 100.0f, Corners, 100.0f);
+	TestTrue(TEXT("Top left"), Corners[0].Equals(FVector(400, 700, 100), 0.01));
+	TestTrue(TEXT("Top right"), Corners[1].Equals(FVector(500, 700, 100), 0.01));
+	TestTrue(TEXT("Bottom right"), Corners[2].Equals(FVector(500, 800, 100), 0.01));
+	TestTrue(TEXT("Bottom left"), Corners[3].Equals(FVector(400, 800, 100), 0.01));
+	FVector From;
+	FVector To;
+	FacingLine(4, 7, EDirection::East, 100.0f, From, To, 100.0f);
+	TestTrue(TEXT("Starts in the middle"), From.Equals(FVector(450, 750, 100), 0.01));
+	TestTrue(TEXT("East goes to larger X"), To.Equals(FVector(490, 750, 100), 0.01));
+	FacingLine(4, 7, EDirection::North, 100.0f, From, To);
+	TestTrue(TEXT("North is up the screen, to smaller Y"), To.Equals(FVector(450, 710, 0), 0.01));
 	return true;
 }
 

@@ -178,12 +178,18 @@ namespace DFSimSmoke
 		// saves a screenshot of it once a few hundred ticks have run
 		if (IsFactory() && !bViewSpawned && FParse::Param(FCommandLine::Get(), TEXT("DFSimView")))
 		{
-			bViewSpawned = Sim->GetWorld()->SpawnActor<ADFSimFactoryView>() != nullptr;
+			ADFSimFactoryView* View = Sim->GetWorld()->SpawnActor<ADFSimFactoryView>();
+			bViewSpawned = View != nullptr;
+			// With -DFSimPick there is no mouse, so the cursor is put on a tile to be seen in the screenshot
+			if (View != nullptr && FParse::Param(FCommandLine::Get(), TEXT("DFSimPick")))
+			{
+				View->HoverAt(16, 16);
+			}
 		}
 		FString ShotPath;
 		if (bViewSpawned && !bShotTaken && FParse::Value(FCommandLine::Get(), TEXT("DFSimShot="), ShotPath) && Client.GetTick() >= 250)
 		{
-			FScreenshotRequest::RequestScreenshot(ShotPath, false, false);
+			FScreenshotRequest::RequestScreenshot(ShotPath, FParse::Param(FCommandLine::Get(), TEXT("DFSimPick")), false);
 			bShotTaken = true;
 		}
 		// -DFSimPick checks the mouse picking without a mouse: where the middle of some tiles is on the screen, as the view frames the grid, must

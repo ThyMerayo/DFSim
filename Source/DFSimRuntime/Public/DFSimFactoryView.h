@@ -10,6 +10,7 @@
 #include "DFSimFactoryView.generated.h"
 
 class UCameraComponent;
+class UCanvas;
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UDFSimSubsystem;
@@ -35,6 +36,10 @@ public:
 	float TileSize = 100.0f;
 
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+
+	// Puts the cursor on a tile as if the mouse were there, until the mouse moves over the grid: for the smoke runs, which have no mouse
+	void HoverAt(int32 X, int32 Y);
 
 private:
 	void SetUp();
@@ -57,9 +62,15 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> LayerMeshes;
 
-	// The cursor over the tile under the mouse
-	UPROPERTY(Transient)
-	TObjectPtr<UInstancedStaticMeshComponent> CursorMesh;
+	// Draws the cursor on the screen's canvas, after the scene is done: the temporal anti-aliasing smears whatever jumps between frames (the
+	// instanced cubes have no motion vectors), and a cursor that follows the mouse leaves a ghost behind
+	void DrawCursor(UCanvas* Canvas, APlayerController* Controller);
+
+	FDelegateHandle CursorDrawHandle;
+	bool bHover = false;
+	bool bHoverForced = false;
+	int32 HoverX = 0;
+	int32 HoverY = 0;
 
 	DFSim::EBuilding Selected = DFSim::EBuilding::Belt;
 	DFSim::EDirection Heading = DFSim::EDirection::East;
