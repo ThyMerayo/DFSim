@@ -81,7 +81,9 @@ bool FDFSimSubsystemSessionTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Running"), Peers.Subsystems[0]->IsSessionRunning());
 
 	// A second session is refused while one runs, and nonsense configurations never start
-	// (on a network of their own, so the running game does not hear from them)
+	// (on a network of their own, so the running game does not hear from them); each refusal is logged as a warning
+	AddExpectedError(TEXT("Could not start a session: one is running already"), EAutomationExpectedErrorFlags::Contains, 1);
+	AddExpectedError(TEXT("Could not start a session: no simulation, or a bad config"), EAutomationExpectedErrorFlags::Contains, 3);
 	const TSharedRef<FDFSimLoopbackNetwork> Spare = MakeShared<FDFSimLoopbackNetwork>();
 	FLockstepConfig Config;
 	Config.PlayerCount = 3;
