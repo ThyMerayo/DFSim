@@ -33,6 +33,7 @@ Ids are either in building order or shuffled (what a world built over hours, wit
 | Incremental hash, 100,000 changed | 1.5 ms | 2.8 ms | 14 ms |
 | Snapshot: 38 MiB raw, read and rebuild the chunk index | 6 ms | 13 ms | 48 ms |
 | Snapshot: validation of a loaded one | 11 ms | 17 ms | 51 ms |
+| Incremental hash, all 1,000,000 changed | 19 ms | 34 ms | 140 ms |
 | Placement command (overlap test against its chunk) | 2.2 us | 3.8 us | 7.1 us |
 | Removal search using its whole 10,000-piece budget | 0.8 ms | 0.9 ms | 2.6 ms |
 
@@ -42,14 +43,15 @@ The hash rows are with a prefetch of the entity eight steps ahead. Without it, 1
 
 ## Proposed targets
 
-These follow from the numbers; the tick rate is yours to decide.
+The tick rate may be as low as 4 a second (decided: it can be low, but a world of 1,000,000 structures must be handled), so the budget is set by the worst case: every one of the 1,000,000 structures doing work.
 
-- **Tick rate 30 a second, 8 ms of simulation per tick on the slowest peer** (a quarter of the 33 ms the tick lasts, the rest for the game, the view and the network). Lower is still on the table: rendering interpolates, so the rate only sets how quickly a command shows.
-- **At most 100,000 structures active in a tick.** That is 2.4 ms on the E-core and 5.9 ms when busy: inside the 8 ms, with the rest for commands and the hash. 250,000 only fits a fast, unloaded core. Staggering the updates (belts every few ticks, see the requirements) is what makes "active" smaller than "moving", so the count that matters is the work in one tick, not in the world.
-- **Hash the changed structures at the checkpoint, not at every change.** The checkpoint walks the structures marked changed since the last one, with a prefetch; the cost is bounded by the active set, not by 1,000,000. Hashing all 1,000,000 (13 to 39 ms) is for loading and for a desync report, never for a tick.
+- **Tick rate 4 a second, 250 ms per tick, and all 1,000,000 structures may be active.** A tick with everything active costs 22 ms on the E-core and 55 ms when the memory is busy, so the work fits in a quarter of the tick even on the busy machine, which leaves the rest for commands, the game and the network. (At 30 a second it did not: a tick is 33 ms, and 8 ms would have allowed 100,000 to 330,000 active.) Rendering interpolates, so the frame rate does not depend on this.
+- **A target of 100 ms of simulation per tick on the slowest peer** (40% of the tick); a world that is not full has a large margin. The Switch 2, if it stays, could be two to three times slower than the E-core: that would be 66 ms for the full world on the E-core rows and 100 ms or more busy, which is at the line, so it is the platform that decides whether the margin is enough.
+- **Hash the structures that changed, spread over the ticks between checkpoints.** The cost is bounded by the changed set, not by the world, and has to fetch ahead (see above). With all 1,000,000 changed it is 34 ms on the E-core and 140 ms busy, which is too much to add to a tick that is already busy at the 100 ms line when done at once; done in slices over the ticks of a checkpoint interval it is a few tens of milliseconds a tick. Hashing everything from scratch (13 to 39 ms) is for loading and for a desync report.
 - **Memory: about 50 MiB for the state and its index**, so the 64 MiB snapshot limit in the requirements has room, but a capture that copies everything (38 MiB raw) doubles it, which is the reason for chunked, shared captures. This is far below any target's memory.
-- **Commands are cheap, the removal search is the one to bound.** A placement costs a few microseconds, so hundreds per tick are no problem. A removal that uses its whole 10,000-piece budget costs up to 2.6 ms busy, so the number of removal searches per tick has to be capped as well (a handful, in command order, the rest refused or deferred; to decide).
+- **Commands are cheap, the removal search is the one to bound.** A placement costs a few microseconds, so hundreds per tick are no problem. A removal that uses its whole 10,000-piece budget costs up to 2.6 ms busy, so the number of removal searches per tick has to be capped as well (a few, in command order, the rest refused or deferred; to decide).
 - **A snapshot of a full world is about 38 MiB before compression.** Reading it back and validating it takes up to 100 ms, once, while loading, so it is not a budget problem; sending it is (2,400 pieces of 16 KiB), which is why compression and sending the chunks near the camera first matter, and neither is measured here.
+- **What a slow tick costs the player.** A command executes `input delay` ticks after it is sent, and with 250 ms ticks that is half a second to three quarters before the world shows it. The placement preview (a ghost drawn from the same validation function) and the interpolation of what moves have to carry the feel; the input delay itself can be one tick. Items on belts move in steps of one tick, so they are drawn interpolated, never stepped.
 
 ## What this does not tell
 

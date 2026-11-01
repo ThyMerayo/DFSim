@@ -265,7 +265,7 @@ int main(int Argc, char** Argv)
 			std::printf("hash, all from scratch: %.1f ms (%.1f ns each)\n", Full, Full * 1e6 / N);
 			Pcg Rng;
 			for (const bool bPrefetch : { false, true })
-				for (const uint32_t K : { 1000u, 10000u, 100000u })
+				for (const uint32_t K : { 1000u, 10000u, 100000u, 1000000u })
 				{
 					if (K > N)
 					{

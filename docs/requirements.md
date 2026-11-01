@@ -157,7 +157,7 @@ How a player gets missing mods is an open question under Mods in [Structure defi
 - The world's exact side, the terrain lattice (1 m proposed) and the chunk (16 m) and World Partition cell (128 m) sizes.
 - The size of the removal search budget (10,000 pieces proposed).
 - Whether the space under a slope must be buildable (the page assumes not: the box is the bounding box of the slope; a compound of boxes would allow it).
-- The tick rate and the CPU and memory budgets per tick. A first measurement on a PC stands in for the targets and proposes 30 ticks a second, 8 ms per tick and at most 100,000 active structures ([Budgets](budgets.md)); to be confirmed on a console dev kit.
+- The tick rate and the CPU and memory budgets per tick. Decided: the tick rate may be as low as 4 a second, but all 1,000,000 structures must be handled. A first measurement on a PC stands in for the targets and fits the full world in 22 to 55 ms of a 250 ms tick ([Budgets](budgets.md)); to be confirmed on a console dev kit.
 - How many of the 1,000,000 structures work at once, and whether belts need a compressed lane model.
 - How the fill structures work out their top (proposed: a fixed height above the highest ground under them) and how many kinds there are.
 - How many players, and the cost of a late join with a full-size world.
