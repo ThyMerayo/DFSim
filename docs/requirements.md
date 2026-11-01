@@ -13,7 +13,10 @@ What the simulation has to become, what is decided and what is still open. Nothi
 | Structure size | Fixed by the kind, always whole meters in width, depth and height (belts too: belts stacked on each other sit 1 m apart); the smallest is 1 m x 1 m. Positions stay in 10 cm steps | Agreed |
 | Seats | A seat belongs to a player: whoever reconnects gets their own seat (and its inventory) back, and a newcomer never takes a seat kept for someone who left | Proposed |
 | Rotation | Quarter turns (90 degrees) only | Agreed |
-| Stacking | Structures have height. Most kinds stand only on the ground or on a floor built for them; belts, vertical conveyors and tubes can be built many levels high, aligned vertically by 1 m | Agreed; the build height and what supports them are open |
+| Stacking | Structures have height. Most kinds stand only on the ground or on a floor built for them; belts, vertical conveyors and tubes connect to a structure that is supported, recursively, and can be built many levels high, aligned vertically by 1 m | Agreed |
+| Inclines | Inclined belts and ramps connect structures at different heights; the steepest slope is 50 cm of rise per 1 m of run | Agreed |
+| Build height | 100 m as a starting target, to be set by profiling | Agreed |
+| Platforms | Mid-range PCs, PS5, Xbox Series X and S, maybe Switch 2, in the same sessions | Agreed |
 | Terrain | Fixed for the whole game, never edited; the ground under a whole footprint must be flat; "terraforming" is a structure that fills up to a level and can be removed | Agreed; the details below are proposals |
 | Alignment | Chunk borders line up with Unreal World Partition cells | Agreed |
 | Camera | First or third person, not a fixed view from above: what is visible can be very many structures | Agreed; Nanite is assumed, view distances are not a concern for now |
@@ -51,16 +54,17 @@ The cost of the simulation follows the 1,000,000 structures, not what is visible
 - **Attachments, in local space and rotated with the structure:** ports (position, direction, type), surfaces other structures can stand on (a rectangle at a height, with allowed tags) and work areas.
 - **Content is part of the version.** The table is baked into an integer-only binary the core loads and validates (the editor's data assets are not available to the core). Its hash is exchanged at connect time next to the simulation version, so peers with different content refuse to play together instead of desyncing.
 - **Sizes are fixed by kind and are whole meters.** Footprint and height live in the table, never in a structure's state, so the state of a structure holds no size and every box test reads the definition. Positions are in 10 cm steps, so a box can start on any step, but its width, depth and height are always a whole number of meters.
+- **Inclines.** Inclined belts and ramps connect structures at different heights. The steepest slope is 50 cm of rise per 1 m of run (about 27 degrees, which the engine's default character settings can walk). Every kind's rise and run are checked when the definitions table is loaded, and a kind steeper than that is rejected, so no new row can break the rule. An inclined piece has a fixed run and rise like any size: the steepest has a 2 m run and a 1 m rise, so sizes stay whole meters, and gentler kinds have a longer run. In the simulation its box is the bounding box of the slope (conservative: nothing can be built in the triangle under it; a compound of boxes would allow that, if it matters). A walkable ramp stands on the ground or a surface at its low end like other structures.
 - **Entities.** A dense array with stable ids and a generation counter; a small shared header (kind, owner, rotation, position, support, child count) and a state record per behavior in separate arrays. No pointers in state, only indices. The free list is part of the saved state. Roughly 30 to 50 MB for 1,000,000 structures.
 
 ## Stacking
 
-- **Support.** A structure stands on the ground or on one other structure's surface. Its height is derived by the simulation from that support; the command never carries one.
-- **Placement test:** the footprint fits inside the surface, the tags match, nothing overlaps (a box test against the chunks it touches) and, on the ground, the footprint is flat.
+- **Support.** A structure stands on the ground or on one other structure's surface, or, for the kinds that allow it (belts, tubes and the like), attaches to one other structure through a connection: its parent must itself be supported, recursively down to the ground or a surface, so nothing floats. Each structure has exactly one parent, chosen when it is placed; a piece that touches two supported neighbors still depends on one. Its height is derived by the simulation from the parent; the command carries the parent and which port or surface, never a height.
+- **Placement test:** the footprint fits inside the surface, the tags match, nothing overlaps (a box test against the chunks it touches) and, on the ground, the footprint is flat. For a piece that attaches by connection, one of its ports must meet a matching port of its parent.
 - **Removal.** A structure that still carries others cannot be removed (it keeps a child count). The interface can chain the commands, top first. Nothing moves once placed.
-- **Which kinds stack.** Each kind has a stacking rule, which the placement test reads from its definition. By default a structure stands only on the ground or on a surface (a floor built for the purpose): nothing stacks on other structures unless a new floor is built above. The **conduits** (belts, vertical conveyors, tubes) are free-standing instead (proposed): they need no support, only a free box above the ground, at any level up to the build height. Belts above belts are simply belts at levels 1 m apart.
-- **Vertical conduits are made of pieces.** A vertical conveyor or tube is a stack of 1 m pieces, one per meter of height, not one structure of variable height (sizes are fixed by kind). Taller fixed pieces can be added as kinds of their own. Since conduits need no support, any piece can be removed at any time and there are no child counts to keep for them.
-- **The command carries a level for free-standing kinds,** the exception to a height that is always derived. The client snaps it to whole meters relative to what the camera aims at (the ground or a neighboring conduit); the simulation only checks that the box is free, above the ground over its whole footprint and below the build height.
+- **Which kinds stack.** Each kind has a stacking rule, which the placement test reads from its definition. By default a structure stands only on the ground or on a surface (a floor built for the purpose): nothing stacks on other structures unless a new floor is built above. The **conduits** (belts, vertical conveyors, tubes, inclined belts) are supported by connection instead: each piece connects to a structure that is itself supported. Belts above belts are belts at levels 1 m apart, each reached through a vertical piece or an incline from the one below.
+- **Vertical conduits are made of pieces.** A vertical conveyor or tube is a stack of 1 m pieces, one per meter of height, not one structure of variable height (sizes are fixed by kind). Taller fixed pieces can be added as kinds of their own. Each piece attaches to the one it connects to, so a tower is a chain from the ground.
+- **Removal order.** A piece that still carries others cannot be removed (the child count). The interface removes a tower or a hanging belt from its far end by chaining commands; a belt line on the ground or on a floor has no such chain, since every piece stands on the surface.
 - **Caps.** Floors per building and the number of children per structure are limited, and so is the build height.
 
 ## Avatars and interaction
@@ -77,7 +81,7 @@ The cost of the simulation follows the 1,000,000 structures, not what is visible
 ## Logistics
 
 - **Links are made when building, not each tick.** Placing or removing a structure looks for ports near its own and stores explicit links (entity id and port index). The tick follows stored links and does no spatial queries. Ports face one of six directions, the four horizontal ones and up or down, so a belt can feed the bottom of a vertical conveyor or leave its top, and the search covers all six neighbors.
-- **Belts are segments** with item positions along their length in fixed point, not an item per tile.
+- **Belts are segments** with item positions along their length in fixed point, not an item per tile. An inclined piece has a path length that is a whole number in the table (the slope's length, rounded once), so no square root is taken at run time.
 
 ## Cost of a tick
 
@@ -95,10 +99,10 @@ The cost of the simulation follows the 1,000,000 structures, not what is visible
 
 - **The visible count is not bounded.** The camera is first or third person, so from a hill it can see structures out to the view distance, in the worst case a large part of the 1,000,000. The budget is set by distance and detail levels, not by a window. None of this touches the simulation or the hash.
 - **Streamed by chunk around the camera and the avatar,** in step with World Partition. The view keeps instance data per chunk and rebuilds a chunk only when its revision changes; chunks come and go with the stream radius. The data is copied as compact records at a tick boundary, so the heavy work can run off the game thread.
-- **Nanite carries the geometry.** Nanite is assumed on every platform, so the structures' meshes are Nanite static meshes in instanced components and the engine does the detail levels and the culling; view distances are not a concern for now. Moving and translucent parts (items on belts, machine effects) stay outside Nanite and run only near the camera, drawn from the simulation's state with interpolation. Merged per-chunk proxies are an optimization to add only if a test scene of 1,000,000 structures shows it is needed.
+- **Nanite carries the geometry.** Nanite is assumed, so the structures' meshes are Nanite static meshes in instanced components and the engine does the detail levels and the culling; view distances are not a concern for now. Moving and translucent parts (items on belts, machine effects) stay outside Nanite and run only near the camera, drawn from the simulation's state with interpolation. Merged per-chunk proxies are an optimization to add only if a test scene of 1,000,000 structures shows it is needed. Whether Nanite runs on Switch 2 has to be checked if that platform stays in scope; if not, it needs a fallback path (distance culling, simpler meshes, merged proxies).
 - **Instancing:** one instanced component per kind and chunk, so a chunk whose revision changed rebuilds only its own instances.
 - **The terrain never changes at run time,** so it can be a normal World Partition Landscape (Nanite) built from the same height data the simulation reads, or meshes generated per chunk from the function; either way it must match the simulation exactly. Filled ground is a structure with its own mesh.
-- **Collision and picking belong to the engine.** Avatars walk on and collide with simple boxes made from the definitions (footprint and height), local to each client. To place a structure the view traces from the camera, takes the surface it hits (a support id, or the ground), snaps the point to 10 cm and sends the command; the simulation validates it again at the execution tick. The same pure validation function draws the preview ghost.
+- **Collision and picking belong to the engine.** Avatars collide with the collision shape of each kind's art (a box for most, a slope for ramps and inclined belts), local to each client; the simulation uses only the box. To place a structure the view traces from the camera, takes the surface it hits (a support id, or the ground), snaps the point to 10 cm and sends the command; the simulation validates it again at the execution tick. The same pure validation function draws the preview ghost.
 
 ## Adding a structure
 
@@ -108,13 +112,23 @@ The cost of the simulation follows the 1,000,000 structures, not what is visible
 
 Tests are generated from the table: every definition is placed, removed, saved, restored and hashed, and the random games of the cross-compiler check draw from all of them, so a new row is covered without new test code.
 
+## Platforms
+
+Mid-range PCs, PS5, Xbox Series X and S, and maybe Switch 2 play in the same sessions.
+
+- **The slowest peer sets the pace.** In lockstep every peer runs every tick, so the cost of a tick with 1,000,000 structures in the world has to fit the weakest platform in a session. The Series S and Switch 2 have the least memory and the slowest processors of the list (to be confirmed against each platform's current documentation). The tick rate and the per-tick budget are set from measurements on them, not on a development PC; a PC with a throttled processor is the stand-in until a dev kit is at hand.
+- **Rendering is separate.** The frame rate does not depend on the tick rate: the view interpolates between ticks, so a lower tick rate (to be chosen, perhaps well below 30 a second) costs the responsiveness of building, not the smoothness of the picture.
+- **Memory.** 1,000,000 structures are tens of megabytes of state. Capturing a snapshot for a late joiner must not double it, which is what sharing unchanged chunks by revision avoids.
+- **Another processor architecture.** Switch 2 is ARM-based, so if it is a target the cross-compiler check has to include an ARM64 build: the guarantee that every platform computes the same state is only as good as the platforms it was compared on.
+- **A console can host.** Listen-server hosting puts the relay and the tick on the host's machine; a dedicated server is the alternative for sessions that include the weakest platforms.
+
 ## Open questions
 
 - The world's exact side, the terrain lattice (1 m proposed) and the chunk (16 m) and World Partition cell (128 m) sizes.
-- The build height (how high anything can be built), and how many floors a building may have.
-- Whether conduits really need no support (proposed), or must connect to something supported, which would make the order of removal matter.
-- Inclined belts and ramps are not covered: the pieces here are level or vertical.
-- The slowest hardware to support, which sets the tick budget.
+- How many floors a building may have, and whether the build height (100 m to start) is measured from the ground under the structure (proposed) or from one level for the whole world.
+- Whether removing a supporting piece should instead remove everything that depends on it (the page assumes refusal, with the interface chaining the removals from the far end; a cascade inside the simulation would need a bound on its cost).
+- Whether the space under a slope must be buildable (the page assumes not: the box is the bounding box of the slope; a compound of boxes would allow it).
+- The tick rate and the CPU and memory budgets per tick, to be set by measuring on the slowest target.
 - How many of the 1,000,000 structures work at once, and whether belts need a compressed lane model.
 - How the fill structures work out their top (proposed: a fixed height above the highest ground under them) and how many kinds there are.
 - How many players, and the cost of a late join with a full-size world.
@@ -129,12 +143,13 @@ Wanted, but not in the first steps. Ports already have a type, so power and flui
 
 Each step is its own change and keeps the existing tests and the cross-compiler check green.
 
-1. The definitions table and behavior dispatch on the current world, replacing the building enum.
-2. Units, the chunked world, entities and the spatial index, with box placement, rotation, the support rule and the terrain function.
-3. The active set, scheduling and staggering, replacing the scans.
-4. Avatar interaction: per-seat inventories and interact commands on structures and belts.
-5. The incremental and per-chunk hash, then chunked and streamed snapshots.
-6. The streamed view: chunks around the camera, Nanite instancing, generated terrain meshes and picking by trace.
-7. Terraforming structures (fill kinds with a top surface).
-8. Power and fluid networks, once the steps above stand.
-9. Scale tests: a synthetic world of 1,000,000 structures with time and memory budgets, a view test scene of the same size, and a smaller world in the cross-compiler comparison.
+1. Budgets: tick rate, memory and CPU per tick for the slowest target, from a throwaway synthetic test (a throttled PC stands in until a console dev kit is at hand).
+2. The definitions table and behavior dispatch on the current world, replacing the building enum.
+3. Units, the chunked world, entities and the spatial index, with box placement, rotation, the support rule (including attachment by connection and inclines) and the terrain function.
+4. The active set, scheduling and staggering, replacing the scans.
+5. Avatar interaction: per-seat inventories and interact commands on structures and belts.
+6. The incremental and per-chunk hash, then chunked and streamed snapshots.
+7. The streamed view: chunks around the camera, Nanite instancing, generated terrain meshes and picking by trace.
+8. Terraforming structures (fill kinds with a top surface).
+9. Power and fluid networks, once the steps above stand.
+10. Scale tests: a synthetic world of 1,000,000 structures with time and memory budgets, a view test scene of the same size, and a smaller world in the cross-compiler comparison, including an ARM64 build.
