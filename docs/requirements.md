@@ -13,7 +13,7 @@ What the simulation has to become, what is decided and what is still open. Nothi
 | Structure size | Fixed by the kind, always whole meters in width, depth and height (belts too: belts stacked on each other sit 1 m apart); the smallest is 1 m x 1 m. Positions stay in 10 cm steps | Agreed |
 | Seats | A seat belongs to a player: whoever reconnects gets their own seat (and its inventory) back, and a newcomer never takes a seat kept for someone who left | Proposed |
 | Rotation | Quarter turns (90 degrees) only | Agreed |
-| Stacking | Structures have height. Most kinds stand only on the ground or on a floor built for them; some kinds (belts) can stack many high | Agreed; the depth limits are open |
+| Stacking | Structures have height. Most kinds stand only on the ground or on a floor built for them; belts, vertical conveyors and tubes can be built many levels high, aligned vertically by 1 m | Agreed; the build height and what supports them are open |
 | Terrain | Fixed for the whole game, never edited; the ground under a whole footprint must be flat; "terraforming" is a structure that fills up to a level and can be removed | Agreed; the details below are proposals |
 | Alignment | Chunk borders line up with Unreal World Partition cells | Agreed |
 | Camera | First or third person, not a fixed view from above: what is visible can be very many structures | Agreed; Nanite is assumed, view distances are not a concern for now |
@@ -32,7 +32,7 @@ The cost of the simulation follows the 1,000,000 structures, not what is visible
 
 ## The world
 
-- **Chunks.** The map is a dense array of chunks (proposed 16 m, so 256 x 256 = 65,536 of them in a 4096 m world), aligned to the World Partition cells (proposed 128 m: 8 x 8 chunks each, 32 x 32 cells). Each chunk holds a sorted list of the ids of the structures whose box touches it. A dense array of chunks is affordable at this size, and it is simpler and more predictable than a hash table.
+- **Chunks.** The map is a dense array of chunks (proposed 16 m, so 256 x 256 = 65,536 of them in a 4096 m world), aligned to the World Partition cells (proposed 128 m: 8 x 8 chunks each, 32 x 32 cells). Each chunk holds a list of the structures whose box touches it, kept sorted by the height of each box's bottom and then by id, so a box query narrows to a range of heights by binary search (structure height is capped, which bounds how far below to look): a tower or a dense stack does not slow down queries for the rest of the chunk. A dense array of chunks is affordable at this size, and it is simpler and more predictable than a hash table.
 - **Bounded sizes.** A structure is at most one chunk wide and deep (proposed 16 m, to confirm) and has a maximum height, so a placement test touches at most four chunks. Any command that covers an area has a size cap, so no single command can stall every peer's tick. Terraforming is a structure and needs none.
 - **Canonical order.** Everything that iterates does so by entity id or by position, never by the order a container happens to hold, so a peer that loaded a snapshot behaves like one that played from the start.
 
@@ -58,8 +58,10 @@ The cost of the simulation follows the 1,000,000 structures, not what is visible
 - **Support.** A structure stands on the ground or on one other structure's surface. Its height is derived by the simulation from that support; the command never carries one.
 - **Placement test:** the footprint fits inside the surface, the tags match, nothing overlaps (a box test against the chunks it touches) and, on the ground, the footprint is flat.
 - **Removal.** A structure that still carries others cannot be removed (it keeps a child count). The interface can chain the commands, top first. Nothing moves once placed.
-- **Which kinds stack.** Each kind has a stacking rule. By default a structure stands only on the ground or on a surface (a floor built for the purpose): nothing stacks on other structures unless a new floor is built above. A few kinds, belts first, may also stack on their own kind, many levels high, aligned vertically by 1 m (a belt is 1 m tall, so belts on top of each other sit 1 m apart). The placement test reads the rule from the definition.
-- **Caps.** Stack depth (a larger limit for the freely stacking kinds), floors per building and the number of children per structure are limited.
+- **Which kinds stack.** Each kind has a stacking rule, which the placement test reads from its definition. By default a structure stands only on the ground or on a surface (a floor built for the purpose): nothing stacks on other structures unless a new floor is built above. The **conduits** (belts, vertical conveyors, tubes) are free-standing instead (proposed): they need no support, only a free box above the ground, at any level up to the build height. Belts above belts are simply belts at levels 1 m apart.
+- **Vertical conduits are made of pieces.** A vertical conveyor or tube is a stack of 1 m pieces, one per meter of height, not one structure of variable height (sizes are fixed by kind). Taller fixed pieces can be added as kinds of their own. Since conduits need no support, any piece can be removed at any time and there are no child counts to keep for them.
+- **The command carries a level for free-standing kinds,** the exception to a height that is always derived. The client snaps it to whole meters relative to what the camera aims at (the ground or a neighboring conduit); the simulation only checks that the box is free, above the ground over its whole footprint and below the build height.
+- **Caps.** Floors per building and the number of children per structure are limited, and so is the build height.
 
 ## Avatars and interaction
 
@@ -70,11 +72,11 @@ The cost of the simulation follows the 1,000,000 structures, not what is visible
 - **The simulation holds each seat's inventory,** because taking from a chest changes simulation state. It is in the hash and in snapshots.
 - **Belts.** Items sit on a segment at a distance along it. Taking or putting names the segment and a distance, projected forward by the input delay (the command runs that many ticks after the click, and the belt moves meanwhile); the nearest item within a tolerance is taken, otherwise the command is refused. Putting needs a gap.
 - **Reach is not checked** by the simulation, which does not know where avatars are; the client checks it loosely. Acceptable for co-op.
-- **Standing on a moving belt** carries the avatar: a local effect from the belt's definition (direction and speed), with no state.
+- **Standing on a moving belt** carries the avatar: a local effect from the belt's definition (direction and speed), with no state; a vertical conveyor carries it up or down the same way.
 
 ## Logistics
 
-- **Links are made when building, not each tick.** Placing or removing a structure looks for ports near its own and stores explicit links (entity id and port index). The tick follows stored links and does no spatial queries.
+- **Links are made when building, not each tick.** Placing or removing a structure looks for ports near its own and stores explicit links (entity id and port index). The tick follows stored links and does no spatial queries. Ports face one of six directions, the four horizontal ones and up or down, so a belt can feed the bottom of a vertical conveyor or leave its top, and the search covers all six neighbors.
 - **Belts are segments** with item positions along their length in fixed point, not an item per tile.
 
 ## Cost of a tick
@@ -109,7 +111,9 @@ Tests are generated from the table: every definition is placed, removed, saved, 
 ## Open questions
 
 - The world's exact side, the terrain lattice (1 m proposed) and the chunk (16 m) and World Partition cell (128 m) sizes.
-- How many levels belts (and the other freely stacking kinds) may stack, and how many floors a building may have.
+- The build height (how high anything can be built), and how many floors a building may have.
+- Whether conduits really need no support (proposed), or must connect to something supported, which would make the order of removal matter.
+- Inclined belts and ramps are not covered: the pieces here are level or vertical.
 - The slowest hardware to support, which sets the tick budget.
 - How many of the 1,000,000 structures work at once, and whether belts need a compressed lane model.
 - How the fill structures work out their top (proposed: a fixed height above the highest ground under them) and how many kinds there are.
