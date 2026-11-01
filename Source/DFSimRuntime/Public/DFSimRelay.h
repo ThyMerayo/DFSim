@@ -39,8 +39,8 @@ struct FRelayedMessage
 // the one whose connection it arrived on, so a peer cannot speak for another, and nothing malformed or oversized is
 // passed on. Everything runs on the game thread.
 //
-// The game has a fixed number of seats, numbered from zero, and a peer takes the lowest empty one when it joins. A
-// seat can be empty at the start, or become empty when its peer leaves, and the game must not wait for it: for every
+// The game has a fixed number of seats, numbered from zero, and a peer takes the lowest empty one when it joins, or
+// the one it is given (FDFSimSeatLedger decides who gets which). A seat can be empty at the start, or become empty when its peer leaves, and the game must not wait for it: for every
 // empty seat the host sends the empty input, as the player would have, so lockstep goes on (ProxyEmpty). A peer that
 // joins later takes an empty seat over from the tick after the last one the host sent for it.
 //
@@ -58,6 +58,10 @@ public:
 	// Seats a peer in the lowest empty seat and returns its player number, or INDEX_NONE when the game is full. The
 	// port must stay valid until Leave.
 	[[nodiscard]] int32 Join(IDFSimRelayPort& Port);
+
+	// Seats a peer in the given seat if it is empty: its player number, or INDEX_NONE when the seat is taken or does not
+	// exist. The port must stay valid until Leave.
+	[[nodiscard]] int32 Join(IDFSimRelayPort& Port, int32 Seat);
 
 	// The peer's connection is gone: its seat is empty, and nothing more is delivered to it or accepted from it
 	void Leave(uint16 Player);

@@ -6,6 +6,7 @@
 #include "Subsystems/WorldSubsystem.h"
 
 #include "DFSimRelay.h"
+#include "DFSimSeatLedger.h"
 #include "DFSimSessionParams.h"
 #include "Lockstep/Simulation.h"
 #include "Snapshot/BlobTransfer.h"
@@ -35,7 +36,9 @@ using FDFSimSimulationFactory = TFunction<TUniquePtr<DFSim::ISimulation>(const F
 // A seat nobody plays is not waited for: the host sends its empty input, so the game goes on when a player leaves and
 // before the missing ones have arrived. A player who connects while the game runs, or comes back, takes an empty seat:
 // the host sends them a snapshot of the simulation with the messages they missed (FLateJoinBundle), in paced chunks,
-// and they continue from there level with the others. A player who connects when no seat is empty takes no part.
+// and they continue from there level with the others. A player who has identified themselves (DFSimIdentity) keeps their
+// seat when they leave: they get it back when they return, and nobody else is given it until the host releases it
+// (ReleaseSeat). A player who connects when no seat is free for them is refused.
 UCLASS()
 class DFSIMRUNTIME_API UDFSimNetworkSubsystem : public UTickableWorldSubsystem
 {
@@ -59,6 +62,13 @@ public:
 	void StopHosting();
 
 	[[nodiscard]] bool IsHosting() const { return Relay.IsValid(); }
+
+	// Frees a seat that is kept for a player who left, so that the next player can take it. False when the seat is not
+	// kept or somebody is in it.
+	bool ReleaseSeat(uint16 Seat);
+
+	// How many seats are kept for players who are away
+	[[nodiscard]] int32 NumKeptSeats() const;
 
 	// How many players are seated so far, the host included; zero when not hosting
 	[[nodiscard]] int32 NumJoined() const { return Relay.IsValid() ? Relay->NumJoined() : 0; }
@@ -91,6 +101,9 @@ private:
 	void OnPostLogin(AGameModeBase* GameMode, APlayerController* NewPlayer);
 	void OnLogout(AGameModeBase* GameMode, AController* Exiting);
 	void AddRemotePlayer(APlayerController& Controller);
+	void RemovePort(int32 Index);
+	void Kick(AController& Controller, const FText& Reason) const;
+	[[nodiscard]] FString IdOf(const APlayerController& Controller) const;
 	void StartGame();
 	void SendLateJoin(FRemotePort& Port);
 	void SetSeatActive(uint16 Seat, bool bActive, uint32 FromTick = 0);
@@ -104,6 +117,7 @@ private:
 	TArray<TUniquePtr<FRemotePort>> RemotePorts;
 	TUniquePtr<FHostPort> LocalPort;
 	TUniquePtr<FDFSimRelay> Relay;
+	TUniquePtr<FDFSimSeatLedger> Ledger;
 	bool bStarted = false;
 
 	// Peer side: the bundle being received while joining late
