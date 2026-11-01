@@ -10,7 +10,8 @@ What the simulation has to become, what is decided and what is still open. Nothi
 | Structures placed in the world | 1,000,000 in all, anywhere on the map | Agreed |
 | World size | 4 km x 4 km, an open world on World Partition (the earlier 1,000,000 x 1,000,000 tiles was the fixed-cell prototype's figure and no longer applies) | Agreed; the exact side (4096 m proposed) is open |
 | Space | Continuous, not cells: positions in steps of 10 cm | Agreed |
-| Structure size | Fixed by the kind; the smallest is 1 m x 1 m | Agreed |
+| Structure size | Fixed by the kind, always whole meters in width, depth and height (belts too: belts stacked on each other sit 1 m apart); the smallest is 1 m x 1 m. Positions stay in 10 cm steps | Agreed |
+| Seats | A seat belongs to a player: whoever reconnects gets their own seat (and its inventory) back, and a newcomer never takes a seat kept for someone who left | Proposed |
 | Rotation | Quarter turns (90 degrees) only | Agreed |
 | Stacking | Structures have height. Most kinds stand only on the ground or on a floor built for them; some kinds (belts) can stack many high | Agreed; the depth limits are open |
 | Terrain | Fixed for the whole game, never edited; the ground under a whole footprint must be flat; "terraforming" is a structure that fills up to a level and can be removed | Agreed; the details below are proposals |
@@ -49,7 +50,7 @@ The cost of the simulation follows the 1,000,000 structures, not what is visible
 - **Definitions are a table.** Each kind is a row with a permanent numeric id (never reused, never renumbered), a name, a box size (width, depth, height), a behavior and integer parameters. Items and recipes have tables too. A generic recipe-driven producer covers most machines (furnace, assembler, refinery); a genuinely new mechanic is a new behavior, anything else is a new row.
 - **Attachments, in local space and rotated with the structure:** ports (position, direction, type), surfaces other structures can stand on (a rectangle at a height, with allowed tags) and work areas.
 - **Content is part of the version.** The table is baked into an integer-only binary the core loads and validates (the editor's data assets are not available to the core). Its hash is exchanged at connect time next to the simulation version, so peers with different content refuse to play together instead of desyncing.
-- **Sizes are fixed by kind.** Footprint and height live in the table, never in a structure's state, so the state of a structure holds no size and every box test reads the definition.
+- **Sizes are fixed by kind and are whole meters.** Footprint and height live in the table, never in a structure's state, so the state of a structure holds no size and every box test reads the definition. Positions are in 10 cm steps, so a box can start on any step, but its width, depth and height are always a whole number of meters.
 - **Entities.** A dense array with stable ids and a generation counter; a small shared header (kind, owner, rotation, position, support, child count) and a state record per behavior in separate arrays. No pointers in state, only indices. The free list is part of the saved state. Roughly 30 to 50 MB for 1,000,000 structures.
 
 ## Stacking
@@ -57,7 +58,7 @@ The cost of the simulation follows the 1,000,000 structures, not what is visible
 - **Support.** A structure stands on the ground or on one other structure's surface. Its height is derived by the simulation from that support; the command never carries one.
 - **Placement test:** the footprint fits inside the surface, the tags match, nothing overlaps (a box test against the chunks it touches) and, on the ground, the footprint is flat.
 - **Removal.** A structure that still carries others cannot be removed (it keeps a child count). The interface can chain the commands, top first. Nothing moves once placed.
-- **Which kinds stack.** Each kind has a stacking rule. By default a structure stands only on the ground or on a surface (a floor built for the purpose): nothing stacks on other structures unless a new floor is built above. A few kinds, belts first, may also stack on their own kind, many levels high, with the height of a level and the clearance set by the kind. The placement test reads the rule from the definition.
+- **Which kinds stack.** Each kind has a stacking rule. By default a structure stands only on the ground or on a surface (a floor built for the purpose): nothing stacks on other structures unless a new floor is built above. A few kinds, belts first, may also stack on their own kind, many levels high, aligned vertically by 1 m (a belt is 1 m tall, so belts on top of each other sit 1 m apart). The placement test reads the rule from the definition.
 - **Caps.** Stack depth (a larger limit for the freely stacking kinds), floors per building and the number of children per structure are limited.
 
 ## Avatars and interaction
@@ -65,6 +66,7 @@ The cost of the simulation follows the 1,000,000 structures, not what is visible
 - **Avatars are local.** Position, movement and camera are not in the simulation, not hashed, not in snapshots and not in the lockstep queue. Other players' avatars are shown from a separate channel that is not part of the simulation (position updates through the relay, cosmetic only).
 - **Interacting is a command.** Anything an avatar does to the world (open a chest, take or put items, set a recipe, switch something) is an interact command: the target's entity id and generation, an action and arguments. The generation makes a stale reference to a removed or replaced structure refuse deterministically.
 - **Each behavior declares its actions,** so a new structure of an existing behavior gets its interactions with its table row.
+- **Seats belong to players** (proposed). Each client has a persistent token, a random id kept in its local save and sent when it connects, so it works across platforms without an account service. The host keeps a ledger from token to seat, outside the simulation, saved with the host's save next to the snapshot. A known token gets its seat back, with the seat's inventory; a new token gets a seat nobody holds a claim on, never one kept for someone who is away. The simulation only knows seat numbers and does not change. It is not authentication: whoever has the token has the seat, which is acceptable for co-op.
 - **The simulation holds each seat's inventory,** because taking from a chest changes simulation state. It is in the hash and in snapshots.
 - **Belts.** Items sit on a segment at a distance along it. Taking or putting names the segment and a distance, projected forward by the input delay (the command runs that many ticks after the click, and the belt moves meanwhile); the nearest item within a tolerance is taken, otherwise the command is refused. Putting needs a gap.
 - **Reach is not checked** by the simulation, which does not know where avatars are; the client checks it loosely. Acceptable for co-op.
@@ -112,7 +114,7 @@ Tests are generated from the table: every definition is placed, removed, saved, 
 - How many of the 1,000,000 structures work at once, and whether belts need a compressed lane model.
 - How the fill structures work out their top (proposed: a fixed height above the highest ground under them) and how many kinds there are.
 - How many players, and the cost of a late join with a full-size world.
-- Whether a seat's inventory stays when the player leaves and another takes the seat, and what happens to a player's items on rejoin.
+- What the host does when every seat is either taken or kept for a player who left (refuse the newcomer, or let the host release a seat), and what becomes of the inventory of a released seat.
 - Where the terrain comes from: the integer function (procedural, from a seed) or a heightmap authored in the editor and shipped as content that the simulation reads (about 32 MB at 1 m over 4096 m, in the content hash). It also decides how the engine Landscape is made.
 
 ## Later: power and fluids
