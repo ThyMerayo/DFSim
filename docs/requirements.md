@@ -12,19 +12,20 @@ What the simulation has to become, what is decided and what is still open. Nothi
 | Space | Continuous, not cells: positions in steps of 10 cm | Agreed |
 | Structure size | Fixed by the kind, always whole meters in width, depth and height (belts too: belts stacked on each other sit 1 m apart); the smallest is 1 m x 1 m. Positions stay in 10 cm steps | Agreed |
 | Seats | A seat belongs to a player: whoever reconnects gets their own seat (and its inventory) back, and a newcomer never takes a seat kept for someone who left | Agreed |
+| Sessions | The host advertises the session: the mods required to play, who is playing, how many seats are open, and so on | Agreed |
 | Authoring | Designers define structures in the editor; engineers are needed as little as possible | Agreed |
 | Saves | Saves survive patches | Agreed |
 | Modding | In scope; mods add content as data only (no native code) | Agreed |
-| Mod behavior | Mods can author behaviors in data (a small deterministic system shaped like the Gameplay Ability System, with no loops); the base game's performance must not depend on mods | Agreed; the details are proposals |
+| Mod behavior | Mods can author behaviors in data (a small deterministic system shaped like the Gameplay Ability System, with no loops); the base game's performance must not depend on mods, and there is no enforced mod budget: players judge a mod's cost from a readout | Agreed; the details are proposals |
 | Rotation | Quarter turns (90 degrees) only | Agreed |
 | Stacking | Structures have height. Most kinds stand only on the ground or on a floor built for them; belts, vertical conveyors and tubes connect to a structure that is supported, recursively, and can be built many levels high, aligned vertically by 1 m | Agreed |
 | Inclines | Inclined belts and ramps connect structures at different heights; the steepest slope is 50 cm of rise per 1 m of run | Agreed |
-| Build height | 100 m as a starting target, to be set by profiling | Agreed |
+| Build height | 1 km, one limit for the whole world (above it is out of bounds), to be set by profiling | Agreed |
 | Platforms | Mid-range PCs, PS5, Xbox Series X and S, maybe Switch 2, in the same sessions | Agreed |
 | Terrain | Premade in the editor: each map is static (no generation at run time, never edited); the ground under a whole footprint must be flat; "terraforming" is a structure that fills up to a level and can be removed | Agreed; the details below are proposals |
 | Alignment | Chunk borders line up with Unreal World Partition cells | Agreed |
 | Camera | First or third person, not a fixed view from above: what is visible can be very many structures | Agreed; Nanite is assumed, view distances are not a concern for now |
-| Avatars | Local to each client, not part of the simulation; they interact with structures and belts through commands | Agreed |
+| Avatars | Local to each client, not part of the simulation; they interact with structures and belts through commands; a disconnected avatar stays in the world with its items, and a dead avatar's inventory becomes a chest | Agreed |
 | Adding a structure | Mostly data: no change to the simulation's loops | Agreed |
 | Power and fluids | Wanted, but later; the design leaves room for them | Deferred |
 | Determinism | As now: integers only, identical on every platform, checked by the cross-compiler run | Unchanged |
@@ -33,7 +34,7 @@ The cost of the simulation follows the 1,000,000 structures, not what is visible
 
 ## Units and coordinates
 
-- One step is 10 cm, the placement grid. A 4096 m side is 40,960 steps, so x and y fit 16 bits. Heights are in steps too.
+- One step is 10 cm, the placement grid. A 4096 m side is 40,960 steps, so x and y fit 16 bits. Heights are in steps too. The build height is one limit for the whole world, measured from the world's zero level (1 km is 10,000 steps, which fits 16 bits with room): above it is out of bounds and a placement there is refused.
 - Areas and distances are computed in 64 bits. Division by a negative number rounds toward zero in C++, so every place that needs a floor (chunk lookup) uses one function that is tested at the borders.
 - The engine works in centimeters, so a position in steps is multiplied by 10. At 4 km a float is still precise to well under a millimeter (and Unreal 5 positions are doubles), so no shifting of the origin is needed.
 
@@ -71,11 +72,15 @@ The cost of the simulation follows the 1,000,000 structures, not what is visible
 - **Vertical conduits are made of pieces.** A vertical conveyor or tube is a stack of 1 m pieces, one per meter of height, not one structure of variable height (sizes are fixed by kind). Taller fixed pieces can be added as kinds of their own. A tower is held by its chain of connections down to the piece that stands.
 - **Removal.** A structure that others stand on cannot be removed (it keeps a child count). Any other piece of a connected group can be removed from anywhere in it, as long as every piece that was connected to it is still supported afterwards: the simulation searches from each of its neighbors for a structure that stands, stops at the first it finds, and refuses the removal if some neighbor's side has none. It does not matter where the chain was started. Refusal is the rule: a removal that would leave any piece unsupported is never allowed, and nothing is removed on its behalf (the interface can offer to take a chain down from its far end by chaining commands). A belt that goes from the ground up a cliff and on over the terrain at the top can be taken down from either end or from the middle, because its top part stands; a tower with nothing at its top can only come down from the top.
 - **The search is bounded.** It visits at most a fixed number of pieces, in a fixed order (proposed 10,000, far more than any belt line between standing pieces in a 4 km world), so the cost of a command is bounded and every peer reaches the same answer. If the budget runs out the removal is refused. Most pieces stand on the ground or a floor, and for those the search ends at once.
-- **Caps.** There is no separate limit on floors per building or on stack depth: the build height (100 m to start) is the limit, since nothing can be built above it.
+- **Caps.** There is no separate limit on floors per building or on stack depth: the build height (1 km to start) is the limit, since nothing can be built above it.
 
 ## Avatars and interaction
 
 - **Avatars are local.** Position, movement and camera are not in the simulation, not hashed, not in snapshots and not in the lockstep queue. Other players' avatars are shown from a separate channel that is not part of the simulation (position updates through the relay, cosmetic only).
+- **A disconnected avatar stays.** When a player disconnects, the host parks their avatar: it issues a command for the empty seat (the host already sends that seat's empty input every tick) that records the avatar's last position and facing in the seat's state, from what the host last received over the separate channel. The avatar then stands there in every peer's view and keeps its items, since the inventory belongs to the seat. When the player returns to their seat, their client starts from that position and unparks it with a command. This is the one case where an avatar's position is in the state. It is in snapshots, so late joiners see parked avatars without another channel, and in saves.
+- **A parked avatar does not block building.** Placement tests know nothing about avatars, so someone can build over one; the client moves the avatar to the nearest free spot when the player returns.
+- **A dead avatar's items become a chest.** The client decides that its avatar died and sends a died command with the position. The simulation moves the seat's whole inventory into a chest placed where the avatar died: a death-chest kind with a storage component at least as large as an avatar's inventory (checked when the content loads). If the spot is not valid (inside a structure, in the air), a bounded search in a fixed order finds the nearest valid one; if it finds none within the limit the items stay with the seat (proposed). Anyone can take the items out of the chest by interacting with it.
+- **Releasing a seat ends its avatar the same way** (proposed). When the host releases a kept seat, the parked avatar is removed and its inventory becomes a chest at its position, so no inventory is left in a seat nobody will claim.
 - **Interacting is a command.** Anything an avatar does to the world (open a chest, take or put items, set a recipe, switch something) is an interact command: the target's entity id and generation, an action and arguments. The generation makes a stale reference to a removed or replaced structure refuse deterministically.
 - **Each component declares its actions,** so a new structure made of existing components gets its interactions with its table row.
 - **Seats belong to players** (proposed). Each client has a persistent token, a random id kept in its local save and sent when it connects, so it works across platforms without an account service. The host keeps a ledger from token to seat, outside the simulation, saved with the host's save next to the snapshot. A known token gets its seat back, with the seat's inventory; a new token gets a seat nobody holds a claim on, never one kept for someone who is away. When every seat is taken or kept, a newcomer is refused with a clear message, and the host can release a kept seat from a menu. The simulation only knows seat numbers and does not change. It is not authentication: whoever has the token has the seat, which is acceptable for co-op.
@@ -128,17 +133,28 @@ Mid-range PCs, PS5, Xbox Series X and S, and maybe Switch 2 play in the same ses
 - **Another processor architecture.** Switch 2 is ARM-based, so if it is a target the cross-compiler check has to include an ARM64 build: the guarantee that every platform computes the same state is only as good as the platforms it was compared on.
 - **A console can host.** Listen-server hosting puts the relay and the tick on the host's machine; a dedicated server is the alternative for sessions that include the weakest platforms.
 
+## Sessions
+
+The host advertises the session, so that a player can decide before connecting:
+
+- **The game:** its name, the map and the version (the simulation version and the hash of the content set).
+- **The mods required to play,** each with its pack id, name, version and hash, so a client can see what it lacks or has in the wrong version before it tries to join.
+- **Who is playing and the seats:** display names, and which seats are open, taken or kept for a player who is away. A returning player is shown their own kept seat, so the session is joinable for them even when it looks full.
+- **How far the game has got** (the tick or play time), the platforms in the session, and whether it is open, for friends only or protected by a password.
+
+The format of this information is ours. How it is published and searched belongs to each platform's session service, which is to be decided. How a player gets missing mods is an open question under Mods in [Structure definitions](structure-definitions.md).
+
 ## Open questions
 
 - The world's exact side, the terrain lattice (1 m proposed) and the chunk (16 m) and World Partition cell (128 m) sizes.
-- Whether the build height (100 m to start) is measured from the ground under the structure (proposed) or from one level for the whole world.
 - The size of the removal search budget (10,000 pieces proposed).
 - Whether the space under a slope must be buildable (the page assumes not: the box is the bounding box of the slope; a compound of boxes would allow it).
 - The tick rate and the CPU and memory budgets per tick, to be set by measuring on the slowest target.
 - How many of the 1,000,000 structures work at once, and whether belts need a compressed lane model.
 - How the fill structures work out their top (proposed: a fixed height above the highest ground under them) and how many kinds there are.
 - How many players, and the cost of a late join with a full-size world.
-- What becomes of the inventory of a seat the host releases (proposed: it stays with the seat, for whoever takes it next).
+- What can kill an avatar, whether a parked avatar can be killed, and where a player respawns.
+- How sessions are published and searched on each platform's service.
 - The size of the Landscape has to be one the editor supports (it follows from the component layout; for example 4095 quads, so 4096 vertices at 1 m), so the world side may have to become 4095 m or similar instead of 4096 m. To be checked in the editor.
 
 ## Later: power and fluids
@@ -155,8 +171,8 @@ Each step is its own change and keeps the existing tests and the cross-compiler 
 4. The active set, scheduling and staggering, replacing the scans.
 5. Avatar interaction: per-seat inventories and interact commands on structures and belts.
 6. The incremental and per-chunk hash, then chunked and streamed snapshots.
-7. The effects component and mod packs: attributes, tags and effects, the content set and its validation, the mod budget (after the hash and snapshots, because its state must be in them).
+7. The effects component and mod packs: attributes, tags and effects, the content set and its validation, the per-mod cost readout (after the hash and snapshots, because its state must be in them).
 8. The streamed view: chunks around the camera, Nanite instancing, the streamed Landscape and picking by trace.
 9. Terraforming structures (fill kinds with a top surface).
 10. Power and fluid networks, once the steps above stand.
-11. Scale tests: a synthetic world of 1,000,000 structures with time and memory budgets, a view test scene of the same size, and a smaller world in the cross-compiler comparison, including an ARM64 build, and a synthetic world of mod structures running at the mod budget.
+11. Scale tests: a synthetic world of 1,000,000 structures with time and memory budgets, a view test scene of the same size, and a smaller world in the cross-compiler comparison, including an ARM64 build, and a synthetic world of mod structures, to see what mod cost looks like on each platform.

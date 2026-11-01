@@ -37,7 +37,7 @@ Everything is checked when the table is baked and again when it is loaded, becau
 - parameter ranges cannot overflow the integers they are used in;
 - the height of a kind is within the build height.
 
-Content from mods gets the strictest version of this: caps on counts and nesting, on the number of ports and sockets, and a floor on update intervals so that a mod cannot overspend the tick budget. The loader is tested with malformed and hostile files.
+Content from mods gets the strictest version of this: caps on counts and nesting and on the number of ports and sockets. The loader is tested with malformed and hostile files.
 
 ## The content object
 
@@ -86,9 +86,9 @@ The base game must not pay for mod support.
 - **No mods, no cost.** The effects component is built in, but nothing of it runs unless a kind uses it: no interpreter state, and no branch added to the hot paths of belts or producers, which stay native. A CI gate runs the scale test with the mod system built in and none loaded, and the numbers must not change.
 - **Cost follows activity.** Effects are scheduled like everything else (timers and events on the active set), so a structure whose effects are not triggered costs nothing.
 - **Hot kinds stay native.** The effects component is for behavior that happens now and then (a lamp, a heater, a trigger). Kinds that exist in the hundreds of thousands, belts first, use native components. The base game uses effects for its own low-frequency kinds, which also keeps the system honest.
-- **Budgeted per tick.** Every effect has a worst-case cost computed at load, a minimum period and a cap on its reach. A session has a fixed mod budget per tick, in cost units, the same for every peer and sized for the weakest platform. When it runs out the remaining effects wait for the next tick, in the same order everywhere, so overload shows as mod behavior lagging and not as a slower tick.
+- **No enforced budget.** Players decide whether a mod's performance is reasonable, so there is no per-tick limit on mods. The design gives them information instead: the cost of each effect is estimated when the content loads and measured while playing, and a readout per mod (time per tick, how many of its structures are active) is shown to the host in the lobby and on the pause screen and written to the log, so the host can see what a mod costs before and during a session and take it out. The consequence is the lockstep one: a heavy mod slows the tick for everyone, since the slowest peer sets the pace. That is the players' choice, and it never reaches a session without mods.
 - **Bounded state.** The number of attributes, tags and active effects per structure, and the size of an area effect, are capped, since this state is hashed, saved and sent to late joiners.
-- **Measured.** The scale tests include a synthetic world of mod structures running at the budget, and the tick must still fit the target.
+- **Measured.** The scale tests include a synthetic world of mod structures, to see what mod cost looks like on each platform; the numbers calibrate the readout and are not a limit.
 
 ## Changing content over time
 
@@ -107,7 +107,7 @@ Modding is in scope, so the table also loads from content that is not ours, and 
 
 - **Packs.** Content comes in packs: the base game and each mod. A pack has an id and its own local kind, item and recipe numbers, so mods never collide with each other or with the base game.
 - **Content set.** A session uses the base game plus a list of mods in a fixed order, chosen by the host. The set is flattened as described under Lookup. Saves and replays store the pack and local id and are mapped to runtime indices when loaded.
-- **Handshake.** The hash of the content set is exchanged. A client that does not have the host's mods cannot join; how it gets them (a platform workshop, or sent by the host) is open.
+- **Advertised, then checked.** The host advertises the mods required for the game together with the rest of the session information (see Sessions in [Requirements and scale](requirements.md)), so a player can see what is missing before connecting. The hash of the content set is exchanged again at connect time. A client that does not have the host's mods cannot join; how it gets them (a platform workshop, or sent by the host) is open.
 - **Data only (agreed).** A mod composes kinds from the components, including the effects component for behavior of its own (see Authored behaviors), and brings art. It cannot bring code: native code would break determinism and is not allowed on every platform. New mechanics that effects cannot express are new components. A bytecode tier is possible later.
 - **Art** from mods is loaded at run time by the view. It is not in the hash, so peers that see different art still agree on the simulation.
 - **Saves with mods** list the packs they use. Loading without one of them is refused, with the list of what is missing.
@@ -124,6 +124,6 @@ An engineer is involved only for a new component (a new mechanic) or a new kind 
 ## Open questions
 
 - How clients get the mods a host uses (a platform workshop, or sent by the host), and what each console platform allows for user content.
-- The units and size of the mod budget per tick, and what the effects component turns out not to express once real mods are written.
+- What the effects component turns out not to express once real mods are written, and what the per-mod cost readout shows.
 - The menu of components, their fixed update order and how many a kind may combine.
 - How long migration records are kept.
