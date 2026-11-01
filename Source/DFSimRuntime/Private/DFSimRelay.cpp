@@ -29,6 +29,16 @@ int32 FDFSimRelay::Join(IDFSimRelayPort& Port)
 	return INDEX_NONE;
 }
 
+int32 FDFSimRelay::Join(IDFSimRelayPort& Port, int32 Seat)
+{
+	if (!Slots.IsValidIndex(Seat) || Slots[Seat].Port != nullptr)
+	{
+		return INDEX_NONE;
+	}
+	Slots[Seat].Port = &Port;
+	return Seat;
+}
+
 void FDFSimRelay::Leave(uint16 Player)
 {
 	if (Slots.IsValidIndex(Player))

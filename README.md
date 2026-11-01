@@ -34,6 +34,7 @@ Build the editor target of a project that has the plugin first.
 - Purity lint: `python Scripts/CheckSimPurity.py`
 - Cross-compiler check: `python Scripts/CompareReplayChecksums.py` (`--update-golden` only for an intentional change to the simulation rules)
 - Two-process game: `python Scripts/RunListenServerSmoke.py --engine <engine dir> --project <.uproject>`, with `--factory` and `--late` to play the factory and join late, and `--verbose` for the detailed log
+- Seats that belong to players: `python Scripts/RunSeatSmoke.py --engine <engine dir> --project <.uproject>` (headless; see [Networking](docs/networking.md))
 - Play with several windows: `python Scripts/RunPlaytest.py --engine <engine dir> --project <.uproject> --players 3 [--bots 2]`; see [Playtest](docs/playtest.md)
 - See the factory: `UnrealEditor.exe <project> /Engine/Maps/Entry?listen -game -DFSimSmoke -DFSimFactory -DFSimLate -DFSimView`
 
@@ -43,6 +44,6 @@ Build the editor target of a project that has the plugin first.
 
 ## Status
 
-Done: the deterministic core, lockstep with desync detection, the listen-server relay, snapshots, late join, the factory simulation (belts, miners, furnaces, chests), a top-down view, building with the mouse and a multi-window playtest with bots.
+Done: the deterministic core, lockstep with desync detection, the listen-server relay, snapshots, late join, seats that belong to players, the factory simulation (belts, miners, furnaces, chests), a top-down view, building with the mouse and a multi-window playtest with bots.
 
 Still to come: more recipes and machines, art beyond basic shapes. The plan for a much larger, continuous world is in [Requirements and scale](docs/requirements.md); none of it is built.

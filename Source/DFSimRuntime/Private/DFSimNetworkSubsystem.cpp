@@ -2,13 +2,16 @@
 
 #include "DFSimNetworkSubsystem.h"
 
+#include "Engine/NetConnection.h"
 #include "Engine/World.h"
 #include "GameFramework/GameModeBase.h"
+#include "GameFramework/GameSession.h"
 #include "GameFramework/PlayerController.h"
 
 #include "DFSimLateJoin.h"
 #include "DFSimLink.h"
 #include "DFSimLog.h"
+#include "DFSimPlayerId.h"
 #include "DFSimSubsystem.h"
 #include "DFSimTransport.h"
 #include "Snapshot/LateJoinBundle.h"
@@ -48,8 +51,8 @@ public:
 			{
 				Target->ClientLateJoinChunk(Offset, Chunks[NextChunk]);
 			}
-			UE_LOG(LogDFSimNet, Verbose, TEXT("Sent piece %d of %d (%d bytes at offset %d) of the game in progress to player %d"), NextChunk + 1, Chunks.Num(), Chunks[NextChunk].Num(), Offset,
-				Player);
+			UE_LOG(
+				LogDFSimNet, Verbose, TEXT("Sent piece %d of %d (%d bytes at offset %d) of the game in progress to player %d"), NextChunk + 1, Chunks.Num(), Chunks[NextChunk].Num(), Offset, Player);
 			Offset += Chunks[NextChunk].Num();
 			if (++NextChunk >= Chunks.Num())
 			{
@@ -219,11 +222,11 @@ bool UDFSimNetworkSubsystem::HostSession(const FDFSimSessionParams& Params)
 	if (World == nullptr || Sim == nullptr || World->GetNetMode() != NM_ListenServer || Relay.IsValid() || !Factory || !Params.IsValid())
 	{
 		UE_LOG(LogDFSimNet, Warning, TEXT("Could not host a session: %s"),
-			World == nullptr || Sim == nullptr ? TEXT("no world or simulation subsystem")
-			: World->GetNetMode() != NM_ListenServer ? TEXT("this is not a listen server")
-			: Relay.IsValid() ? TEXT("already hosting")
-			: !Factory ? TEXT("no simulation factory set")
-			: TEXT("bad session parameters"));
+			World == nullptr || Sim == nullptr			 ? TEXT("no world or simulation subsystem")
+				: World->GetNetMode() != NM_ListenServer ? TEXT("this is not a listen server")
+				: Relay.IsValid()						 ? TEXT("already hosting")
+				: !Factory								 ? TEXT("no simulation factory set")
+														 : TEXT("bad session parameters"));
 		return false;
 	}
 	UE_LOG(LogDFSimNet, Log, TEXT("Hosting a session: %d seats, starts with %d players, %d ticks a second, input delay %d, checksum every %d ticks"), Params.PlayerCount, Params.PlayersToStart(),
@@ -232,6 +235,7 @@ bool UDFSimNetworkSubsystem::HostSession(const FDFSimSessionParams& Params)
 	HostParams = Params;
 	bStarted = false;
 	Relay = MakeUnique<FDFSimRelay>(static_cast<uint16>(Params.PlayerCount), static_cast<uint32>(Params.InputDelay));
+	Ledger = MakeUnique<FDFSimSeatLedger>(Params.PlayerCount);
 	LocalPort = MakeUnique<FHostPort>(*Sim);
 	const int32 HostPlayer = Relay->Join(*LocalPort);
 	check(HostPlayer == 0);
@@ -269,6 +273,7 @@ void UDFSimNetworkSubsystem::StopHosting()
 		}
 	}
 	Relay.Reset();
+	Ledger.Reset();
 	LocalPort.Reset();
 	RemotePorts.Reset();
 	bStarted = false;
@@ -384,31 +389,45 @@ void UDFSimNetworkSubsystem::OnLogout(AGameModeBase* GameMode, AController* Exit
 	}
 	for (int32 Index = RemotePorts.Num() - 1; Index >= 0; --Index)
 	{
-		FRemotePort& Port = *RemotePorts[Index];
-		if (Port.Controller.Get() == Exiting)
+		if (RemotePorts[Index]->Controller.Get() == Exiting)
 		{
-			const uint16 Seat = Port.Player;
-			UE_LOG(LogDFSimNet, Warning, TEXT("Player %d left: the host plays their seat empty until somebody joins"), Seat);
-			Relay->Leave(Seat);
-			if (ADFSimLink* Link = Port.Link.Get())
-			{
-				Link->Destroy();
-			}
-			RemotePorts.RemoveAt(Index);
-			if (bStarted)
-			{
-				SetSeatActive(Seat, false);
-			}
+			const uint16 Seat = RemotePorts[Index]->Player;
+			UE_LOG(LogDFSimNet, Warning, TEXT("Player %d left: the host plays their seat empty %s"), Seat,
+				Ledger.IsValid() && Ledger->IsKept(Seat) ? TEXT("and keeps it for them") : TEXT("until somebody joins"));
+			RemovePort(Index);
 		}
 	}
 }
 
 void UDFSimNetworkSubsystem::AddRemotePlayer(APlayerController& Controller)
 {
-	if (Relay->IsFull())
+	const FString PlayerId = IdOf(Controller);
+	const FString Who = PlayerId.IsEmpty() ? FString(TEXT("anonymous")) : PlayerId.Left(8);
+	const FDFSimSeatLedger::FAssignment Assignment = Ledger->Assign(PlayerId, [this](int32 Seat) { return Relay->IsOccupied(static_cast<uint16>(Seat)); });
+	if (Assignment.Seat == INDEX_NONE)
 	{
-		UE_LOG(LogDFSimNet, Warning, TEXT("A player joined a game with no empty seat; they take no part in it"));
+		UE_LOG(LogDFSimNet, Warning, TEXT("Player %s cannot join: no seat is free for them (%d seats, %d taken, %d kept for players who are away)"), *Who, Relay->NumSeats(), Relay->NumJoined(),
+			NumKeptSeats());
+		Kick(Controller, NSLOCTEXT("DFSim", "NoFreeSeat", "The game has no free seat for you."));
 		return;
+	}
+
+	// The same player is still connected through an older connection: the new one replaces it
+	if (Relay->IsOccupied(static_cast<uint16>(Assignment.Seat)))
+	{
+		const int32 Index = RemotePorts.IndexOfByPredicate([&Assignment](const TUniquePtr<FRemotePort>& Port) { return Port->Player == Assignment.Seat; });
+		if (Index == INDEX_NONE)
+		{
+			UE_LOG(LogDFSimNet, Warning, TEXT("Player %s cannot join: seat %d is taken by the host"), *Who, Assignment.Seat);
+			Kick(Controller, NSLOCTEXT("DFSim", "SeatTaken", "Your seat is taken."));
+			return;
+		}
+		UE_LOG(LogDFSimNet, Warning, TEXT("Player %s connects again: the old connection of seat %d is dropped"), *Who, Assignment.Seat);
+		if (AController* Old = RemotePorts[Index]->Controller.Get())
+		{
+			Kick(*Old, NSLOCTEXT("DFSim", "Replaced", "You connected again from somewhere else."));
+		}
+		RemovePort(Index);
 	}
 
 	FActorSpawnParameters SpawnParams;
@@ -419,10 +438,12 @@ void UDFSimNetworkSubsystem::AddRemotePlayer(APlayerController& Controller)
 		return;
 	}
 	TUniquePtr<FRemotePort> Port = MakeUnique<FRemotePort>(*Link, Controller);
-	const int32 Player = Relay->Join(*Port);
-	check(Player != INDEX_NONE);
+	const int32 Player = Relay->Join(*Port, Assignment.Seat);
+	check(Player == Assignment.Seat);
 	Port->Player = static_cast<uint16>(Player);
-	UE_LOG(LogDFSimNet, Log, TEXT("%s connected and takes seat %d (%d of %d seats taken)"), *GetNameSafe(&Controller), Player, Relay->NumJoined(), Relay->NumSeats());
+	Ledger->Claim(Player, PlayerId);
+	UE_LOG(LogDFSimNet, Log, TEXT("%s (player %s) %s seat %d (%d of %d seats taken)"), *GetNameSafe(&Controller), *Who, Assignment.bReturning ? TEXT("returns to their") : TEXT("connected and takes"),
+		Player, Relay->NumJoined(), Relay->NumSeats());
 	FRemotePort& Added = *Port;
 	RemotePorts.Add(MoveTemp(Port));
 
@@ -430,6 +451,61 @@ void UDFSimNetworkSubsystem::AddRemotePlayer(APlayerController& Controller)
 	{
 		SendLateJoin(Added);
 	}
+}
+
+void UDFSimNetworkSubsystem::RemovePort(int32 Index)
+{
+	const uint16 Seat = RemotePorts[Index]->Player;
+	Relay->Leave(Seat);
+	if (ADFSimLink* Link = RemotePorts[Index]->Link.Get())
+	{
+		Link->Destroy();
+	}
+	RemotePorts.RemoveAt(Index);
+	if (bStarted)
+	{
+		SetSeatActive(Seat, false);
+	}
+}
+
+void UDFSimNetworkSubsystem::Kick(AController& Controller, const FText& Reason) const
+{
+	APlayerController* Player = Cast<APlayerController>(&Controller);
+	const UWorld* World = GetWorld();
+	AGameModeBase* GameMode = World != nullptr ? World->GetAuthGameMode() : nullptr;
+	if (Player != nullptr && GameMode != nullptr && GameMode->GameSession != nullptr)
+	{
+		GameMode->GameSession->KickPlayer(Player, Reason);
+	}
+}
+
+FString UDFSimNetworkSubsystem::IdOf(const APlayerController& Controller) const
+{
+	const UNetConnection* Connection = Controller.GetNetConnection();
+	return Connection != nullptr ? DFSimIdentity::IdFromURL(Connection->RequestURL) : FString();
+}
+
+bool UDFSimNetworkSubsystem::ReleaseSeat(uint16 Seat)
+{
+	if (!Ledger.IsValid() || !Relay.IsValid() || Relay->IsOccupied(Seat) || !Ledger->Release(Seat))
+	{
+		return false;
+	}
+	UE_LOG(LogDFSimNet, Log, TEXT("Seat %d is released: it is no longer kept for the player who left"), Seat);
+	return true;
+}
+
+int32 UDFSimNetworkSubsystem::NumKeptSeats() const
+{
+	int32 Count = 0;
+	if (Ledger.IsValid() && Relay.IsValid())
+	{
+		for (int32 Seat = 0; Seat < Ledger->NumSeats(); ++Seat)
+		{
+			Count += Ledger->IsKept(Seat) && !Relay->IsOccupied(static_cast<uint16>(Seat)) ? 1 : 0;
+		}
+	}
+	return Count;
 }
 
 void UDFSimNetworkSubsystem::StartGame()
