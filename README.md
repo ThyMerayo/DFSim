@@ -24,6 +24,7 @@ Every peer runs the same simulation from the same inputs, so only inputs cross t
 | [The factory simulation](docs/factory-simulation.md) | The world, building rules, belts, miners, furnaces and chests. |
 | [Viewing and building](docs/factory-view.md) | The top-down view and building with the mouse. |
 | [Playtest](docs/playtest.md) | Trying several clients against each other: the launcher, owner colors, bots, checking a run. |
+| [Structure definitions](docs/structure-definitions.md) | How a kind of structure is defined (an editor asset baked to an integer table with permanent ids) and how kinds and placed structures are referred to. Design only. |
 | [Requirements and scale](docs/requirements.md) | What the simulation has to become (100+ structure kinds, a 4 km world, 1,000,000 structures, continuous placement, stacking), what is decided and what is open. Design only. |
 
 ## Running things
