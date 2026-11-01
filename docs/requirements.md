@@ -13,7 +13,7 @@ What the simulation has to become, what is decided and what is still open. Nothi
 | Structure size | Fixed by the kind; the smallest is 1 m x 1 m | Agreed |
 | Rotation | Quarter turns (90 degrees) only | Agreed |
 | Stacking | Structures have height. Most kinds stand only on the ground or on a floor built for them; some kinds (belts) can stack many high | Agreed; the depth limits are open |
-| Terrain | Procedural, and it can be built up (raised) but never dug away; the ground under a whole footprint must be flat | Agreed; the details below are proposals |
+| Terrain | Fixed for the whole game, never edited; the ground under a whole footprint must be flat; "terraforming" is a structure that fills up to a level and can be removed | Agreed; the details below are proposals |
 | Alignment | Chunk borders line up with Unreal World Partition cells | Agreed |
 | Camera | First or third person, not a fixed view from above: what is visible can be very many structures | Agreed; Nanite is assumed, view distances are not a concern for now |
 | Avatars | Local to each client, not part of the simulation; they interact with structures and belts through commands | Agreed |
@@ -32,17 +32,18 @@ The cost of the simulation follows the 1,000,000 structures, not what is visible
 ## The world
 
 - **Chunks.** The map is a dense array of chunks (proposed 16 m, so 256 x 256 = 65,536 of them in a 4096 m world), aligned to the World Partition cells (proposed 128 m: 8 x 8 chunks each, 32 x 32 cells). Each chunk holds a sorted list of the ids of the structures whose box touches it. A dense array of chunks is affordable at this size, and it is simpler and more predictable than a hash table.
-- **Bounded sizes.** A structure is at most one chunk wide and deep (proposed 16 m, to confirm) and has a maximum height, so a placement test touches at most four chunks. Terraforming and any other area command have a size cap, so no single command can stall every peer's tick.
+- **Bounded sizes.** A structure is at most one chunk wide and deep (proposed 16 m, to confirm) and has a maximum height, so a placement test touches at most four chunks. Any command that covers an area has a size cap, so no single command can stall every peer's tick. Terraforming is a structure and needs none.
 - **Canonical order.** Everything that iterates does so by entity id or by position, never by the order a container happens to hold, so a peer that loaded a snapshot behaves like one that played from the start.
 
 ## Terrain
 
-- **A pure function.** Height, ground kind and resource are an integer function of (seed, position), sampled on a lattice (proposed 1 m) and interpolated on triangles with fixed point. Nothing of the untouched terrain is stored.
+- **A pure function.** Height, ground kind and resource are an integer function of (seed, position), sampled on a lattice (proposed 1 m) and interpolated on triangles with fixed point. Nothing of the terrain is stored, and it is never changed.
 - **One source for the sim and the view.** The terrain mesh samples the same integer function (and the same triangulation) and only then converts to floats, so a structure never floats above the ground or sinks into it.
-- **Raising only, kept as deltas.** Terraforming adds ground and never removes it: the height at a lattice point is the generated height plus a non-negative raise, kept as sparse overrides per chunk, only for edited chunks (proposed 2 bytes per lattice point). Depleted resources are overrides too. Raising cannot undermine anything: no tunnels, no structure losing its ground. A flat pad is made by filling up to a level, so it is as high as the highest point of the area.
+- **Terraforming is a structure.** A fill kind raises the ground to a flat top: its box runs from the lowest ground under its footprint up to a top set by the kind above the highest ground under it (proposed). Those two heights are worked out at placement and kept in its state, the one exception to sizes living only in the table. The terrain itself is never edited: no overrides, no deltas, no terraform commands. A fill follows the ordinary rules and has none of its own: its box is tested for overlap like any other, its top is a surface that other structures stand on (so it is their support), and it can be removed whenever nothing stands on it. A structure that would stand half on it and half on the ground overlaps its box and is refused. The ground under it need not be flat.
 - **Flat footprints.** A structure may be placed on the ground only if every lattice point of every lattice cell its floor touches has the same height; the structure's floor is at that height. This is conservative: a footprint that only partly covers a sloped cell is refused.
 - **Raising near structures.** A raise is refused if it changes any lattice point of a lattice cell that a structure's footprint touches, or would bring the ground up into any structure's box (proposed; otherwise a structure could end up on sloped ground or buried). Raising next to a structure is fine.
-- **Resources under a footprint** are counted from integer sample points inside a work area, not looked up per tile.
+- **Resources under a footprint** are counted from integer sample points inside a work area (a rectangle on the map, ignoring height), not looked up per tile.
+- **Nothing blocks a resource.** A deposit stays where the terrain function puts it, whatever is built or filled over it, and a miner's work area counts it regardless. Something built above, scaffolding for instance, can only stop a miner by occupying the space the miner needs, which is the ordinary overlap test of placement: no rule ties resources to other structures, and the client's preview, which runs the same pure validation, shows the refusal.
 
 ## Structures
 
@@ -93,7 +94,7 @@ The cost of the simulation follows the 1,000,000 structures, not what is visible
 - **Streamed by chunk around the camera and the avatar,** in step with World Partition. The view keeps instance data per chunk and rebuilds a chunk only when its revision changes; chunks come and go with the stream radius. The data is copied as compact records at a tick boundary, so the heavy work can run off the game thread.
 - **Nanite carries the geometry.** Nanite is assumed on every platform, so the structures' meshes are Nanite static meshes in instanced components and the engine does the detail levels and the culling; view distances are not a concern for now. Moving and translucent parts (items on belts, machine effects) stay outside Nanite and run only near the camera, drawn from the simulation's state with interpolation. Merged per-chunk proxies are an optimization to add only if a test scene of 1,000,000 structures shows it is needed.
 - **Instancing:** one instanced component per kind and chunk, so a chunk whose revision changed rebuilds only its own instances.
-- **Terrain mesh per chunk, generated from the shared height function** rather than a hand-made landscape, because terraforming changes it and it must match the simulation exactly.
+- **The terrain never changes at run time,** so it can be a normal World Partition Landscape (Nanite) built from the same height data the simulation reads, or meshes generated per chunk from the function; either way it must match the simulation exactly. Filled ground is a structure with its own mesh.
 - **Collision and picking belong to the engine.** Avatars walk on and collide with simple boxes made from the definitions (footprint and height), local to each client. To place a structure the view traces from the camera, takes the surface it hits (a support id, or the ground), snaps the point to 10 cm and sends the command; the simulation validates it again at the execution tick. The same pure validation function draws the preview ghost.
 
 ## Adding a structure
@@ -110,10 +111,10 @@ Tests are generated from the table: every definition is placed, removed, saved, 
 - How many levels belts (and the other freely stacking kinds) may stack, and how many floors a building may have.
 - The slowest hardware to support, which sets the tick budget.
 - How many of the 1,000,000 structures work at once, and whether belts need a compressed lane model.
-- How much a raise may add at once and over what area; whether raised ground can ever be lowered back to the generated height (the page assumes not); what happens to resources buried under it.
+- How the fill structures work out their top (proposed: a fixed height above the highest ground under them) and how many kinds there are.
 - How many players, and the cost of a late join with a full-size world.
 - Whether a seat's inventory stays when the player leaves and another takes the seat, and what happens to a player's items on rejoin.
-- Terrain rendering: generated per-chunk meshes (proposed) or an engine Landscape.
+- Where the terrain comes from: the integer function (procedural, from a seed) or a heightmap authored in the editor and shipped as content that the simulation reads (about 32 MB at 1 m over 4096 m, in the content hash). It also decides how the engine Landscape is made.
 
 ## Later: power and fluids
 
@@ -129,6 +130,6 @@ Each step is its own change and keeps the existing tests and the cross-compiler 
 4. Avatar interaction: per-seat inventories and interact commands on structures and belts.
 5. The incremental and per-chunk hash, then chunked and streamed snapshots.
 6. The streamed view: chunks around the camera, Nanite instancing, generated terrain meshes and picking by trace.
-7. Terraforming (raising only).
+7. Terraforming structures (fill kinds with a top surface).
 8. Power and fluid networks, once the steps above stand.
 9. Scale tests: a synthetic world of 1,000,000 structures with time and memory budgets, a view test scene of the same size, and a smaller world in the cross-compiler comparison.
