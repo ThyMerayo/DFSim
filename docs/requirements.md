@@ -83,7 +83,7 @@ The cost of the simulation follows the 1,000,000 structures, not what is visible
 - **Releasing a seat ends its avatar the same way** (proposed). When the host releases a kept seat, the parked avatar is removed and its inventory becomes a chest at its position, so no inventory is left in a seat nobody will claim.
 - **Interacting is a command.** Anything an avatar does to the world (open a chest, take or put items, set a recipe, switch something) is an interact command: the target's entity id and generation, an action and arguments. The generation makes a stale reference to a removed or replaced structure refuse deterministically.
 - **Each component declares its actions,** so a new structure made of existing components gets its interactions with its table row.
-- **Seats belong to players** (proposed). Each client has a persistent token, a random id kept in its local save and sent when it connects, so it works across platforms without an account service. The host keeps a ledger from token to seat, outside the simulation, saved with the host's save next to the snapshot. A known token gets its seat back, with the seat's inventory; a new token gets a seat nobody holds a claim on, never one kept for someone who is away. When every seat is taken or kept, a newcomer is refused with a clear message, and the host can release a kept seat from a menu. The simulation only knows seat numbers and does not change. It is not authentication: whoever has the token has the seat, which is acceptable for co-op.
+- **Seats belong to players** (proposed). Each client has a persistent token, a random id kept in its local save and sent when it connects, so it works across platforms without an account service. The host keeps a ledger from token to seat, outside the simulation, saved with the host's save next to the snapshot. A known token gets its seat back, with the seat's inventory; a new token gets a seat nobody holds a claim on, never one kept for someone who is away. When every seat is taken or kept, a newcomer is refused with a clear message, and the host can release a kept seat from a menu. The simulation only knows seat numbers and does not change. It is not authentication: whoever has the token has the seat, which is acceptable for co-op. When the session comes from a service that authenticates players (EOS, Steam) the ledger can key on that account id instead, which cannot be spoofed and does not depend on a local save; the token stays for LAN and direct connections.
 - **The simulation holds each seat's inventory,** because taking from a chest changes simulation state. It is in the hash and in snapshots.
 - **Belts.** Items sit on a segment at a distance along it. Taking or putting names the segment and a distance, projected forward by the input delay (the command runs that many ticks after the click, and the belt moves meanwhile); the nearest item within a tolerance is taken, otherwise the command is refused. Putting needs a gap.
 - **Reach is not checked** by the simulation, which does not know where avatars are; the client checks it loosely. Acceptable for co-op.
@@ -138,11 +138,19 @@ Mid-range PCs, PS5, Xbox Series X and S, and maybe Switch 2 play in the same ses
 The host advertises the session, so that a player can decide before connecting:
 
 - **The game:** its name, the map and the version (the simulation version and the hash of the content set).
-- **The mods required to play,** each with its pack id, name, version and hash, so a client can see what it lacks or has in the wrong version before it tries to join.
+- **The mods required to play,** each with its pack id, name, version, hash and, when there is one, where to get it (for example a workshop id), so a client can see what it lacks or has in the wrong version before it tries to join.
 - **Who is playing and the seats:** display names, and which seats are open, taken or kept for a player who is away. A returning player is shown their own kept seat, so the session is joinable for them even when it looks full.
 - **How far the game has got** (the tick or play time), the platforms in the session, and whether it is open, for friends only or protected by a password.
 
-The format of this information is ours. How it is published and searched belongs to each platform's session service, which is to be decided. How a player gets missing mods is an open question under Mods in [Structure definitions](structure-definitions.md).
+It is published through the platforms' session services:
+
+- **As attributes.** EOS Sessions take attributes for a session, and Steam lobbies take matchmaking metadata, so the information above is defined once, in our code, as a flat set of key-value pairs with fixed keys and integer or short-string values, and mapped onto whichever service the platform uses.
+- **Searchable and detail.** One group is what players filter on (game version, content-set hash, map, seats open, privacy, platform mix, the number of required mods); the other is shown once a session is selected (the full list of required mods, the players, the kept seats, progress). The limits on counts and lengths differ per service and have to be checked. The lists are compact (ids and hashes, with names resolved from them), and if a service has no room for them they are sent when the client joins the lobby, before it connects to the game.
+- **Updated on events, not constantly.** When a player joins or leaves, a seat is kept or released, or the map changes; progress only every minute or so, since services limit how often attributes may be updated.
+- **Cross-play (to be decided).** Steam lobbies only reach Steam players, so a session that console players can join needs a cross-platform service: EOS is the candidate, with Steam lobbies as the front for Steam friends and invites. Each console also has its own rules for sessions and invites, which have to be checked.
+- **Kept seats.** The host also publishes a salted hash of the identity of each kept seat in the details, so a returning player's client can see its own and show the session as joinable.
+
+How a player gets missing mods is an open question under Mods in [Structure definitions](structure-definitions.md).
 
 ## Open questions
 
@@ -154,7 +162,7 @@ The format of this information is ours. How it is published and searched belongs
 - How the fill structures work out their top (proposed: a fixed height above the highest ground under them) and how many kinds there are.
 - How many players, and the cost of a late join with a full-size world.
 - What can kill an avatar, whether a parked avatar can be killed, and where a player respawns.
-- How sessions are published and searched on each platform's service.
+- Which services carry the sessions (EOS Sessions for cross-play, Steam lobbies for Steam, each console's own), the attribute limits of each, and the console rules for sessions and invites.
 - The size of the Landscape has to be one the editor supports (it follows from the component layout; for example 4095 quads, so 4096 vertices at 1 m), so the world side may have to become 4095 m or similar instead of 4096 m. To be checked in the editor.
 
 ## Later: power and fluids
