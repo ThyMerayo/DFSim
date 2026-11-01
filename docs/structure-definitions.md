@@ -74,10 +74,10 @@ Behaviors that designers and modders author in data, not in code. The shape is b
 - **Effects** are rows: a trigger (every N ticks, an item arriving at a port, an avatar action, being placed or removed, an attribute crossing a threshold), conditions (tags, attribute comparisons) and modifiers (set, add or scale an attribute; grant or remove a tag; consume, produce or pass on items; start another effect). An effect can last for a time and has a stacking rule with a cap.
 - **Abilities** are the actions an avatar can take on the structure: an action is an effect with a cost and a cooldown.
 - **Cues** (a sound, particles, a light) are presentation only. The view maps tags and attribute changes to cues by kind; they are not in the simulation or the hash.
-- **Expressions are not a program.** Conditions and magnitudes are small expressions over fixed-point integers: constants, attributes, arithmetic, comparison, min, max and clamp. No loops and no calls, so every effect ends and its worst-case cost is known when the content loads. Overflow saturates, and division by zero has a defined result.
+- **Expressions are not a program (no loops, agreed).** Conditions and magnitudes are small expressions over fixed-point integers: constants, attributes, arithmetic, comparison, min, max and clamp. No loops and no calls, so every effect ends and its worst-case cost is known when the content loads. Overflow saturates, and division by zero has a defined result.
 - **Reach.** An effect can touch its own structure, the structures linked to its ports and the items on them, and, within limits, an area around it (proposed: a radius and a count, both capped, for auras). It cannot search the world, create structures or define a new kind of network: power and fluids are features of the engine that effects can use.
 - **Order.** Effects run in (tick, entity id, effect index) order, and modifiers apply in a fixed order (set, then add, then scale).
-- **Bytecode later, if needed.** If a mod needs a loop, the next tier is a deterministic bytecode interpreter with a fuel limit (no JIT: consoles forbid it). The effects component stays the first tier, and nothing here prevents the second.
+- **No bytecode tier is planned.** If a real need for loops ever appears, the next step would be a deterministic bytecode interpreter with a fuel limit (no JIT: consoles forbid it); nothing here prevents it, but it is not part of the plan.
 
 ## Mods and performance
 
@@ -108,7 +108,7 @@ Modding is in scope, so the table also loads from content that is not ours, and 
 - **Packs.** Content comes in packs: the base game and each mod. A pack has an id and its own local kind, item and recipe numbers, so mods never collide with each other or with the base game.
 - **Content set.** A session uses the base game plus a list of mods in a fixed order, chosen by the host. The set is flattened as described under Lookup. Saves and replays store the pack and local id and are mapped to runtime indices when loaded.
 - **Handshake.** The hash of the content set is exchanged. A client that does not have the host's mods cannot join; how it gets them (a platform workshop, or sent by the host) is open.
-- **Data only (proposed).** A mod composes kinds from the components, including the effects component for behavior of its own (see Authored behaviors), and brings art. It cannot bring code: native code would break determinism and is not allowed on every platform. New mechanics that effects cannot express are new components. A bytecode tier is possible later.
+- **Data only (agreed).** A mod composes kinds from the components, including the effects component for behavior of its own (see Authored behaviors), and brings art. It cannot bring code: native code would break determinism and is not allowed on every platform. New mechanics that effects cannot express are new components. A bytecode tier is possible later.
 - **Art** from mods is loaded at run time by the view. It is not in the hash, so peers that see different art still agree on the simulation.
 - **Saves with mods** list the packs they use. Loading without one of them is refused, with the list of what is missing.
 - **Updates of a mod** follow the same rules as the base game (free, frozen, versioned), and the editor tool for mod authors enforces them.
@@ -124,6 +124,6 @@ An engineer is involved only for a new component (a new mechanic) or a new kind 
 ## Open questions
 
 - How clients get the mods a host uses (a platform workshop, or sent by the host), and what each console platform allows for user content.
-- Whether the effects component is enough for mods, or a deterministic bytecode tier is needed later, and the units and size of the mod budget per tick.
+- The units and size of the mod budget per tick, and what the effects component turns out not to express once real mods are written.
 - The menu of components, their fixed update order and how many a kind may combine.
 - How long migration records are kept.

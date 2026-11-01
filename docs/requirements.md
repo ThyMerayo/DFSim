@@ -14,8 +14,8 @@ What the simulation has to become, what is decided and what is still open. Nothi
 | Seats | A seat belongs to a player: whoever reconnects gets their own seat (and its inventory) back, and a newcomer never takes a seat kept for someone who left | Agreed |
 | Authoring | Designers define structures in the editor; engineers are needed as little as possible | Agreed |
 | Saves | Saves survive patches | Agreed |
-| Modding | In scope; mods add content as data (no code is proposed) | Agreed; data only is a proposal |
-| Mod behavior | Mods can author behaviors in data (a small deterministic system shaped like the Gameplay Ability System); the base game's performance must not depend on mods | Agreed; the design is proposed |
+| Modding | In scope; mods add content as data only (no native code) | Agreed |
+| Mod behavior | Mods can author behaviors in data (a small deterministic system shaped like the Gameplay Ability System, with no loops); the base game's performance must not depend on mods | Agreed; the details are proposals |
 | Rotation | Quarter turns (90 degrees) only | Agreed |
 | Stacking | Structures have height. Most kinds stand only on the ground or on a floor built for them; belts, vertical conveyors and tubes connect to a structure that is supported, recursively, and can be built many levels high, aligned vertically by 1 m | Agreed |
 | Inclines | Inclined belts and ramps connect structures at different heights; the steepest slope is 50 cm of rise per 1 m of run | Agreed |
