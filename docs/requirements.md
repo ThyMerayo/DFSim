@@ -15,6 +15,7 @@ What the simulation has to become, what is decided and what is still open. Nothi
 | Authoring | Designers define structures in the editor; engineers are needed as little as possible | Agreed |
 | Saves | Saves survive patches | Agreed |
 | Modding | In scope; mods add content as data (no code is proposed) | Agreed; data only is a proposal |
+| Mod behavior | Mods can author behaviors in data (a small deterministic system shaped like the Gameplay Ability System); the base game's performance must not depend on mods | Agreed; the design is proposed |
 | Rotation | Quarter turns (90 degrees) only | Agreed |
 | Stacking | Structures have height. Most kinds stand only on the ground or on a floor built for them; belts, vertical conveyors and tubes connect to a structure that is supported, recursively, and can be built many levels high, aligned vertically by 1 m | Agreed |
 | Inclines | Inclined belts and ramps connect structures at different heights; the steepest slope is 50 cm of rise per 1 m of run | Agreed |
@@ -149,12 +150,13 @@ Wanted, but not in the first steps. Ports already have a type, so power and flui
 Each step is its own change and keeps the existing tests and the cross-compiler check green.
 
 1. Budgets: tick rate, memory and CPU per tick for the slowest target, from a throwaway synthetic test (a throttled PC stands in until a console dev kit is at hand).
-2. The definitions table and behavior dispatch on the current world, replacing the building enum.
+2. The definitions table and component dispatch on the current world, replacing the building enum.
 3. Units, the chunked world, entities and the spatial index, with box placement, rotation, the support rule (including attachment by connection and inclines) and the baked terrain data (with the editor step that bakes it from the Landscape).
 4. The active set, scheduling and staggering, replacing the scans.
 5. Avatar interaction: per-seat inventories and interact commands on structures and belts.
 6. The incremental and per-chunk hash, then chunked and streamed snapshots.
-7. The streamed view: chunks around the camera, Nanite instancing, the streamed Landscape and picking by trace.
-8. Terraforming structures (fill kinds with a top surface).
-9. Power and fluid networks, once the steps above stand.
-10. Scale tests: a synthetic world of 1,000,000 structures with time and memory budgets, a view test scene of the same size, and a smaller world in the cross-compiler comparison, including an ARM64 build.
+7. The effects component and mod packs: attributes, tags and effects, the content set and its validation, the mod budget (after the hash and snapshots, because its state must be in them).
+8. The streamed view: chunks around the camera, Nanite instancing, the streamed Landscape and picking by trace.
+9. Terraforming structures (fill kinds with a top surface).
+10. Power and fluid networks, once the steps above stand.
+11. Scale tests: a synthetic world of 1,000,000 structures with time and memory budgets, a view test scene of the same size, and a smaller world in the cross-compiler comparison, including an ARM64 build, and a synthetic world of mod structures running at the mod budget.
