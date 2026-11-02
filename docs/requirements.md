@@ -157,7 +157,7 @@ How a player gets missing mods is an open question under Mods in [Structure defi
 - The world's exact side, the terrain lattice (1 m proposed) and the chunk (16 m) and World Partition cell (128 m) sizes.
 - The size of the removal search budget (10,000 pieces proposed).
 - Whether the space under a slope must be buildable (the page assumes not: the box is the bounding box of the slope; a compound of boxes would allow it).
-- The tick rate and the CPU and memory budgets per tick, to be set by measuring on the slowest target.
+- The tick rate and the CPU and memory budgets per tick. Decided: the tick rate may be as low as 4 a second, but all 1,000,000 structures must be handled. A first measurement on a PC stands in for the targets and fits the full world in 22 to 55 ms of a 250 ms tick ([Budgets](budgets.md)); to be confirmed on a console dev kit.
 - How many of the 1,000,000 structures work at once, and whether belts need a compressed lane model.
 - How the fill structures work out their top (proposed: a fixed height above the highest ground under them) and how many kinds there are.
 - How many players, and the cost of a late join with a full-size world.
@@ -173,7 +173,7 @@ Wanted, but not in the first steps. Ports already have a type, so power and flui
 
 Each step is its own change and keeps the existing tests and the cross-compiler check green.
 
-1. Budgets: tick rate, memory and CPU per tick for the slowest target, from a throwaway synthetic test (a throttled PC stands in until a console dev kit is at hand).
+1. Budgets: tick rate, memory and CPU per tick for the slowest target, from a throwaway synthetic test (a throttled PC stands in until a console dev kit is at hand). First pass done: see [Budgets](budgets.md).
 2. The definitions table and component dispatch on the current world, replacing the building enum.
 3. Units, the chunked world, entities and the spatial index, with box placement, rotation, the support rule (including attachment by connection and inclines) and the baked terrain data (with the editor step that bakes it from the Landscape).
 4. The active set, scheduling and staggering, replacing the scans.
