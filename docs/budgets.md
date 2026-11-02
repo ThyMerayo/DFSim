@@ -82,9 +82,45 @@ What the numbers say:
 - **It is not a win when each structure changes once.** At R=1, L1 is level with L0 on the E-core (17 against 18 ms for scattered) and slower in two cases (runs of 64 when busy: 41 against 25 ms; 100,000 in runs, busy: 4.3 against 2.2 ms), because the checkpoint reads the structure a second time, cold. L0 is measured with the structure freshly in cache from the tick, which flatters it a little. So the interval length and how often a structure changes in it decide: with staggered updates, long intervals favor L1.
 - **The cheaper mix helps when the hash is the limit, not the memory.** From scratch on the E-core it halves the time (12.6 to 5.8 ms) and for clustered dirty structures it halves L1 (16 to 8 ms at 1,000,000 in runs, R=4). Scattered or busy, it changes nothing (20 against 21 ms; 70 against 68 ms), because the time is in the memory, where roughly 40 ms for 1,000,000 structures is a floor on this machine under load. The wide multiply needs a 128-bit product: `unsigned __int128` in clang and gcc, `_umul128` or `UnsignedMultiplyHigh` on MSVC, `umulh` on ARM64; every platform computes the same value, which the cross-compiler check would confirm.
 - **Block rehash is for dense dirty sets only.** It matches or beats L1 when most blocks are dirty (12 to 16 ms against 16 to 20 ms at 1,000,000) and saves the 8 MiB cache, but costs 14 to 40 ms for 10,000 scattered changes (55 times L1 on the E-core, 150 times when busy) and about 7 times L1 for 100,000, because every block is touched. Use it per block when a block is mostly dirty and L1 otherwise, if the memory matters.
-- **Left over:** this is single threaded. When the memory is busy the floor is the memory, so a parallel hash will gain little there and more on an unloaded machine.
+- **Left over:** this section is single threaded; the next one splits the work over threads.
 
 The targets hold with a margin now: a checkpoint with every one of the 1,000,000 structures changed adds 8 to 21 ms on the E-core and 36 to 70 ms when busy, in one tick, at R=4, against 69 to 80 and 96 to 416 ms before.
+
+## Hashing on several threads
+
+The hash is a sum of independent per-structure hashes with wrapping addition, which is commutative, so the total does not depend on how many threads computed it or how the work was split. The benchmark splits two jobs by id range over 1 to 16 threads (the caller is one of them; threads are started for each call, which costs tens of microseconds a thread, so the smallest timings are pessimistic and a real implementation uses a pool):
+
+- **From scratch:** each thread hashes its range of the 1,000,000 structures.
+- **The L1 checkpoint:** each thread collects the marks of its own range of the dirty bitset, hashes those structures with a prefetch against their cached hashes, and the partial sums are added. The marking in the tick stays on the tick's thread and is reported apart.
+
+Every run is checked against the single-threaded hash from scratch (no mismatch in any setting). Milliseconds, 18-multiply mix, median of 5 runs (the busy and E-core numbers move by a few milliseconds from run to run):
+
+| | Threads | 1 | 2 | 4 | 8 | 16 |
+|---|---|---|---|---|---|---|
+| **All cores** | From scratch | 5.9 | 3.6 | 1.9 | 1.8 | 1.5 |
+| | Checkpoint, 1,000,000 scattered, R=4 | 11.7 | 6.6 | 3.9 | 4.4 | 4.3 |
+| | Checkpoint, 1,000,000 in runs, R=4 | 11.1 | 6.6 | 4.1 | 4.1 | 3.8 |
+| | Checkpoint, 100,000 scattered, R=4 | 2.0 | 1.6 | 0.9 | 1.2 | 0.9 |
+| **8 E-cores** | From scratch | 13.0 | 6.8 | 5.5 | 3.5 | |
+| | Checkpoint, 1,000,000 scattered, R=4 | 19.2 | 20.0 | 9.9 | 12.0 | |
+| | Checkpoint, 1,000,000 in runs, R=4 | 19.7 | 21.0 | 11.7 | 9.8 | |
+| | Checkpoint, 100,000 scattered, R=4 | 2.9 | 1.8 | 2.2 | 1.3 | |
+| **E-cores, memory busy** | From scratch | 20.5 | 16.0 | 11.0 | | |
+| | Checkpoint, 1,000,000 scattered, R=4 | 33.3 | 19.0 | 22.5 | | |
+| | Checkpoint, 1,000,000 in runs, R=4 | 31.8 | 15.3 | 13.8 | | |
+| | Checkpoint, 100,000 scattered, R=4 | 9.6 | 8.7 | 6.0 | | |
+
+The serial marking of 4,000,000 changes in the tick (1,000,000 structures, 4 changes each) adds 5.9 ms on all cores, 7.4 ms on the E-cores and 16 ms when busy; in runs of ids it is 1.7, 4.2 and 9.7 ms.
+
+What the numbers say:
+
+- **From scratch it parallelizes well while there are cores and bandwidth:** 3.1 times at 4 threads on all cores, 3.7 times at 8 E-cores, 1.9 times at 4 threads when busy. It flattens at 4 to 8 threads. The wide mix is 1.5 to 3.8 times faster on threads, but alone it is already 5.8 ms on the E-core, so its threads buy less in absolute terms (2.4 ms at 8).
+- **The checkpoint gains 1.5 to 3 times at 4 threads, and stops there.** 1,000,000 changed take 11.7 ms on one thread and 3.9 on four (all cores); on the E-cores 19 ms down to 10 to 12; busy, 32 down to 14 to 22. Beyond 4 threads nothing is gained, because the pass reads and writes the same memory. A busy machine gains least, as expected.
+- **Below about 100,000 dirty structures it is not worth it.** The pass is 1 to 3 ms on one thread (10 ms when busy), and starting threads and splitting the work cost a good part of what they save (2.9 to 1.3 ms on 8 E-cores, and some settings are no faster than one thread).
+- **The serial part now matters as much as the hash.** Marking 4,000,000 changes costs 6 to 16 ms on the tick's thread, which is as much as the whole checkpoint with 4 threads (more on all cores: 5.9 against 3.9 ms; less on the E-cores and when busy: 7.4 against 9.9 ms, 16 against 22 ms). The tick's own touching of memory dominates, which parallel hashing cannot reduce; making the records smaller or splitting hot from cold fields would.
+- **Consoles have fewer free cores** than this PC, since the game, the renderer and audio use them, so plan on 2 to 4 hash threads at most, and measure on the dev kit.
+
+Where it leaves the budget: the one thing worth running on threads is the hash from scratch (loading, desync reports, late join: 13 to 20 ms on one E-core, 4 to 11 ms on four or eight threads), and the checkpoint when more than about 100,000 structures are dirty. For a checkpoint with everything changed, L1 on one thread already fits (19 ms on the E-core, 33 ms busy), so threads are a margin, not a need; the cheaper changes were hashing once per checkpoint, the cached hash and the prefetch.
 
 ## What this does not tell
 
