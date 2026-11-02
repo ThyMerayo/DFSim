@@ -1,6 +1,6 @@
 # Structure definitions and references
 
-How a kind of structure is defined and how it is referred to, from authoring in the editor to a command on the wire. This is design only: nothing here is built. The requirements it serves are in [Requirements and scale](requirements.md), and what is proposed rather than decided is marked as such.
+How a kind of structure is defined and how it is referred to, from authoring in the editor to a command on the wire. The table, the components and the validation are built for the current factory (see What is built); everything else here is design. The requirements it serves are in [Requirements and scale](requirements.md), and what is proposed rather than decided is marked as such.
 
 The short version: a kind is a row in an immutable table, and every reference to it is a small integer. A reference to a kind and a reference to a placed structure are different things and are stored differently.
 
@@ -11,6 +11,10 @@ The short version: a kind is a row in an immutable table, and every reference to
 - Modding is in scope, including behaviors authored by mods, as long as the base game's performance does not depend on mods.
 
 These shape the rest of the page; what is only a proposal is marked as such.
+
+## What is built
+
+The first version of the table is `FContent` in `Factory/FactoryContent.h`, which the factory simulation is given and which replaced its building enum (see [The factory simulation](factory-simulation.md#content)): rows with a permanent id and a runtime index (the position from 1, 16 bits in the state), four components (conduit, storage, producer, miner) each with its own table of parameters, a placement rule (needs ore), the rule that a kind has at most one component that holds items, `Validate`, a hash that goes into the hash and the saves of the simulation, and saves that name kinds by id. The base content has the belt, miner, furnace and chest, and the tests also run a made-up one. Not built: packs, the editor asset and the bake, boxes, ports and sockets, the tables of items and recipes, tombstones and migrations, the art table and the effects component.
 
 ## Defining a kind
 
