@@ -10,10 +10,13 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -455,19 +458,106 @@ namespace
 	std::vector<int> HashThreads = { 1, 2, 4, 8 };
 	bool bParallelOnly = false;
 
-	// Runs Body(Part, Parts) on Parts threads (the caller is one of them) and waits. Threads are started for each call, which costs tens of microseconds
-	// a thread; a real implementation uses a pool, so the smallest timings below are pessimistic.
-	template <typename F> void Parallel(int Parts, F&& Body)
+	// A pool of worker threads that sleep between jobs, as an engine's task system has: they are created once, and a job only wakes them. Run(Parts, Body)
+	// calls Body(Part, Parts) for every Part, the caller being Part 0 and the first Parts - 1 workers the others, and returns when all are done.
+	class FWorkerPool
 	{
-		std::vector<std::thread> Workers;
-		for (int Part = 1; Part < Parts; ++Part)
+	public:
+		explicit FWorkerPool(int Workers)
 		{
-			Workers.emplace_back([&Body, Part, Parts] { Body(Part, Parts); });
+			for (int Index = 0; Index < Workers; ++Index)
+			{
+				Threads.emplace_back([this, Index] { Work(Index + 1); });
+			}
 		}
-		Body(0, Parts);
-		for (auto& Worker : Workers)
+
+		~FWorkerPool()
 		{
-			Worker.join();
+			{
+				std::lock_guard<std::mutex> Lock(Mutex);
+				bQuit = true;
+			}
+			Wake.notify_all();
+			for (auto& Thread : Threads)
+			{
+				Thread.join();
+			}
+		}
+
+		void Run(int Parts, const std::function<void(int, int)>& Body)
+		{
+			Parts = std::min(Parts, static_cast<int>(Threads.size()) + 1);
+			if (Parts > 1)
+			{
+				{
+					std::lock_guard<std::mutex> Lock(Mutex);
+					Job = &Body;
+					JobParts = Parts;
+					Pending = Parts - 1;
+					++Generation;
+				}
+				Wake.notify_all();
+			}
+			Body(0, Parts);
+			if (Parts > 1)
+			{
+				std::unique_lock<std::mutex> Lock(Mutex);
+				Done.wait(Lock, [this] { return Pending == 0; });
+			}
+		}
+
+	private:
+		void Work(int Part)
+		{
+			uint64_t Seen = 0;
+			for (;;)
+			{
+				const std::function<void(int, int)>* Mine = nullptr;
+				int Parts = 0;
+				{
+					std::unique_lock<std::mutex> Lock(Mutex);
+					Wake.wait(Lock, [&] { return bQuit || Generation != Seen; });
+					if (bQuit)
+					{
+						return;
+					}
+					Seen = Generation;
+					Mine = Job;
+					Parts = JobParts;
+				}
+				if (Part < Parts)
+				{
+					(*Mine)(Part, Parts);
+					std::lock_guard<std::mutex> Lock(Mutex);
+					if (--Pending == 0)
+					{
+						Done.notify_one();
+					}
+				}
+			}
+		}
+
+		std::vector<std::thread> Threads;
+		std::mutex Mutex;
+		std::condition_variable Wake, Done;
+		const std::function<void(int, int)>* Job = nullptr;
+		int JobParts = 0;
+		int Pending = 0;
+		uint64_t Generation = 0;
+		bool bQuit = false;
+	};
+
+	FWorkerPool* Pool = nullptr;
+
+	void Parallel(int Parts, const std::function<void(int, int)>& Body)
+	{
+		if (Parts > 1 && Pool)
+		{
+			Pool->Run(Parts, Body);
+		}
+		else
+		{
+			Body(0, 1);
 		}
 	}
 
@@ -504,7 +594,10 @@ namespace
 			Total += Cache[I];
 		}
 		std::vector<uint64_t> Partial(Threads);
-		const double Ms = Time(Runs, [&] {
+		std::vector<double> Times;
+		for (int Run = 0; Run < Runs; ++Run)
+		{
+			// The tick's touch and mark of each change, not timed here
 			for (uint32_t Round = 0; Round < R; ++Round)
 			{
 				for (size_t I = 0; I < List.size(); ++I)
@@ -513,6 +606,7 @@ namespace
 					Bits[List[I] >> 6] |= 1ULL << (List[I] & 63);
 				}
 			}
+			const auto Start = Clock::now();
 			Parallel(Threads, [&](int Part, int Parts) {
 				const size_t Begin = Bits.size() * Part / Parts, End = Bits.size() * (Part + 1) / Parts;
 				std::vector<uint32_t> Ids;
@@ -544,7 +638,9 @@ namespace
 			{
 				Total += Sum;
 			}
-		});
+			Times.push_back(MsSince(Start));
+		}
+		const double Ms = Median(Times);
 		if (Total != HashAll<Mixer>(W.Entities))
 		{
 			std::printf("MISMATCH in parallel L1 with %d threads\n", Threads);
@@ -554,6 +650,13 @@ namespace
 
 	void ParallelHashLadder(World& W, int Runs)
 	{
+		int MostThreads = 1;
+		for (int T : HashThreads)
+		{
+			MostThreads = std::max(MostThreads, T);
+		}
+		FWorkerPool WorkerPool(MostThreads - 1);
+		Pool = &WorkerPool;
 		std::printf("hash from scratch, ms (speedup over 1 thread), by threads:\n");
 		std::printf("%-22s", "");
 		for (int T : HashThreads)
@@ -585,7 +688,7 @@ namespace
 				const uint32_t R = 4;
 				// The tick's touch and mark of each change, which the checkpoint does not include (and which stays on the tick's thread)
 				std::vector<uint64_t> Bits((W.Entities.size() + 63) / 64, 0);
-				const double Touch0 = Time(Runs, [&] {
+				const double TouchOnly = Time(Runs, [&] {
 					for (uint32_t Round = 0; Round < R; ++Round)
 					{
 						for (size_t I = 0; I < List.size(); ++I)
@@ -604,12 +707,13 @@ namespace
 						}
 					}
 				});
-				std::printf("%zu %s: marking %u changes in the tick adds %.2f ms\n", List.size(), bRuns ? "runs" : "scattered", static_cast<unsigned>(R * List.size()), TouchAndMark - Touch0);
+				std::printf("%zu %s: the tick's touch of %u changes takes %.2f ms, with the mark of each %.2f ms (marking adds %.2f ms, on the tick's own thread)\n", List.size(),
+					bRuns ? "runs" : "scattered", static_cast<unsigned>(R * List.size()), TouchOnly, TouchAndMark, TouchAndMark - TouchOnly);
 				char Name[64];
 				std::snprintf(Name, sizeof(Name), "%zu %s, slow", List.size(), bRuns ? "runs" : "scattered");
-				Row(Name, [&](int T) { return TimeL1Parallel<FSlowMix>(W, List, R, Runs, T) - TouchAndMark; });
+				Row(Name, [&](int T) { return TimeL1Parallel<FSlowMix>(W, List, R, Runs, T); });
 				std::snprintf(Name, sizeof(Name), "%zu %s, wide", List.size(), bRuns ? "runs" : "scattered");
-				Row(Name, [&](int T) { return TimeL1Parallel<FFastMix>(W, List, R, Runs, T) - TouchAndMark; });
+				Row(Name, [&](int T) { return TimeL1Parallel<FFastMix>(W, List, R, Runs, T); });
 			}
 		}
 	}
