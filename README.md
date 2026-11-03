@@ -24,7 +24,7 @@ Every peer runs the same simulation from the same inputs, so only inputs cross t
 | [The factory simulation](docs/factory-simulation.md) | The world, building rules, belts, miners, furnaces and chests. |
 | [Viewing and building](docs/factory-view.md) | The top-down view and building with the mouse. |
 | [Playtest](docs/playtest.md) | Trying several clients against each other: the launcher, owner colors, bots, checking a run. |
-| [Structure definitions](docs/structure-definitions.md) | How a kind of structure is defined (an editor asset baked to an integer table with permanent ids) and how kinds and placed structures are referred to. The table and its components are built for the factory; the rest is design. |
+| [Structure definitions](docs/structure-definitions.md) | How a kind of structure is defined (an editor asset baked to an integer table with permanent ids) and how kinds and placed structures are referred to. The tables of items and kinds and the machine component are built for the factory; the rest is design. |
 | [Budgets](docs/budgets.md) | What 1,000,000 structures cost in time and memory on a slow core, from a synthetic benchmark (`Scripts/BudgetBench.cpp`), and the targets that follow. |
 | [Requirements and scale](docs/requirements.md) | What the simulation has to become (100+ structure kinds, a 4 km world, 1,000,000 structures, continuous placement, stacking), what is decided and what is open. Design only. |
 
@@ -42,7 +42,18 @@ Build the editor target of a project that has the plugin first.
 
 ## Logging
 
-`DFSimRuntime` logs under two categories, so a game can be followed from its log: `LogDFSim` (one peer's session: it starting, stopping or joining in progress, seats changing, refused messages, a desync with every peer's hash) and `LogDFSimNet` (hosting and connecting: players connecting and leaving, the game starting, a game in progress being captured, sent in pieces and joined). At the default level (`Log`) each of these is one line; `Verbose` adds the detail behind them (every command queued, the snapshot's tick and hash, each piece of a transfer, every seat change), and `VeryVerbose` what happens every tick or message (messages relayed, how far the peers are known to agree). Turn them up in the console with `Log LogDFSim Verbose`, or on the command line with `-LogCmds="LogDFSim Verbose, LogDFSimNet Verbose"`. The categories are declared in `Private/DFSimLog.h`.
+`DFSimRuntime` logs under two categories, so a game can be followed from its log:
+
+- `LogDFSim`: one peer's session. It starting, stopping or joining in progress, seats changing, refused messages, a desync with every peer's hash.
+- `LogDFSimNet`: hosting and connecting. Players connecting and leaving, the game starting, a game in progress being captured, sent in pieces and joined.
+
+Three levels:
+
+- `Log` (the default): each of these is one line.
+- `Verbose`: the detail behind them (every command queued, the snapshot's tick and hash, each piece of a transfer, every seat change).
+- `VeryVerbose`: what happens every tick or message (messages relayed, how far the peers are known to agree).
+
+Turn them up in the console with `Log LogDFSim Verbose`, or on the command line with `-LogCmds="LogDFSim Verbose, LogDFSimNet Verbose"`. The categories are declared in `Private/DFSimLog.h`.
 
 ## Status
 
