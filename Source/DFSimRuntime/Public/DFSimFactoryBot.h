@@ -24,7 +24,7 @@ namespace DFSimView
 		for (int32 Index = 0; Index < FFactorySimulation::TileCount; ++Index)
 		{
 			const FTile& Tile = Sim.GetTile(Index % FFactorySimulation::Width, Index / FFactorySimulation::Width);
-			if (Tile.Building != static_cast<uint8>(EBuilding::None))
+			if (Tile.Building != static_cast<KindIndex>(EBuilding::None))
 			{
 				Buildings.Add(Index);
 			}
