@@ -43,8 +43,8 @@ bool FDFSimFactorySceneTest::RunTest(const FString& Parameters)
 	const FCommand Commands[] = { Place(5, 5, EBuilding::Belt, EDirection::North), Place(6, 5, EBuilding::Belt, EDirection::East), Place(8, 8, EBuilding::Furnace, EDirection::South),
 		Place(9, 8, EBuilding::Chest, EDirection::East) };
 	Sim.Step(Commands, UE_ARRAY_COUNT(Commands));
-	TestTrue(TEXT("Ore on a belt"), Sim.Inject(5, 5, EItem::Ore));
-	TestTrue(TEXT("A plate on a belt"), Sim.Inject(6, 5, EItem::Plate));
+	TestTrue(TEXT("Ore on a belt"), Sim.Inject(5, 5, static_cast<uint32>(EItem::Ore)));
+	TestTrue(TEXT("A plate on a belt"), Sim.Inject(6, 5, static_cast<uint32>(EItem::Plate)));
 
 	FFactoryScene Scene;
 	BuildFactoryScene(Sim, 100.0f, Scene);
