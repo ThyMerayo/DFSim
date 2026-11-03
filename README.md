@@ -24,7 +24,7 @@ Every peer runs the same simulation from the same inputs, so only inputs cross t
 | [The factory simulation](docs/factory-simulation.md) | The world, building rules, belts, miners, furnaces and chests. |
 | [Viewing and building](docs/factory-view.md) | The top-down view and building with the mouse. |
 | [Playtest](docs/playtest.md) | Trying several clients against each other: the launcher, owner colors, bots, checking a run. |
-| [Structure definitions](docs/structure-definitions.md) | How a kind of structure is defined (an editor asset baked to an integer table with permanent ids) and how kinds and placed structures are referred to. Design only. |
+| [Structure definitions](docs/structure-definitions.md) | How a kind of structure is defined (an editor asset baked to an integer table with permanent ids) and how kinds and placed structures are referred to. The table and its components are built for the factory; the rest is design. |
 | [Budgets](docs/budgets.md) | What 1,000,000 structures cost in time and memory on a slow core, from a synthetic benchmark (`Scripts/BudgetBench.cpp`), and the targets that follow. |
 | [Requirements and scale](docs/requirements.md) | What the simulation has to become (100+ structure kinds, a 4 km world, 1,000,000 structures, continuous placement, stacking), what is decided and what is open. Design only. |
 
@@ -48,4 +48,4 @@ Build the editor target of a project that has the plugin first.
 
 Done: the deterministic core, lockstep with desync detection, the listen-server relay, snapshots, late join, seats that belong to players, the factory simulation (belts, miners, furnaces, chests; every structure an entity with a stable id), a top-down view, building with the mouse and a multi-window playtest with bots.
 
-Still to come: more recipes and machines, art beyond basic shapes. The plan for a much larger, continuous world is in [Requirements and scale](docs/requirements.md); only a first version of its entities is built.
+Still to come: more recipes and machines, art beyond basic shapes. The plan for a much larger, continuous world is in [Requirements and scale](docs/requirements.md); only first versions of its entities and its definitions table are built.

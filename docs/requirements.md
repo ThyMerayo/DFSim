@@ -174,7 +174,7 @@ Wanted, but not in the first steps. Ports already have a type, so power and flui
 Each step is its own change and keeps the existing tests and the cross-compiler check green.
 
 1. Budgets: tick rate, memory and CPU per tick for the slowest target, from a throwaway synthetic test (a throttled PC stands in until a console dev kit is at hand). First pass done: see [Budgets](budgets.md).
-2. The definitions table and component dispatch on the current world, replacing the building enum.
+2. The definitions table and component dispatch on the current world, replacing the building enum. First version done: see [Structure definitions](structure-definitions.md#what-is-built).
 3. Units, the chunked world, entities (a first version is in: dense slots with generations, the saved free list and links made when building, on the 32 x 32 grid) and the spatial index, with box placement, rotation, the support rule (including attachment by connection and inclines) and the baked terrain data (with the editor step that bakes it from the Landscape).
 4. The active set, scheduling and staggering, replacing the scans.
 5. Avatar interaction: per-seat inventories and interact commands on structures and belts.
