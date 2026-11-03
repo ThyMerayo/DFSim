@@ -105,11 +105,11 @@ namespace DFSimView
 					{
 						Block(ELayer::Belt, X, Y, 10.0f * Unit, 0.9f, 0.1f);
 						Block(ELayer::Arrow, X, Y, 18.0f * Unit, 0.3f, 0.06f, Facing(Tile.Direction) * 0.3);
-						if (Tile.Item == static_cast<uint8>(EItem::Ore))
+						if (Tile.Item == static_cast<uint16>(EItem::Ore))
 						{
 							Block(ELayer::OreItem, X, Y, 28.0f * Unit, 0.3f, 0.3f);
 						}
-						else if (Tile.Item == static_cast<uint8>(EItem::Plate))
+						else if (Tile.Item == static_cast<uint16>(EItem::Plate))
 						{
 							Block(ELayer::PlateItem, X, Y, 28.0f * Unit, 0.3f, 0.3f);
 						}
@@ -126,7 +126,7 @@ namespace DFSimView
 					case EBuilding::Chest:
 						// Taller as it fills, full at a hundred items
 					{
-						const float Fill = FMath::Min(1.0f, static_cast<float>(Tile.Count + Tile.Plates) / 100.0f);
+						const float Fill = FMath::Min(1.0f, static_cast<float>(Tile.Stored) / 100.0f);
 						const float Thickness = 0.3f + 0.5f * Fill;
 						Block(ELayer::Chest, X, Y, Thickness * 50.0f * Unit, 0.7f, Thickness);
 						break;

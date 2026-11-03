@@ -48,4 +48,4 @@ Build the editor target of a project that has the plugin first.
 
 Done: the deterministic core, lockstep with desync detection, the listen-server relay, snapshots, late join, seats that belong to players, the factory simulation (belts, miners, furnaces, chests; every structure an entity with a stable id), a top-down view, building with the mouse and a multi-window playtest with bots.
 
-Still to come: more recipes and machines, art beyond basic shapes. The plan for a much larger, continuous world is in [Requirements and scale](docs/requirements.md); only first versions of its entities and its definitions table are built.
+Still to come: more recipes and machines, art beyond basic shapes. The plan for a much larger, continuous world is in [Requirements and scale](docs/requirements.md); only first versions of its entities and its tables of kinds and items are built.
