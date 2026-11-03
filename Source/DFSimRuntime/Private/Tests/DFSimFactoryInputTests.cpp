@@ -65,12 +65,12 @@ bool FDFSimFactoryInputTest::RunTest(const FString& Parameters)
 	Place.Player = 2;
 	TestTrue(TEXT("Placing a miner on ore works"), Sim.Apply(Place) == EFactoryResult::Done);
 	const FTile& Built = Sim.GetTile(OreX, OreY);
-	TestTrue(TEXT("It is a miner"), Built.Building == static_cast<uint8>(EBuilding::Miner));
+	TestTrue(TEXT("It is a miner"), Built.Building == static_cast<KindIndex>(EBuilding::Miner));
 	TestTrue(TEXT("Facing the way asked"), Built.Direction == static_cast<uint8>(EDirection::South));
 	TestEqual(TEXT("Owned by the player who clicked"), int32(Built.Owner), 2);
 	TestTrue(TEXT("Placing again is refused"), Sim.Apply(Place) == EFactoryResult::Occupied);
 	TestTrue(TEXT("Removing takes it down"), Sim.Apply(RemoveCommand(OreX, OreY)) == EFactoryResult::Done);
-	TestTrue(TEXT("The tile is empty"), Sim.GetTile(OreX, OreY).Building == static_cast<uint8>(EBuilding::None));
+	TestTrue(TEXT("The tile is empty"), Sim.GetTile(OreX, OreY).Building == static_cast<KindIndex>(EBuilding::None));
 	TestTrue(TEXT("Removing nothing is refused"), Sim.Apply(RemoveCommand(OreX, OreY)) == EFactoryResult::Empty);
 
 	// The cursor: the tile's corners going round it, and a line from its middle toward the facing side

@@ -93,7 +93,7 @@ namespace DFSimView
 				{
 					Block(ELayer::Ore, X, Y, 5.0f * Unit, 0.7f, 0.04f);
 				}
-				if (Tile.Building != static_cast<uint8>(EBuilding::None))
+				if (Tile.Building != static_cast<KindIndex>(EBuilding::None))
 				{
 					// A block in the tile's top left corner, above everything a building draws
 					Out.Owners[Tile.Owner % MaxOwners].Add(
@@ -105,11 +105,11 @@ namespace DFSimView
 					{
 						Block(ELayer::Belt, X, Y, 10.0f * Unit, 0.9f, 0.1f);
 						Block(ELayer::Arrow, X, Y, 18.0f * Unit, 0.3f, 0.06f, Facing(Tile.Direction) * 0.3);
-						if (Tile.Item == static_cast<uint16>(EItem::Ore))
+						if (Tile.Item == static_cast<ItemIndex>(EItem::Ore))
 						{
 							Block(ELayer::OreItem, X, Y, 28.0f * Unit, 0.3f, 0.3f);
 						}
-						else if (Tile.Item == static_cast<uint16>(EItem::Plate))
+						else if (Tile.Item == static_cast<ItemIndex>(EItem::Plate))
 						{
 							Block(ELayer::PlateItem, X, Y, 28.0f * Unit, 0.3f, 0.3f);
 						}
