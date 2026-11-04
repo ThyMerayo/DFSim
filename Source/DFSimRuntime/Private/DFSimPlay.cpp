@@ -108,9 +108,9 @@ namespace DFSimPlay
 		{
 			Owners += FString::Printf(TEXT("%s%d"), Player == 0 ? TEXT("") : TEXT(","), Owned[Player]);
 		}
-		UE_LOG(LogDFSim, Display, TEXT("PLAY player=%d of %d tick=%u verified=%u halted=%d buildings=%d placed=%u refused=%u mined=%u delivered=%u smelted=%u owners=%s"),
+		UE_LOG(LogDFSim, Display, TEXT("PLAY player=%d of %d tick=%u verified=%u halted=%d buildings=%d placed=%u refused=%u mined=%u delivered=%u produced=%u owners=%s"),
 			Client.GetConfig().LocalPlayer, Client.GetConfig().PlayerCount, Client.GetTick(), Client.GetDesyncDetector().VerifiedTick(), Client.IsHalted() ? 1 : 0, Factory.CountBuildings(),
-			Factory.GetPlaced(), Factory.GetRefused(), Factory.GetMined(), Factory.GetDelivered(), Factory.GetSmelted(), *Owners);
+			Factory.GetPlaced(), Factory.GetRefused(), Factory.GetMined(), Factory.GetDelivered(), Factory.GetProduced(), *Owners);
 	}
 
 	bool OnTick(float DeltaTime)

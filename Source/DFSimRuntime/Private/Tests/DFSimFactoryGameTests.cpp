@@ -115,7 +115,7 @@ bool FDFSimFactoryGameTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("The duplicate was refused"), World.GetRefused(), 1u);
 		TestEqual(TEXT("Everyone built the same"), World.GetPlaced(), FirstWorld.GetPlaced());
 		TestTrue(TEXT("Ore was mined"), World.GetMined() > 0);
-		TestTrue(TEXT("Plates were made"), World.GetSmelted() > 0);
+		TestTrue(TEXT("Plates were made"), World.GetProduced() > 0);
 		TestTrue(TEXT("And stored"), World.GetDelivered() > 0);
 		// Each building is owned by the player whose command built it: the lockstep layer stamps who sent it
 		for (int32 Step = 0; Step < LineLength; ++Step)

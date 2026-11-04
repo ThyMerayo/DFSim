@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 
 MAP = "/Engine/Maps/Entry"
-FACTORY = re.compile(r"FACTORY buildings=(\d+) mined=(\d+) delivered=(\d+) smelted=(\d+) refused=(\d+)")
+FACTORY = re.compile(r"FACTORY buildings=(\d+) mined=(\d+) delivered=(\d+) produced=(\d+) refused=(\d+)")
 RESULT = re.compile(r"RESULT player=(\d+) tick=(\d+) halted=(\d) verified=(\d+) checksum=([0-9a-f]+) commands=(\d+)")
 
 
@@ -114,8 +114,8 @@ def main() -> int:
             if made is None:
                 problems.append(f"{name} did not report its factory")
             else:
-                buildings, mined, delivered, smelted, refused = made
-                if buildings < 5 or mined == 0 or smelted == 0 or delivered == 0:
+                buildings, mined, delivered, produced, refused = made
+                if buildings < 5 or mined == 0 or produced == 0 or delivered == 0:
                     problems.append(f"{name}'s factory did not work: {made}")
     if host_result[0] == client_result[0]:
         problems.append("both peers are the same player")

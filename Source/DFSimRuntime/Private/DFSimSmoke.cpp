@@ -238,8 +238,8 @@ namespace DFSimSmoke
 			}
 			if (const DFSim::FFactorySimulation* Factory = IsFactory() ? static_cast<const DFSim::FFactorySimulation*>(Sim->GetSimulation()) : nullptr)
 			{
-				UE_LOG(LogDFSimSmoke, Display, TEXT("FACTORY buildings=%d mined=%u delivered=%u smelted=%u refused=%u"), Factory->CountBuildings(), Factory->GetMined(), Factory->GetDelivered(),
-					Factory->GetSmelted(), Factory->GetRefused());
+				UE_LOG(LogDFSimSmoke, Display, TEXT("FACTORY buildings=%d mined=%u delivered=%u produced=%u refused=%u"), Factory->CountBuildings(), Factory->GetMined(), Factory->GetDelivered(),
+					Factory->GetProduced(), Factory->GetRefused());
 			}
 			UE_LOG(LogDFSimSmoke, Display, TEXT("RESULT player=%d tick=%u halted=%d verified=%u checksum=%016llx commands=%d"), Client.GetConfig().LocalPlayer, Client.GetTick(),
 				Client.IsHalted() ? 1 : 0, Client.GetDesyncDetector().VerifiedTick(), Checked, Commands);
