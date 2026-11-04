@@ -21,7 +21,7 @@ Every peer runs the same simulation from the same inputs, so only inputs cross t
 | [The lockstep layer](docs/lockstep.md) | The tick queue, desync detection, wire messages, the lockstep client and the Unreal subsystem. |
 | [Networking](docs/networking.md) | The listen-server relay, late join, rejoin and empty seats. |
 | [Snapshots](docs/snapshots.md) | Saving and restoring a simulation's state. |
-| [The factory simulation](docs/factory-simulation.md) | The world, building rules, belts, miners, furnaces and chests. |
+| [The factory simulation](docs/factory-simulation.md) | The world, building rules, belts, miners, furnaces, assemblers and chests. |
 | [Viewing and building](docs/factory-view.md) | The top-down view and building with the mouse. |
 | [Playtest](docs/playtest.md) | Trying several clients against each other: the launcher, owner colors, bots, checking a run. |
 | [Structure definitions](docs/structure-definitions.md) | How a kind of structure is defined (an editor asset baked to an integer table with permanent ids) and how kinds and placed structures are referred to. The tables of items and kinds and the machine component are built for the factory; the rest is design. |
@@ -57,6 +57,6 @@ Turn them up in the console with `Log LogDFSim Verbose`, or on the command line 
 
 ## Status
 
-Done: the deterministic core, lockstep with desync detection, the listen-server relay, snapshots, late join, seats that belong to players, the factory simulation (belts, miners, furnaces, chests; every structure an entity with a stable id), a top-down view, building with the mouse and a multi-window playtest with bots.
+Done: the deterministic core, lockstep with desync detection, the listen-server relay, snapshots, late join, seats that belong to players, the factory simulation (belts, miners, furnaces, assemblers, chests; every structure an entity with a stable id), a top-down view, building with the mouse and a multi-window playtest with bots.
 
 Still to come: more recipes and machines, art beyond basic shapes. The plan for a much larger, continuous world is in [Requirements and scale](docs/requirements.md); only first versions of its entities and its tables of kinds and items are built.

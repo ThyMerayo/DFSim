@@ -30,8 +30,10 @@ namespace
 		FLinearColor(0.7f, 0.25f, 0.05f), // miner
 		FLinearColor(0.8f, 0.08f, 0.04f), // furnace
 		FLinearColor(0.1f, 0.4f, 0.7f), // chest
+		FLinearColor(0.45f, 0.2f, 0.7f), // assembler
 		FLinearColor(0.8f, 0.4f, 0.1f), // ore item
 		FLinearColor(0.7f, 0.75f, 0.8f), // plate item
+		FLinearColor(0.9f, 0.8f, 0.2f), // gear item
 	};
 
 	// The color of each player's marks, bright against every layer above
@@ -205,8 +207,8 @@ void ADFSimFactoryView::HandleInput(APlayerController& Controller)
 {
 	Controller.bShowMouseCursor = true;
 
-	const FKey Digits[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four };
-	const DFSim::EBuilding Buildings[] = { DFSim::EBuilding::Belt, DFSim::EBuilding::Miner, DFSim::EBuilding::Furnace, DFSim::EBuilding::Chest };
+	const FKey Digits[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five };
+	const DFSim::EBuilding Buildings[] = { DFSim::EBuilding::Belt, DFSim::EBuilding::Miner, DFSim::EBuilding::Furnace, DFSim::EBuilding::Chest, DFSim::EBuilding::Assembler };
 	bool bChanged = false;
 	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Digits); ++Index)
 	{
@@ -266,12 +268,12 @@ void ADFSimFactoryView::HandleInput(APlayerController& Controller)
 
 void ADFSimFactoryView::ShowHelp() const
 {
-	static const TCHAR* const Names[] = { TEXT("nothing"), TEXT("belt"), TEXT("miner"), TEXT("furnace"), TEXT("chest") };
+	static const TCHAR* const Names[] = { TEXT("nothing"), TEXT("belt"), TEXT("miner"), TEXT("furnace"), TEXT("chest"), TEXT("assembler") };
 	static const TCHAR* const Ways[] = { TEXT("east"), TEXT("north"), TEXT("west"), TEXT("south") };
 	if (GEngine != nullptr)
 	{
 		GEngine->AddOnScreenDebugMessage(7731, 3600.0f, FColor::Yellow,
-			FString::Printf(TEXT("Building: %s facing %s   [1-4] belt, miner, furnace, chest   [R] turn   [left click] place   [right click] remove"), Names[static_cast<int32>(Selected)], Ways[static_cast<int32>(Heading)]));
+			FString::Printf(TEXT("Building: %s facing %s   [1-5] belt, miner, furnace, chest, assembler   [R] turn   [left click] place   [right click] remove"), Names[static_cast<int32>(Selected)], Ways[static_cast<int32>(Heading)]));
 	}
 }
 

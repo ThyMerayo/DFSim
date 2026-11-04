@@ -95,6 +95,20 @@ bool FDFSimFactorySceneTest::RunTest(const FString& Parameters)
 	BuildFactoryScene(Sim, 100.0f, After);
 	TestEqual(TEXT("One belt left"), After.Get(ELayer::Belt).Num(), 1);
 	TestEqual(TEXT("And its ore went with the other"), After.Get(ELayer::OreItem).Num(), 0);
+
+	// An assembler is a layer of its own with an arrow, and a gear on a belt is drawn as one
+	{
+		FFactorySimulation Gears(1);
+		const FCommand Builds[] = { Place(5, 5, EBuilding::Belt, EDirection::East), Place(6, 5, EBuilding::Assembler, EDirection::East) };
+		Gears.Step(Builds, UE_ARRAY_COUNT(Builds));
+		TestTrue(TEXT("A gear on a belt"), Gears.Inject(5, 5, static_cast<uint32>(EItem::Gear)));
+		FFactoryScene GearScene;
+		BuildFactoryScene(Gears, 100.0f, GearScene);
+		TestEqual(TEXT("An assembler"), GearScene.Get(ELayer::Assembler).Num(), 1);
+		TestEqual(TEXT("An arrow for the belt and the assembler"), GearScene.Get(ELayer::Arrow).Num(), 2);
+		TestEqual(TEXT("A gear item"), GearScene.Get(ELayer::GearItem).Num(), 1);
+		TestEqual(TEXT("And no other item"), GearScene.Get(ELayer::OreItem).Num() + GearScene.Get(ELayer::PlateItem).Num(), 0);
+	}
 	return true;
 }
 
