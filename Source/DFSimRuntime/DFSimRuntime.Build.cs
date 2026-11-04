@@ -17,6 +17,7 @@ public class DFSimRuntime : ModuleRules
 				"CoreUObject",
 				"Engine",
 				"DFSimCore",
+				"DFSimFactory",
 			}
 			);
 
