@@ -24,7 +24,7 @@ class UDFSimSubsystem;
 // 5 pick belt, miner, furnace, chest or assembler, R turns it), the right button takes down what stands there. Each click is only
 // queued as a command for the session, so it happens on every peer at the same tick, or not at all.
 UCLASS()
-class DFSIMRUNTIME_API ADFSimFactoryView : public AActor
+class DFSIMFACTORYRUNTIME_API ADFSimFactoryView : public AActor
 {
 	GENERATED_BODY()
 

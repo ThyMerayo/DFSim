@@ -10,7 +10,8 @@ Every peer runs the same simulation from the same inputs, so only inputs cross t
 | --- | --- | --- |
 | `DFSimCore` | `Core` only | The simulation: plain C++ state, fixed-point math, the owned RNG, state hashing, the replay format and runner, the lockstep input queue, desync detection, the lockstep client. No `UObject`s, no floats. |
 | `DFSimFactory` | `DFSimCore` | The factory game's simulation: its world, content tables, rules and the replay generator for its tests. The same rules as `DFSimCore` apply: no `UObject`s, no floats. |
-| `DFSimRuntime` | `DFSimCore`, `DFSimFactory`, `Engine` | The Unreal side: a world subsystem that drives a lockstep client from the game's frames, the transport interface, an in-process loopback network, the listen-server relay and a view of the factory. |
+| `DFSimRuntime` | `DFSimCore`, `Engine` | The Unreal side any game needs: a world subsystem that drives a lockstep client from the game's frames, the transport interface, an in-process loopback network and the listen-server relay. It knows no game. |
+| `DFSimFactoryRuntime` | `DFSimRuntime`, `DFSimFactory`, `Engine` | The Unreal side of the factory game: the top-down view and building with the mouse, the bot, and the playtest and smoke entry points. |
 
 `Scripts` holds the checks (purity lint, cross-compiler comparison, listen-server smoke run) and `Tools/ReplayTool` the standalone program the comparison builds.
 

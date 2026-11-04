@@ -5,8 +5,8 @@ early checkpoint and the commands up to it are the same on both.
 
     python Scripts/RunListenServerSmoke.py --engine D:/dev/UnrealEngine --project D:/dev/AssetInspectorGit/AssetInspectorGit.uproject
 
-The processes run with -DFSimSmoke, which makes DFSimRuntime host or join and queue commands by itself (see
-Source/DFSimRuntime/Private/DFSimSmoke.cpp). Build the editor target first. Exits 0 when the game agrees.
+The processes run with -DFSimSmoke, which makes DFSimFactoryRuntime host or join and queue commands by itself (see
+Source/DFSimFactoryRuntime/Private/DFSimSmoke.cpp). Build the editor target first. Exits 0 when the game agrees.
 """
 
 import argparse

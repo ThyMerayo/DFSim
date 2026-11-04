@@ -12,7 +12,7 @@
 
 #define DFSIM_FACTORY_GAME_TEST_FLAGS (EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimFactoryGameTest, "DFSim.Runtime.Factory.Game", DFSIM_FACTORY_GAME_TEST_FLAGS)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimFactoryGameTest, "DFSim.FactoryRuntime.Game", DFSIM_FACTORY_GAME_TEST_FLAGS)
 
 bool FDFSimFactoryGameTest::RunTest(const FString& Parameters)
 {

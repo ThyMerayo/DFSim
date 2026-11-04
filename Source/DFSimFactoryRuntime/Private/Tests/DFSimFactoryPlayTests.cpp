@@ -8,7 +8,7 @@
 
 #define DFSIM_PLAY_TEST_FLAGS (EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimFactoryPlayTest, "DFSim.Runtime.View.Play", DFSIM_PLAY_TEST_FLAGS)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimFactoryPlayTest, "DFSim.FactoryRuntime.View.Play", DFSIM_PLAY_TEST_FLAGS)
 
 namespace
 {

@@ -71,7 +71,7 @@ Every window is the [view](factory-view.md) of the same game.
 - **What it does.** From what the factory looks like it chooses a command like a click would: mostly a miner on free ore or a belt, furnace, assembler or chest ahead of an existing building, now and then taking a building down.
 - **Read-only.** A bot reads the simulation but never writes it. Its randomness is its own stream, different for each player, so the peers' choices differ while the commands go through the lockstep layer like anybody's.
 - **Refusals on purpose.** Some commands are refused: another peer got there first, or a miner has no ore.
-- **Tests.** `DFSim.Runtime.View.Play` tests the bot (valid commands, the same game for the same seed, a different one for another, several bots at once) and the owner marks.
+- **Tests.** `DFSim.FactoryRuntime.View.Play` tests the bot (valid commands, the same game for the same seed, a different one for another, several bots at once) and the owner marks.
 
 ## Checking a run
 

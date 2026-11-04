@@ -10,7 +10,7 @@
 // line, for example `Log LogDFSim Verbose` or `-LogCmds="LogDFSim Verbose, LogDFSimNet Verbose"`.
 
 // The session of one peer: the lockstep client, its commands and messages, its hashes
-DECLARE_LOG_CATEGORY_EXTERN(LogDFSim, Log, All);
+DFSIMRUNTIME_API DECLARE_LOG_CATEGORY_EXTERN(LogDFSim, Log, All);
 
 // Hosting and connecting: the relay, the links, the seats and the late join transfer
-DECLARE_LOG_CATEGORY_EXTERN(LogDFSimNet, Log, All);
+DFSIMRUNTIME_API DECLARE_LOG_CATEGORY_EXTERN(LogDFSimNet, Log, All);

@@ -1,6 +1,6 @@
 # Viewing and building
 
-Drawing the running factory and letting the local player build in it. Everything here lives in `DFSimRuntime` and only reads the simulation or queues commands, so it can never change what is simulated. Back to the [README](../README.md).
+Drawing the running factory and letting the local player build in it. Everything here lives in `DFSimFactoryRuntime` and only reads the simulation or queues commands, so it can never change what is simulated. Back to the [README](../README.md).
 
 ## Contents
 
@@ -22,7 +22,7 @@ It spawns or sits in a level and makes itself the local player's view with an or
 
 ### The scene
 
-What is drawn is worked out separately from drawing. `DFSimView::BuildFactoryScene` (`DFSimFactoryScene.h`) turns the simulation into plain transforms per layer, a function of the state alone, so it is tested without rendering (`DFSim.Runtime.View.Scene`: counts per layer, arrow directions, item positions, tile-size scaling, removal). Columns run along +X and rows along +Y, so north (-Y) is up the screen.
+What is drawn is worked out separately from drawing. `DFSimView::BuildFactoryScene` (`DFSimFactoryScene.h`) turns the simulation into plain transforms per layer, a function of the state alone, so it is tested without rendering (`DFSim.FactoryRuntime.View.Scene`: counts per layer, arrow directions, item positions, tile-size scaling, removal). Columns run along +X and rows along +Y, so north (-Y) is up the screen.
 
 ### Owners and status
 
@@ -50,7 +50,7 @@ The same actor is where the local player builds.
 
 ### Input as plain functions
 
-What the devices mean is plain functions in `DFSimFactoryInput.h`, tested without a window (`DFSim.Runtime.View.Input`: rays to the ground, the tile under a point and its edges, the quarter turns, the commands run through a simulation including who owns the result, the cursor's corners and facing line):
+What the devices mean is plain functions in `DFSimFactoryInput.h`, tested without a window (`DFSim.FactoryRuntime.View.Input`: rays to the ground, the tile under a point and its edges, the quarter turns, the commands run through a simulation including who owns the result, the cursor's corners and facing line):
 
 - `RayToGround`, `TileAt`, `Rotated`;
 - `PlaceCommand`, `RemoveCommand`;
