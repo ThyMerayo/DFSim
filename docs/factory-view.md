@@ -15,8 +15,8 @@ Drawing the running factory and letting the local player build in it. Everything
 
 - ground and ore;
 - belts, with an arrow on each building showing which way it faces;
-- miners, furnaces and chests (taller as they fill);
-- the ore and plates travelling on belts.
+- miners, furnaces, assemblers and chests (taller as they fill);
+- the ore, plates and gears travelling on belts.
 
 It spawns or sits in a level and makes itself the local player's view with an orthographic top-down camera. It brings its own lights and fixed exposure for levels that have none, and redraws whenever the simulation has run a tick. It only reads the simulation (`GetSimulation()`), never writes it, so what is on screen can never change what is simulated.
 
@@ -44,7 +44,7 @@ That hosts the factory smoke game alone and draws it. Add `-DFSimShot=<file.png>
 The same actor is where the local player builds.
 
 - **Picking.** The mouse picks a tile: a yellow frame with a block on the side the building would face follows it.
-- **Choosing.** **1** to **4** select belt, miner, furnace or chest, and **R** turns the selection a quarter clockwise. The selection is shown at the top of the screen.
+- **Choosing.** **1** to **5** select belt, miner, furnace, chest or assembler, and **R** turns the selection a quarter clockwise. The selection is shown at the top of the screen.
 - **Acting.** The left button places the selection and the right button takes down what stands on the tile.
 - **Nothing changes at once.** A click is only queued with `UDFSimSubsystem::QueueCommand` as a `Place` or `Remove` command. Nothing changes until the lockstep layer runs it on every peer at the same tick, so a click on a tile someone else just built is refused alike everywhere.
 

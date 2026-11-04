@@ -54,7 +54,7 @@ namespace DFSimView
 			const int32 X = Index % FFactorySimulation::Width + FMath::RoundToInt(Step.X);
 			const int32 Y = Index / FFactorySimulation::Width + FMath::RoundToInt(Step.Y);
 			const float Pick = Random.FRand();
-			const EBuilding Building = Pick < 0.7f ? EBuilding::Belt : (Pick < 0.85f ? EBuilding::Furnace : EBuilding::Chest);
+			const EBuilding Building = Pick < 0.7f ? EBuilding::Belt : (Pick < 0.82f ? EBuilding::Furnace : (Pick < 0.9f ? EBuilding::Assembler : EBuilding::Chest));
 			// Mostly straight on, sometimes a turn
 			const EDirection Way = Random.FRand() < 0.8f ? static_cast<EDirection>(From.Direction) : AnyWay();
 			return PlaceCommand(X, Y, Building, Way);

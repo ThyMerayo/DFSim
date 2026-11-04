@@ -21,7 +21,7 @@ class UDFSimSubsystem;
 // player's view.
 //
 // It is also where the local player builds: the mouse picks a tile, the left button places the selected building (1 to
-// 4 pick belt, miner, furnace or chest, R turns it), the right button takes down what stands there. Each click is only
+// 5 pick belt, miner, furnace, chest or assembler, R turns it), the right button takes down what stands there. Each click is only
 // queued as a command for the session, so it happens on every peer at the same tick, or not at all.
 UCLASS()
 class DFSIMRUNTIME_API ADFSimFactoryView : public AActor

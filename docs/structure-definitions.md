@@ -21,12 +21,12 @@ The first version of the table is `FContent` in `Factory/FactoryContent.h`, whic
 - A table of items: a permanent id and a stack size, with a runtime index that is the position from 1, held in 16 bits in the state.
 - A table of kinds: rows with a permanent id and a runtime index likewise.
 - A table of recipes: a time, and up to four items with an amount that go in and up to four that come out.
-- One component, the machine, in a table of its own: stacks that take items in, a recipe that turns them into others, and items handed on. A belt, a miner, a furnace and a chest are the same component with different numbers.
+- One component, the machine, in a table of its own: stacks that take items in, a recipe that turns them into others, and items handed on. A belt, a miner, a furnace, an assembler and a chest are the same component with different numbers.
 - A placement rule (needs ore) that is a flag of the kind.
 - `Validate`, and a hash that goes into the hash and the saves of the simulation.
 - Saves that name kinds and items by id.
 
-The base content has the belt, miner, furnace and chest, and the tests also run a made-up one.
+The base content has the belt, miner, furnace, chest and assembler, and the tests also run a made-up one.
 
 **Not built:**
 
@@ -48,7 +48,7 @@ The base content has the belt, miner, furnace and chest, and the tests also run 
   - ports: a position on the box, one of six directions and a type;
   - sockets: the surfaces others can stand on, with tags;
   - the work area, the build cost and the actions an avatar can take on it.
-- **Components.** A kind is a few components from a fixed menu (the machine, which covers belts, miners, furnaces and chests, and then fill, floor, power node and so on) rather than one behavior. Each has its own parameter table, so there is no one struct with a field for everything, and a new component adds a table and leaves the others alone. A designer composes a new structure from the menu without an engineer; an engineer is needed for a new component (a genuinely new mechanic that effects cannot express, see below) or a new action. Components update in a fixed order, their interactions are documented, and how many a kind may combine is limited (proposed).
+- **Components.** A kind is a few components from a fixed menu (the machine, which covers belts, miners, furnaces, assemblers and chests, and then fill, floor, power node and so on) rather than one behavior. Each has its own parameter table, so there is no one struct with a field for everything, and a new component adds a table and leaves the others alone. A designer composes a new structure from the menu without an engineer; an engineer is needed for a new component (a genuinely new mechanic that effects cannot express, see below) or a new action. Components update in a fixed order, their interactions are documented, and how many a kind may combine is limited (proposed).
 - **Designer tooling.** The asset editor does the work an engineer would otherwise do: it lists the components and their parameters, shows the box, ports and sockets in the viewport with handles, allocates the id from the registry, runs the validation when the asset is saved and shows each message next to the field at fault, and can duplicate an existing kind.
 - **Related tables.** Items, recipes and tags are tables with permanent ids too. The machine of a kind points to the recipe it works: a kind has one, since its look and its number of inputs and outputs go with it, and nothing in the game changes it.
 

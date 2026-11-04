@@ -21,8 +21,10 @@ namespace DFSimView
 		Miner,
 		Furnace,
 		Chest,
+		Assembler,
 		OreItem,
 		PlateItem,
+		GearItem,
 		Count
 	};
 
@@ -113,6 +115,10 @@ namespace DFSimView
 						{
 							Block(ELayer::PlateItem, X, Y, 28.0f * Unit, 0.3f, 0.3f);
 						}
+						else if (Tile.Item == static_cast<ItemIndex>(EItem::Gear))
+						{
+							Block(ELayer::GearItem, X, Y, 28.0f * Unit, 0.3f, 0.3f);
+						}
 						break;
 					}
 					case EBuilding::Miner:
@@ -121,6 +127,10 @@ namespace DFSimView
 						break;
 					case EBuilding::Furnace:
 						Block(ELayer::Furnace, X, Y, 40.0f * Unit, 0.9f, 0.8f);
+						Block(ELayer::Arrow, X, Y, 82.0f * Unit, 0.3f, 0.06f, Facing(Tile.Direction) * 0.3);
+						break;
+					case EBuilding::Assembler:
+						Block(ELayer::Assembler, X, Y, 40.0f * Unit, 0.9f, 0.8f);
 						Block(ELayer::Arrow, X, Y, 82.0f * Unit, 0.3f, 0.06f, Facing(Tile.Direction) * 0.3);
 						break;
 					case EBuilding::Chest:
