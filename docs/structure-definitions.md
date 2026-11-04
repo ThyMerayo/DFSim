@@ -30,7 +30,6 @@ The base content has the belt, miner, furnace and chest, and the tests also run 
 
 **Not built:**
 
-- recipes with permanent ids, and recipe sets for a machine to choose from;
 - the other components of the menu below;
 - one stack size per item in the base content;
 - packs, the editor asset and the bake;
@@ -51,7 +50,7 @@ The base content has the belt, miner, furnace and chest, and the tests also run 
   - the work area, the build cost and the actions an avatar can take on it.
 - **Components.** A kind is a few components from a fixed menu (the machine, which covers belts, miners, furnaces and chests, and then fill, floor, power node and so on) rather than one behavior. Each has its own parameter table, so there is no one struct with a field for everything, and a new component adds a table and leaves the others alone. A designer composes a new structure from the menu without an engineer; an engineer is needed for a new component (a genuinely new mechanic that effects cannot express, see below) or a new action. Components update in a fixed order, their interactions are documented, and how many a kind may combine is limited (proposed).
 - **Designer tooling.** The asset editor does the work an engineer would otherwise do: it lists the components and their parameters, shows the box, ports and sockets in the viewport with handles, allocates the id from the registry, runs the validation when the asset is saved and shows each message next to the field at fault, and can duplicate an existing kind.
-- **Related tables.** Items, recipes and tags are tables with permanent ids too. A recipe set lists recipe ids; a producer's parameters point to a recipe set.
+- **Related tables.** Items, recipes and tags are tables with permanent ids too. The machine of a kind points to the recipe it works: a kind has one, since its look and its number of inputs and outputs go with it, and nothing in the game changes it.
 
 ## Validation
 
@@ -121,7 +120,7 @@ The base game must not pay for mod support.
 Saves must survive patches, so what a patch may change is part of the design.
 
 - **Three kinds of field.** *Free* fields can change at any time: speeds, costs, recipes, art, names (state holds no stats). *Frozen* fields cannot change for an id once it has shipped: the box, ports, sockets, stacking rule and the components of a kind, because structures in existing saves depend on them. *Versioned* fields change only together with a migration. The bake compares the content with the manifest of the last release and refuses a change to a frozen field. To change one, the designer adds a new kind and retires the old.
-- **Migrations are data.** A retired kind, item or recipe carries a record: replaced by another id, or removed with a stated effect (a recipe selection is cleared, the items of one kind become another). Records chain, so a save from any earlier release is brought forward step by step when it loads.
+- **Migrations are data.** A retired kind, item or recipe carries a record: replaced by another id, or removed with a stated effect (the items of one kind become another). Records chain, so a save from any earlier release is brought forward step by step when it loads.
 - **Saves record what they were made with:** the content version, the directory of packs and ids they use, and the map. A save is loaded into the current content, migrated, and checked by the same validation as a snapshot (no overlaps, every structure supported). Its hash differs from what the old version would have computed, which is fine: determinism is within a session.
 - **State layouts are versioned.** The saved state of each component carries a schema version, and new fields are only added at the end with a default, so old saves still read. The attributes of the effects component are such a layout; the effects themselves are logic and are free to change. An engineer writes an upgrader only when a layout changes in some other way: this is the one place where a patch needs engineering.
 - **Maps** follow the same idea: the baked terrain of a released map is frozen. A patch that has to change it ships a new map version, and a save whose structures would no longer be valid on it refuses to load, with a list of the problems.
