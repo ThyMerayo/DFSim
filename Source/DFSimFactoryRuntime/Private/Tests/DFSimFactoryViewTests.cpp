@@ -8,7 +8,7 @@
 
 #define DFSIM_VIEW_TEST_FLAGS (EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimFactorySceneTest, "DFSim.Runtime.View.Scene", DFSIM_VIEW_TEST_FLAGS)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimFactorySceneTest, "DFSim.FactoryRuntime.View.Scene", DFSIM_VIEW_TEST_FLAGS)
 
 bool FDFSimFactorySceneTest::RunTest(const FString& Parameters)
 {

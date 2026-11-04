@@ -8,7 +8,7 @@
 
 #define DFSIM_INPUT_TEST_FLAGS (EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimFactoryInputTest, "DFSim.Runtime.View.Input", DFSIM_INPUT_TEST_FLAGS)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimFactoryInputTest, "DFSim.FactoryRuntime.View.Input", DFSIM_INPUT_TEST_FLAGS)
 
 bool FDFSimFactoryInputTest::RunTest(const FString& Parameters)
 {

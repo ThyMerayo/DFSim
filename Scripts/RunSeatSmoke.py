@@ -11,7 +11,7 @@ A listen server with four seats (the host and three others) plays the factory ga
 
     python Scripts/RunSeatSmoke.py --engine D:/dev/UnrealEngine --project D:/dev/AssetInspectorGit/AssetInspectorGit.uproject
 
-The processes run headless (-nullrhi) with -DFSimPlay (see Source/DFSimRuntime/Private/DFSimPlay.cpp); the checks read the host's log and what each peer
+The processes run headless (-nullrhi) with -DFSimPlay (see Source/DFSimFactoryRuntime/Private/DFSimPlay.cpp); the checks read the host's log and what each peer
 reports when it ends. Build the editor target of the project first. Exits 0 when everything went as listed.
 """
 
