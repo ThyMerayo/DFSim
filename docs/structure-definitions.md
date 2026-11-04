@@ -20,8 +20,8 @@ The first version of the table is `FContent` in `Factory/FactoryContent.h`, whic
 
 - A table of items: a permanent id and a stack size, with a runtime index that is the position from 1, held in 16 bits in the state.
 - A table of kinds: rows with a permanent id and a runtime index likewise.
-- A table of recipes: a time, and up to four items with an amount that go in and up to four that come out.
-- One component, the machine, in a table of its own: stacks that take items in, a recipe that turns them into others, and items handed on. A belt, a miner, a furnace and a chest are the same component with different numbers.
+- A table of recipes: a permanent id, a time, and up to four items with an amount that go in and up to four that come out.
+- One component, the machine, in a table of its own: stacks that take items in, recipes it can work (the one it works at a time is state, changed by a command), and items handed on. A belt, a miner, a furnace and a chest are the same component with different numbers.
 - A placement rule (needs ore) that is a flag of the kind.
 - `Validate`, and a hash that goes into the hash and the saves of the simulation.
 - Saves that name kinds and items by id.
@@ -30,7 +30,7 @@ The base content has the belt, miner, furnace and chest, and the tests also run 
 
 **Not built:**
 
-- recipes with permanent ids, and recipe sets for a machine to choose from;
+- recipe sets as a table of their own, and a way to choose one in the view;
 - the other components of the menu below;
 - one stack size per item in the base content;
 - packs, the editor asset and the bake;
