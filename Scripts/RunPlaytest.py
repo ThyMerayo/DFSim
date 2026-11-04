@@ -20,7 +20,7 @@ from pathlib import Path
 
 MAP = "/Engine/Maps/Entry"
 PLAY = re.compile(
-    r"PLAY player=(\d+) of (\d+) tick=(\d+) verified=(\d+) halted=(\d) buildings=(\d+) placed=(\d+) refused=(\d+) mined=(\d+) delivered=(\d+) smelted=(\d+) owners=([\d,]+)"
+    r"PLAY player=(\d+) of (\d+) tick=(\d+) verified=(\d+) halted=(\d) buildings=(\d+) placed=(\d+) refused=(\d+) mined=(\d+) delivered=(\d+) produced=(\d+) owners=([\d,]+)"
 )
 # The ticks between the last checkpoint everyone agreed on and the end of the run that are not a sign of trouble: a checkpoint's hashes need a round trip
 AGREEMENT_SLACK = 150
