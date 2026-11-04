@@ -18,6 +18,11 @@
 			"LoadingPhase": "Default"
 		},
 		{
+			"Name": "DFSimFactory",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		},
+		{
 			"Name": "DFSimRuntime",
 			"Type": "Runtime",
 			"LoadingPhase": "Default"
