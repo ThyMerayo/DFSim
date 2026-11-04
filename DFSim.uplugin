@@ -7,7 +7,7 @@
 	"Category": "Gameplay",
 	"CreatedBy": "Diego Merayo Merayo",
 	"CreatedByURL": "https://github.com/ThyMerayo",
-	"CanContainContent": false,
+	"CanContainContent": true,
 	"IsBetaVersion": false,
 	"IsExperimentalVersion": true,
 	"Installed": false,
@@ -30,6 +30,11 @@
 		{
 			"Name": "DFSimFactoryRuntime",
 			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		},
+		{
+			"Name": "DFSimFactoryEditor",
+			"Type": "Editor",
 			"LoadingPhase": "Default"
 		}
 	]

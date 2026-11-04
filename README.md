@@ -11,7 +11,8 @@ Every peer runs the same simulation from the same inputs, so only inputs cross t
 | `DFSimCore` | `Core` only | The simulation: plain C++ state, fixed-point math, the owned RNG, state hashing, the replay format and runner, the lockstep input queue, desync detection, the lockstep client. No `UObject`s, no floats. |
 | `DFSimFactory` | `DFSimCore` | The factory game's simulation: its world, content tables, rules and the replay generator for its tests. The same rules as `DFSimCore` apply: no `UObject`s, no floats. |
 | `DFSimRuntime` | `DFSimCore`, `Engine` | The Unreal side any game needs: a world subsystem that drives a lockstep client from the game's frames, the transport interface, an in-process loopback network and the listen-server relay. It knows no game. |
-| `DFSimFactoryRuntime` | `DFSimRuntime`, `DFSimFactory`, `Engine` | The Unreal side of the factory game: the top-down view and building with the mouse, the bot, and the playtest and smoke entry points. |
+| `DFSimFactoryRuntime` | `DFSimRuntime`, `DFSimFactory`, `Engine` | The Unreal side of the factory game: the Data Assets that define its items, recipes and structures and the compiler that turns them into the simulation's table, the top-down view and building with the mouse, the bot, and the playtest and smoke entry points. |
+| `DFSimFactoryEditor` | `DFSimFactoryRuntime`, editor only | The editor side of the content: the commandlet that makes the base game's assets; the place for designer tools. |
 
 `Scripts` holds the checks (purity lint, cross-compiler comparison, listen-server smoke run) and `Tools/ReplayTool` the standalone program the comparison builds.
 
@@ -24,6 +25,7 @@ Every peer runs the same simulation from the same inputs, so only inputs cross t
 | [Networking](docs/networking.md) | The listen-server relay, late join, rejoin and empty seats. |
 | [Snapshots](docs/snapshots.md) | Saving and restoring a simulation's state. |
 | [The factory simulation](docs/factory-simulation.md) | The world, building rules, belts, miners, furnaces, assemblers and chests. |
+| [Authoring content in Unreal](docs/content-assets.md) | The Data Assets for items, recipes and structures, the registry that gives their ids, validation, packs and how the base game is made of them. |
 | [Viewing and building](docs/factory-view.md) | The top-down view and building with the mouse. |
 | [Playtest](docs/playtest.md) | Trying several clients against each other: the launcher, owner colors, bots, checking a run. |
 | [Structure definitions](docs/structure-definitions.md) | How a kind of structure is defined (an editor asset baked to an integer table with permanent ids) and how kinds and placed structures are referred to. The tables of items and kinds and the machine component are built for the factory; the rest is design. |

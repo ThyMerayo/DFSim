@@ -1,0 +1,167 @@
+// Copyright Diego Merayo Merayo. All Rights Reserved
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/DataAsset.h"
+
+#include "DFSimContentAssets.generated.h"
+
+class UMaterialInterface;
+class UStaticMesh;
+class UTexture2D;
+
+// The Data Assets a designer or a modder authors the factory's content with. The simulation never sees them: DFSimContent::Compile turns the assets of a pack
+// into the immutable table the simulation reads (DFSim::FContent), and everything that can change what is simulated is in the Simulation category; the art is
+// not read by the simulation and not hashed. None of these can be subclassed in Blueprint, so a mod is data and carries no logic.
+//
+// The id of an item or of a structure is permanent, never reused and never renumbered. It is given by the registry of the pack (a Registry.json next to its
+// assets, name to id): the name is the name of the asset, and the validation of an asset refuses an id that is not the registry's.
+
+// One kind of item
+UCLASS(NotBlueprintable)
+class DFSIMFACTORYRUNTIME_API UDFSimItemDef : public UDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	// The permanent id, from the registry (1 to 65535)
+	UPROPERTY(EditAnywhere, Category = "Simulation", meta = (ClampMin = "1", ClampMax = "65535"))
+	int32 Id = 0;
+
+	// The most of this item one stack of a machine holds
+	UPROPERTY(EditAnywhere, Category = "Simulation", meta = (ClampMin = "1", ClampMax = "65535"))
+	int32 StackSize = 100;
+
+	UPROPERTY(EditAnywhere, Category = "Art")
+	FText DisplayName;
+
+	UPROPERTY(EditAnywhere, Category = "Art")
+	TSoftObjectPtr<UTexture2D> Icon;
+
+#if WITH_EDITOR
+	virtual EDataValidationResult IsDataValid(FDataValidationContext& Context) const override;
+#endif
+};
+
+// A line of a recipe: an amount of one item
+USTRUCT()
+struct DFSIMFACTORYRUNTIME_API FDFSimRecipeLine
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Simulation")
+	TObjectPtr<UDFSimItemDef> Item;
+
+	UPROPERTY(EditAnywhere, Category = "Simulation", meta = (ClampMin = "1", ClampMax = "255"))
+	int32 Amount = 1;
+};
+
+// What a machine turns into what: a batch takes the inputs out of the machine and, Ticks ticks later, puts the outputs into it. A recipe with no inputs makes its
+// outputs out of nothing, as a miner does. A recipe has no id: a structure refers to it by the asset.
+UCLASS(NotBlueprintable)
+class DFSIMFACTORYRUNTIME_API UDFSimRecipeDef : public UDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	// Ticks a batch takes (2 to 255)
+	UPROPERTY(EditAnywhere, Category = "Simulation", meta = (ClampMin = "2", ClampMax = "255"))
+	int32 Ticks = 2;
+
+	// Up to four lines, all of different items
+	UPROPERTY(EditAnywhere, Category = "Simulation")
+	TArray<FDFSimRecipeLine> Inputs;
+
+	// One to four lines, all of different items
+	UPROPERTY(EditAnywhere, Category = "Simulation")
+	TArray<FDFSimRecipeLine> Outputs;
+
+#if WITH_EDITOR
+	virtual EDataValidationResult IsDataValid(FDataValidationContext& Context) const override;
+#endif
+};
+
+// What a structure does: it takes items in, may work a recipe on them, and hands items on to the structure it faces. With a recipe, the stacks of the machine
+// are the lines of the recipe (an input stack for each input line, an output stack for each output line); without one, it has the input stacks given here and
+// no output.
+USTRUCT()
+struct DFSIMFACTORYRUNTIME_API FDFSimMachine
+{
+	GENERATED_BODY()
+
+	// The recipe it works, or none
+	UPROPERTY(EditAnywhere, Category = "Simulation")
+	TObjectPtr<UDFSimRecipeDef> Recipe;
+
+	// How many input stacks it has when it works no recipe (a belt has one, a chest eight); with a recipe they are the recipe's input lines
+	UPROPERTY(EditAnywhere, Category = "Simulation", meta = (ClampMin = "0", ClampMax = "255", EditCondition = "Recipe == nullptr"))
+	int32 InputSlots = 1;
+
+	// The most one input stack holds, 0 for the stack size of its item
+	UPROPERTY(EditAnywhere, Category = "Simulation", meta = (ClampMin = "0", ClampMax = "255"))
+	int32 InputLimit = 0;
+
+	// The most one output stack holds, 0 for the stack size of its item
+	UPROPERTY(EditAnywhere, Category = "Simulation", meta = (ClampMin = "0", ClampMax = "255"))
+	int32 OutputLimit = 0;
+
+	// Ticks between two items handed on to the structure it faces, 0 for none handed on
+	UPROPERTY(EditAnywhere, Category = "Simulation", meta = (ClampMin = "0", ClampMax = "255"))
+	int32 HandOnInterval = 0;
+};
+
+// One kind of structure
+UCLASS(NotBlueprintable)
+class DFSIMFACTORYRUNTIME_API UDFSimStructureDef : public UDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	// The permanent id, from the registry (1 to 65535)
+	UPROPERTY(EditAnywhere, Category = "Simulation", meta = (ClampMin = "1", ClampMax = "65535"))
+	int32 Id = 0;
+
+	// Whether it can only be placed where there is ore
+	UPROPERTY(EditAnywhere, Category = "Simulation")
+	bool bRequiresOre = false;
+
+	UPROPERTY(EditAnywhere, Category = "Simulation")
+	FDFSimMachine Machine;
+
+	UPROPERTY(EditAnywhere, Category = "Art")
+	FText DisplayName;
+
+	UPROPERTY(EditAnywhere, Category = "Art")
+	TSoftObjectPtr<UTexture2D> Icon;
+
+	UPROPERTY(EditAnywhere, Category = "Art")
+	TSoftObjectPtr<UStaticMesh> Mesh;
+
+	UPROPERTY(EditAnywhere, Category = "Art")
+	TSoftObjectPtr<UMaterialInterface> Material;
+
+#if WITH_EDITOR
+	virtual EDataValidationResult IsDataValid(FDataValidationContext& Context) const override;
+#endif
+};
+
+// A set of content: the base game, or a mod. Listing is explicit, not a scan, so the set and its order are the same for every peer. The recipes are the ones the
+// structures refer to, and every item a recipe refers to must be in the pack.
+UCLASS(NotBlueprintable)
+class DFSIMFACTORYRUNTIME_API UDFSimContentPack : public UDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(EditAnywhere, Category = "Content")
+	TArray<TObjectPtr<UDFSimItemDef>> Items;
+
+	UPROPERTY(EditAnywhere, Category = "Content")
+	TArray<TObjectPtr<UDFSimStructureDef>> Structures;
+
+#if WITH_EDITOR
+	// Compiling the pack is its validation: whatever the compiler refuses is reported here
+	virtual EDataValidationResult IsDataValid(FDataValidationContext& Context) const override;
+#endif
+};

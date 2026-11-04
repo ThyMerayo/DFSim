@@ -14,6 +14,7 @@
 #include "Misc/Parse.h"
 #include "UnrealClient.h"
 
+#include "DFSimContentCompiler.h"
 #include "DFSimFactoryInput.h"
 #include "DFSimFactoryView.h"
 #include "DFSimNetworkSubsystem.h"
@@ -115,7 +116,7 @@ namespace DFSimSmoke
 			Network->SetSimulationFactory([](const FDFSimSessionParams& Params) -> TUniquePtr<DFSim::ISimulation> {
 				if (IsFactory())
 				{
-					return MakeUnique<DFSim::FFactorySimulation>(static_cast<uint64>(Params.Seed));
+					return MakeUnique<DFSim::FFactorySimulation>(static_cast<uint64>(Params.Seed), DFSimContent::GetBaseContent());
 				}
 				return MakeUnique<DFSim::FToySimulation>(static_cast<uint64>(Params.Seed));
 			});

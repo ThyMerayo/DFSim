@@ -12,6 +12,7 @@
 #include "Misc/Parse.h"
 #include "UnrealClient.h"
 
+#include "DFSimContentCompiler.h"
 #include "DFSimFactoryBot.h"
 #include "DFSimFactoryView.h"
 #include "DFSimLog.h"
@@ -62,7 +63,9 @@ namespace DFSimPlay
 		}
 		if (UDFSimNetworkSubsystem* Network = UWorld::GetSubsystem<UDFSimNetworkSubsystem>(World))
 		{
-			Network->SetSimulationFactory([](const FDFSimSessionParams& Params) -> TUniquePtr<DFSim::ISimulation> { return MakeUnique<DFSim::FFactorySimulation>(static_cast<uint64>(Params.Seed)); });
+			Network->SetSimulationFactory([](const FDFSimSessionParams& Params) -> TUniquePtr<DFSim::ISimulation> {
+				return MakeUnique<DFSim::FFactorySimulation>(static_cast<uint64>(Params.Seed), DFSimContent::GetBaseContent());
+			});
 		}
 		World->OnWorldBeginPlay.AddLambda([WeakWorld = TWeakObjectPtr<UWorld>(World)]() {
 			UWorld* Started = WeakWorld.Get();

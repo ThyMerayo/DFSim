@@ -1,0 +1,18 @@
+{
+	"items":
+	{
+		"Ore": 1,
+		"Plate": 2,
+		"Gear": 3
+	},
+	"structures":
+	{
+		"Belt": 1,
+		"Miner": 2,
+		"Furnace": 3,
+		"Chest": 4,
+		"Assembler": 5
+	},
+	"retiredItems": [],
+	"retiredStructures": []
+}
