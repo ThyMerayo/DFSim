@@ -146,6 +146,35 @@ namespace
 		}
 		return Highest + 1;
 	}
+
+	int32 Add(TMap<FName, int32>& Names, const TArray<int32>& Retired, const TCHAR* Kind, FName Name, FString& OutError)
+	{
+		if (const int32* Given = Names.Find(Name))
+		{
+			OutError = FString::Printf(TEXT("%s %s is already in the registry with id %d"), Kind, *Name.ToString(), *Given);
+			return 0;
+		}
+		const int32 Id = NextId(Names, Retired);
+		if (Id > MaxId)
+		{
+			OutError = FString::Printf(TEXT("there are no %s ids left"), Kind);
+			return 0;
+		}
+		Names.Add(Name, Id);
+		return Id;
+	}
+
+	int32 Retire(TMap<FName, int32>& Names, TArray<int32>& Retired, const TCHAR* Kind, FName Name, FString& OutError)
+	{
+		int32 Id = 0;
+		if (!Names.RemoveAndCopyValue(Name, Id))
+		{
+			OutError = FString::Printf(TEXT("%s %s is not in the registry"), Kind, *Name.ToString());
+			return 0;
+		}
+		Retired.Add(Id);
+		return Id;
+	}
 } // namespace
 
 bool FDFSimRegistry::Load(const FString& Path, FString& OutError)
@@ -230,9 +259,34 @@ int32 FDFSimRegistry::NextStructureId() const
 	return NextId(Structures, RetiredStructures);
 }
 
+int32 FDFSimRegistry::AddItem(FName Name, FString& OutError)
+{
+	return Add(Items, RetiredItems, TEXT("item"), Name, OutError);
+}
+
+int32 FDFSimRegistry::AddStructure(FName Name, FString& OutError)
+{
+	return Add(Structures, RetiredStructures, TEXT("structure"), Name, OutError);
+}
+
+int32 FDFSimRegistry::RetireItem(FName Name, FString& OutError)
+{
+	return Retire(Items, RetiredItems, TEXT("item"), Name, OutError);
+}
+
+int32 FDFSimRegistry::RetireStructure(FName Name, FString& OutError)
+{
+	return Retire(Structures, RetiredStructures, TEXT("structure"), Name, OutError);
+}
+
 bool FDFSimRegistry::FindFor(const UObject& Asset, FString& OutPath)
 {
-	FString Folder = FPackageName::LongPackageNameToFilename(Asset.GetOutermost()->GetName());
+	return FindForPackage(Asset.GetOutermost()->GetName(), OutPath);
+}
+
+bool FDFSimRegistry::FindForPackage(const FString& PackageName, FString& OutPath)
+{
+	FString Folder = FPackageName::LongPackageNameToFilename(PackageName);
 	Folder = FPaths::GetPath(Folder);
 	while (!Folder.IsEmpty())
 	{

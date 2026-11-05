@@ -5,10 +5,14 @@
 #if WITH_EDITOR
 
 #include "Misc/DataValidation.h"
+#include "Misc/MessageDialog.h"
+#include "Misc/PackageName.h"
+#include "UObject/ObjectSaveContext.h"
 #include "UObject/Package.h"
 
 #include "DFSimContentCompiler.h"
 #include "DFSimContentRegistry.h"
+#include "DFSimLog.h"
 
 namespace
 {
@@ -33,6 +37,98 @@ namespace
 		return Check(Registry);
 	}
 
+	// The registry that governs an asset, loaded; false with the reason when it has none
+	bool LoadRegistryFor(const UObject& Asset, FString& OutPath, FDFSimRegistry& OutRegistry, FString& OutError)
+	{
+		if (Asset.GetOutermost() == GetTransientPackage())
+		{
+			OutError = FString::Printf(TEXT("%s is not saved in a folder, so it has no registry"), *Asset.GetName());
+			return false;
+		}
+		if (!FDFSimRegistry::FindFor(Asset, OutPath))
+		{
+			OutError = FString::Printf(TEXT("there is no Registry.json in the folder of %s or above it: make one (it holds { \"items\": {}, \"structures\": {}, \"retiredItems\": [], "
+											"\"retiredStructures\": [] })"),
+				*Asset.GetPathName());
+			return false;
+		}
+		return OutRegistry.Load(OutPath, OutError);
+	}
+
+	// What AssignId and ReleaseId do for an item or a structure: Entries picks the names of the kind out of the registry, Add and Retire its two changes
+	template <typename TAsset, typename TEntries, typename TAdd> bool Assign(TAsset& Asset, TEntries Entries, TAdd Add, FString& OutError)
+	{
+		FString Path;
+		FDFSimRegistry Registry;
+		if (!LoadRegistryFor(Asset, Path, Registry, OutError))
+		{
+			return false;
+		}
+		if (const int32* Given = (Registry.*Entries).Find(Asset.GetFName()))
+		{
+			// The name is in the registry already: the asset takes its id
+			if (Asset.Id != *Given)
+			{
+				Asset.Modify();
+				Asset.Id = *Given;
+			}
+			return true;
+		}
+		const int32 Id = (Registry.*Add)(Asset.GetFName(), OutError);
+		if (Id == 0 || !Registry.Save(Path, OutError))
+		{
+			return false;
+		}
+		Asset.Modify();
+		Asset.Id = Id;
+		return true;
+	}
+
+	template <typename TAsset, typename TRetire> bool Release(TAsset& Asset, TRetire Retire, FString& OutError)
+	{
+		FString Path;
+		FDFSimRegistry Registry;
+		if (!LoadRegistryFor(Asset, Path, Registry, OutError) || (Registry.*Retire)(Asset.GetFName(), OutError) == 0 || !Registry.Save(Path, OutError))
+		{
+			return false;
+		}
+		Asset.Modify();
+		Asset.Id = 0;
+		return true;
+	}
+
+	// What a button does with the result: the log says what happened, and a refusal is shown to the designer
+	void Tell(const UObject& Asset, const TCHAR* Did, bool bDone, const FString& Error)
+	{
+		if (bDone)
+		{
+			UE_LOG(LogDFSim, Display, TEXT("%s: %s"), *Asset.GetName(), Did);
+			return;
+		}
+		UE_LOG(LogDFSim, Error, TEXT("%s: %s"), *Asset.GetName(), *Error);
+		FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(FString::Printf(TEXT("%s: %s"), *Asset.GetName(), *Error)));
+	}
+
+	// Cooking checks an asset as saving it in the editor does, and says what is wrong as an error in the log, once for each asset
+	template <typename TAsset> void CheckForCook(const TAsset& Asset, const FObjectPreSaveContext& SaveContext)
+	{
+		if (!SaveContext.IsCooking())
+		{
+			return;
+		}
+		FDataValidationContext Context;
+		if (Asset.IsDataValid(Context) == EDataValidationResult::Invalid)
+		{
+			for (const FDataValidationContext::FIssue& Issue : Context.GetIssues())
+			{
+				if (Issue.Severity == EMessageSeverity::Error)
+				{
+					UE_LOG(LogDFSim, Error, TEXT("Content is not valid, %s: %s"), *Asset.GetPathName(), *Issue.Message.ToString());
+				}
+			}
+		}
+	}
+
 	EDataValidationResult Report(FDataValidationContext& Context, EDataValidationResult Inherited, const FString& Error)
 	{
 		if (!Error.IsEmpty())
@@ -54,9 +150,45 @@ EDataValidationResult UDFSimItemDef::IsDataValid(FDataValidationContext& Context
 	return Report(Context, Super::IsDataValid(Context), Error);
 }
 
+void UDFSimItemDef::PreSave(FObjectPreSaveContext SaveContext)
+{
+	Super::PreSave(SaveContext);
+	CheckForCook(*this, SaveContext);
+}
+
+bool UDFSimItemDef::AssignId(FString& OutError)
+{
+	return Assign(*this, &FDFSimRegistry::Items, &FDFSimRegistry::AddItem, OutError);
+}
+
+bool UDFSimItemDef::ReleaseId(FString& OutError)
+{
+	return Release(*this, &FDFSimRegistry::RetireItem, OutError);
+}
+
+void UDFSimItemDef::GiveId()
+{
+	FString Error;
+	const bool bDone = AssignId(Error);
+	Tell(*this, *FString::Printf(TEXT("has id %d"), Id), bDone, Error);
+}
+
+void UDFSimItemDef::RetireId()
+{
+	FString Error;
+	const bool bDone = ReleaseId(Error);
+	Tell(*this, TEXT("its id is retired for good, and the asset has none: delete it, or give it a new one"), bDone, Error);
+}
+
 EDataValidationResult UDFSimRecipeDef::IsDataValid(FDataValidationContext& Context) const
 {
 	return Report(Context, Super::IsDataValid(Context), DFSimContent::CheckRecipe(*this));
+}
+
+void UDFSimRecipeDef::PreSave(FObjectPreSaveContext SaveContext)
+{
+	Super::PreSave(SaveContext);
+	CheckForCook(*this, SaveContext);
 }
 
 EDataValidationResult UDFSimStructureDef::IsDataValid(FDataValidationContext& Context) const
@@ -69,12 +201,48 @@ EDataValidationResult UDFSimStructureDef::IsDataValid(FDataValidationContext& Co
 	return Report(Context, Super::IsDataValid(Context), Error);
 }
 
+void UDFSimStructureDef::PreSave(FObjectPreSaveContext SaveContext)
+{
+	Super::PreSave(SaveContext);
+	CheckForCook(*this, SaveContext);
+}
+
+bool UDFSimStructureDef::AssignId(FString& OutError)
+{
+	return Assign(*this, &FDFSimRegistry::Structures, &FDFSimRegistry::AddStructure, OutError);
+}
+
+bool UDFSimStructureDef::ReleaseId(FString& OutError)
+{
+	return Release(*this, &FDFSimRegistry::RetireStructure, OutError);
+}
+
+void UDFSimStructureDef::GiveId()
+{
+	FString Error;
+	const bool bDone = AssignId(Error);
+	Tell(*this, *FString::Printf(TEXT("has id %d"), Id), bDone, Error);
+}
+
+void UDFSimStructureDef::RetireId()
+{
+	FString Error;
+	const bool bDone = ReleaseId(Error);
+	Tell(*this, TEXT("its id is retired for good, and the asset has none: delete it, or give it a new one"), bDone, Error);
+}
+
 EDataValidationResult UDFSimContentPack::IsDataValid(FDataValidationContext& Context) const
 {
 	DFSim::FContent Content;
 	FString Error;
 	(void)DFSimContent::Compile(*this, Content, Error);
 	return Report(Context, Super::IsDataValid(Context), Error);
+}
+
+void UDFSimContentPack::PreSave(FObjectPreSaveContext SaveContext)
+{
+	Super::PreSave(SaveContext);
+	CheckForCook(*this, SaveContext);
 }
 
 #endif

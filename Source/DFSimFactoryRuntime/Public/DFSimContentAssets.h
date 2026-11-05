@@ -15,6 +15,9 @@ class UTexture2D;
 // into the immutable table the simulation reads (DFSim::FContent), and everything that can change what is simulated is in the Simulation category; the art is
 // not read by the simulation and not hashed. None of these can be subclassed in Blueprint, so a mod is data and carries no logic.
 //
+// Cooking checks every asset the way saving does (see PreSave): what is wrong is logged as an error, so a build with a pack that disagrees with its registry shows
+// it, and the editor can check a project's packs at any time with the DFSimCheckContent commandlet.
+//
 // The id of an item or of a structure is permanent, never reused and never renumbered. It is given by the registry of the pack (a Registry.json next to its
 // assets, name to id): the name is the name of the asset (DA_<name>, as for every Data Asset), and the validation of an asset refuses an id that is not the registry's.
 
@@ -41,6 +44,23 @@ public:
 
 #if WITH_EDITOR
 	virtual EDataValidationResult IsDataValid(FDataValidationContext& Context) const override;
+
+	virtual void PreSave(FObjectPreSaveContext SaveContext) override;
+
+	// Gives the asset its place in the registry of its folder (see FDFSimRegistry): if its name has an entry the asset takes that id, and if not the name gets the
+	// next id nobody has had, which is written to Registry.json. False, with the reason, when it cannot (the asset is not saved in a folder with a registry)
+	bool AssignId(FString& OutError);
+
+	// Gives up the asset's id: its name leaves the registry and the id goes on the retired list for good, and the asset has no id until it is given another. The
+	// asset is not deleted, but it is not valid with an id the registry has retired, so it should be
+	bool ReleaseId(FString& OutError);
+
+	// The two above as buttons of the details panel
+	UFUNCTION(CallInEditor, Category = "Registry")
+	void GiveId();
+
+	UFUNCTION(CallInEditor, Category = "Registry")
+	void RetireId();
 #endif
 };
 
@@ -79,6 +99,7 @@ public:
 
 #if WITH_EDITOR
 	virtual EDataValidationResult IsDataValid(FDataValidationContext& Context) const override;
+	virtual void PreSave(FObjectPreSaveContext SaveContext) override;
 #endif
 };
 
@@ -143,6 +164,23 @@ public:
 
 #if WITH_EDITOR
 	virtual EDataValidationResult IsDataValid(FDataValidationContext& Context) const override;
+
+	virtual void PreSave(FObjectPreSaveContext SaveContext) override;
+
+	// Gives the asset its place in the registry of its folder (see FDFSimRegistry): if its name has an entry the asset takes that id, and if not the name gets the
+	// next id nobody has had, which is written to Registry.json. False, with the reason, when it cannot (the asset is not saved in a folder with a registry)
+	bool AssignId(FString& OutError);
+
+	// Gives up the asset's id: its name leaves the registry and the id goes on the retired list for good, and the asset has no id until it is given another. The
+	// asset is not deleted, but it is not valid with an id the registry has retired, so it should be
+	bool ReleaseId(FString& OutError);
+
+	// The two above as buttons of the details panel
+	UFUNCTION(CallInEditor, Category = "Registry")
+	void GiveId();
+
+	UFUNCTION(CallInEditor, Category = "Registry")
+	void RetireId();
 #endif
 };
 
@@ -163,5 +201,6 @@ public:
 #if WITH_EDITOR
 	// Compiling the pack is its validation: whatever the compiler refuses is reported here
 	virtual EDataValidationResult IsDataValid(FDataValidationContext& Context) const override;
+	virtual void PreSave(FObjectPreSaveContext SaveContext) override;
 #endif
 };

@@ -1,5 +1,6 @@
 // Copyright Diego Merayo Merayo. All Rights Reserved
 
+#include "Interfaces/IPluginManager.h"
 #include "Misc/AutomationTest.h"
 #include "UObject/Package.h"
 #include "UObject/StrongObjectPtr.h"
@@ -289,6 +290,77 @@ bool FDFSimContentRegistryTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("The same structures"), Loaded.Structures.Num(), Retired.Structures.Num());
 	TestTrue(TEXT("The same retired ids"), Loaded.RetiredItems == Retired.RetiredItems);
 	TestFalse(TEXT("A file that is not there is refused"), Loaded.Load(Path + TEXT(".missing"), Error));
+
+	// Giving a name an id and giving it up: the next id is past everything ever given, and a retired id stays retired
+	{
+		FDFSimRegistry Edited = Registry;
+		FString Reason;
+		TestEqual(TEXT("A new item gets the next id"), Edited.AddItem(TEXT("DA_Cog"), Reason), 4);
+		TestEqual(TEXT("And the next after it"), Edited.AddItem(TEXT("DA_Rod"), Reason), 5);
+		TestEqual(TEXT("A name that is in is refused"), Edited.AddItem(TEXT("DA_Cog"), Reason), 0);
+		TestFalse(TEXT("With the reason"), Reason.IsEmpty());
+		TestEqual(TEXT("A new structure gets the next id"), Edited.AddStructure(TEXT("DA_Pipe"), Reason), 6);
+		TestEqual(TEXT("A name that is in is refused for a structure too"), Edited.AddStructure(TEXT("DA_Belt"), Reason), 0);
+		TestEqual(TEXT("Giving up an item returns its id"), Edited.RetireItem(TEXT("DA_Cog"), Reason), 4);
+		TestFalse(TEXT("It is out of the names"), Edited.Items.Contains(TEXT("DA_Cog")));
+		TestTrue(TEXT("And on the retired list"), Edited.RetiredItems.Contains(4));
+		TestEqual(TEXT("The next id is past it"), Edited.AddItem(TEXT("DA_Pin"), Reason), 6);
+		TestEqual(TEXT("A name that is not in is refused"), Edited.RetireItem(TEXT("DA_Nothing"), Reason), 0);
+		TestEqual(TEXT("Giving up a structure returns its id"), Edited.RetireStructure(TEXT("DA_Pipe"), Reason), 6);
+		TestTrue(TEXT("Still consistent after all of it"), Edited.Check().IsEmpty());
+	}
+
+	// An asset with an id from the registry of its folder: a registry made in the plugin's content for the test, and assets that are not saved
+	{
+		const FString Folder = IPluginManager::Get().FindPlugin(TEXT("DFSim"))->GetContentDir() / TEXT("Test");
+		const FString File = Folder / TEXT("Registry.json");
+		FDFSimRegistry Empty;
+		TestTrue(TEXT("An empty registry is made"), Empty.Save(File, Error));
+
+		UDFSimItemDef* Ore = NewObject<UDFSimItemDef>(CreatePackage(TEXT("/DFSim/Test/DA_Ore")), TEXT("DA_Ore"), RF_Transient);
+		UDFSimItemDef* Plate = NewObject<UDFSimItemDef>(CreatePackage(TEXT("/DFSim/Test/Sub/DA_Plate")), TEXT("DA_Plate"), RF_Transient);
+		UDFSimStructureDef* Belt = NewObject<UDFSimStructureDef>(CreatePackage(TEXT("/DFSim/Test/DA_Belt")), TEXT("DA_Belt"), RF_Transient);
+		TestTrue(*FString::Printf(TEXT("The first item is given an id (%s)"), *Error), Ore->AssignId(Error));
+		TestEqual(TEXT("The first id"), Ore->Id, 1);
+		TestTrue(TEXT("The second one, in a folder below, uses the registry above"), Plate->AssignId(Error));
+		TestEqual(TEXT("The next id"), Plate->Id, 2);
+		TestTrue(TEXT("A structure"), Belt->AssignId(Error));
+		TestEqual(TEXT("Has its own count of ids"), Belt->Id, 1);
+		TestTrue(TEXT("Asking again changes nothing"), Ore->AssignId(Error) && Ore->Id == 1);
+
+		FDFSimRegistry Written;
+		TestTrue(TEXT("What was given is in the file"), Written.Load(File, Error));
+		TestEqual(TEXT("Two items"), Written.Items.Num(), 2);
+		TestEqual(TEXT("The id of the plate"), Written.Items.FindRef(TEXT("DA_Plate")), 2);
+		TestEqual(TEXT("The registry agrees with the asset"), Written.CheckItem(Ore->GetFName(), Ore->Id), FString());
+
+		// A duplicate has the id of the original and a name the registry does not know: it takes a new one
+		UDFSimItemDef* Copy = NewObject<UDFSimItemDef>(CreatePackage(TEXT("/DFSim/Test/DA_OreCopy")), TEXT("DA_OreCopy"), RF_Transient);
+		Copy->Id = Ore->Id;
+		TestTrue(TEXT("The copy is given an id"), Copy->AssignId(Error));
+		TestEqual(TEXT("A new one"), Copy->Id, 3);
+
+		// An asset whose name has an entry takes that id
+		UDFSimItemDef* Same = NewObject<UDFSimItemDef>(CreatePackage(TEXT("/DFSim/Test/Other/DA_Plate")), TEXT("DA_Plate"), RF_Transient);
+		TestTrue(TEXT("Taking the id of the entry"), Same->AssignId(Error));
+		TestEqual(TEXT("It is the plate's"), Same->Id, 2);
+
+		// Giving it up
+		TestTrue(TEXT("The plate's id is given up"), Plate->ReleaseId(Error));
+		TestEqual(TEXT("The asset has none"), Plate->Id, 0);
+		TestTrue(TEXT("The file has it retired"), Written.Load(File, Error) && Written.RetiredItems.Contains(2) && !Written.Items.Contains(TEXT("DA_Plate")));
+		TestTrue(TEXT("And it is not given again"), Plate->AssignId(Error) && Plate->Id == 4);
+		TestFalse(TEXT("An asset that has no entry cannot give one up"), Belt->ReleaseId(Error) && Belt->ReleaseId(Error));
+
+		// A folder with no registry refuses
+		UDFSimItemDef* Lost = NewObject<UDFSimItemDef>(CreatePackage(TEXT("/Temp/DFSimTest/DA_Lost")), TEXT("DA_Lost"), RF_Transient);
+		TestFalse(TEXT("No registry, no id"), Lost->AssignId(Error));
+		TestTrue(TEXT("Saying why"), Error.Contains(TEXT("Registry.json")));
+		UDFSimItemDef* Loose = NewObject<UDFSimItemDef>(GetTransientPackage(), TEXT("DA_Loose"));
+		TestFalse(TEXT("An asset that is saved nowhere gets none"), Loose->AssignId(Error));
+
+		IFileManager::Get().DeleteDirectory(*Folder, false, true);
+	}
 
 	// An asset not saved anywhere has no registry to check against, and the other checks still apply
 	{

@@ -42,8 +42,20 @@ struct DFSIMFACTORYRUNTIME_API FDFSimRegistry
 	[[nodiscard]] int32 NextItemId() const;
 	[[nodiscard]] int32 NextStructureId() const;
 
+	// Gives a name the next id and returns it, or returns 0 with the reason in OutError when the name is already in the registry or the ids have run out
+	[[nodiscard]] int32 AddItem(FName Name, FString& OutError);
+	[[nodiscard]] int32 AddStructure(FName Name, FString& OutError);
+
+	// Gives up the id of a name: the name leaves the registry and its id goes on the retired list, where it stays. Returns the id, or 0 with the reason in
+	// OutError when the name is not in the registry
+	[[nodiscard]] int32 RetireItem(FName Name, FString& OutError);
+	[[nodiscard]] int32 RetireStructure(FName Name, FString& OutError);
+
 	// The registry that governs an asset: the Registry.json in the folder of its package or in the nearest folder above it. False when there is none
 	[[nodiscard]] static bool FindFor(const UObject& Asset, FString& OutPath);
+
+	// The same for the package of an asset, by its name (/DFSim/Base/Items/DA_Ore)
+	[[nodiscard]] static bool FindForPackage(const FString& PackageName, FString& OutPath);
 
 	// The registry of the base game's pack
 	[[nodiscard]] static FString GetBasePath();
