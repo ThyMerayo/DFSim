@@ -16,7 +16,7 @@ class UTexture2D;
 // not read by the simulation and not hashed. None of these can be subclassed in Blueprint, so a mod is data and carries no logic.
 //
 // The id of an item or of a structure is permanent, never reused and never renumbered. It is given by the registry of the pack (a Registry.json next to its
-// assets, name to id): the name is the name of the asset, and the validation of an asset refuses an id that is not the registry's.
+// assets, name to id): the name is the name of the asset (DA_<name>, as for every Data Asset), and the validation of an asset refuses an id that is not the registry's.
 
 // One kind of item
 UCLASS(NotBlueprintable)

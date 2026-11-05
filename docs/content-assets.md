@@ -30,10 +30,10 @@ All of them are `UDataAsset`s and none can be subclassed in Blueprint, so a mod 
 An id is permanent: never reused, never renumbered. It is given by the **registry** of the pack, a `Registry.json` kept in source control in the folder of the pack's assets:
 
 ```json
-{ "items": { "Ore": 1 }, "structures": { "Belt": 1 }, "retiredItems": [], "retiredStructures": [] }
+{ "items": { "DA_Ore": 1 }, "structures": { "DA_Belt": 1 }, "retiredItems": [], "retiredStructures": [] }
 ```
 
-- The name is the name of the asset. The asset stores the id too (a game has no registry: the ids are in the assets), and the editor refuses to save an asset whose id is not the registry's: a name that is not in it, another id, or an id that was retired.
+- The name is the name of the asset. Every Data Asset is named `DA_<name>` (`DA_Ore`, `DA_Belt`, `DA_BasePack`), so the registry says `DA_Ore`. The asset stores the id too (a game has no registry: the ids are in the assets), and the editor refuses to save an asset whose id is not the registry's: a name that is not in it, another id, or an id that was retired.
 - Giving an id up means moving it to the retired list, which keeps it from being given again, even to the same name. The registry checks itself (ids in range, no two names with one id, no id both in use and retired).
 - The registry of an asset is the nearest `Registry.json` in its folder or above, so a mod has its own.
 
@@ -45,7 +45,7 @@ An id is permanent: never reused, never renumbered. It is given by the **registr
 
 ## The base game
 
-The base game is a pack in the plugin's content, `/DFSim/Base/BasePack`, with its items, recipes and structures in folders next to it and its `Registry.json`. `DFSimContent::GetBaseContent()` compiles it; if the pack cannot be loaded or compiled it logs an error and uses the built-in content, which is the same table, so a game still starts.
+The base game is a pack in the plugin's content, `/DFSim/Base/DA_BasePack`, with its items, recipes and structures in folders next to it and its `Registry.json`. `DFSimContent::GetBaseContent()` compiles it; if the pack cannot be loaded or compiled it logs an error and uses the built-in content, which is the same table, so a game still starts.
 
 `FContent::MakeBase()` stays as the oracle for tests and for `ReplayTool`, which cannot load a `UObject`. A test (`DFSim.FactoryRuntime.Content.Base`) compiles the base assets and requires the same hash as `MakeBase()`, so the two cannot drift apart.
 
@@ -58,7 +58,7 @@ UnrealEditor-Cmd.exe <project>.uproject -run=DFSimCreateBaseContent -unattended 
 ## Adding a structure
 
 1. Add the name and a new id to the pack's `Registry.json` (the next id is one past the highest ever given, retired ones included).
-2. Make the structure asset (and the recipe and items it needs) in the pack's folder, named as in the registry, and fill in its machine.
+2. Make the structure asset (and the recipe and items it needs) in the pack's folder, named `DA_<name>` as in the registry, and fill in its machine.
 3. Add the new assets to the pack.
 4. Save: the validation says what is wrong. Nothing else in the simulation changes; a kind with a new mechanic needs a new component, which is code.
 

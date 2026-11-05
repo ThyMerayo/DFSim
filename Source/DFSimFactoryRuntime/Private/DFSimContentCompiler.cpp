@@ -9,7 +9,7 @@
 
 namespace DFSimContent
 {
-	const TCHAR* const BasePackPath = TEXT("/DFSim/Base/BasePack.BasePack");
+	const TCHAR* const BasePackPath = TEXT("/DFSim/Base/DA_BasePack.DA_BasePack");
 
 	namespace
 	{

@@ -10,9 +10,10 @@ class UObject;
 
 // The registry of a content pack: the file that says which permanent id each item and each structure has. It is a Registry.json in the folder of the pack's
 // assets, kept in source control next to them, so that ids are given once, can be reviewed, and are never reused: an id that was given up goes on the retired list
-// and stays there. The name of an entry is the name of its asset.
+// and stays there. The name of an entry is the name of its asset, which is DA_<name> for every
+// Data Asset.
 //
-//   { "items": { "Ore": 1 }, "structures": { "Belt": 1 }, "retiredItems": [], "retiredStructures": [] }
+//   { "items": { "DA_Ore": 1 }, "structures": { "DA_Belt": 1 }, "retiredItems": [], "retiredStructures": [] }
 //
 // The editor refuses to save an asset whose id is not the registry's (see IsDataValid of the assets), which is how a pack is kept consistent with it. Nothing of
 // this exists in a game: the ids are in the assets.

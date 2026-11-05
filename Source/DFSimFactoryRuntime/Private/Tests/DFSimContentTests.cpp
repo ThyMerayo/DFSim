@@ -256,18 +256,18 @@ bool FDFSimContentRegistryTest::RunTest(const FString& Parameters)
 
 	// What the registry refuses
 	TestFalse(TEXT("A name that is not there"), Registry.CheckItem(TEXT("Cheese"), 9).IsEmpty());
-	TestFalse(TEXT("A name with another id"), Registry.CheckItem(TEXT("Ore"), 9).IsEmpty());
-	TestFalse(TEXT("A structure with another id"), Registry.CheckStructure(TEXT("Belt"), 2).IsEmpty());
+	TestFalse(TEXT("A name with another id"), Registry.CheckItem(TEXT("DA_Ore"), 9).IsEmpty());
+	TestFalse(TEXT("A structure with another id"), Registry.CheckStructure(TEXT("DA_Belt"), 2).IsEmpty());
 	TestEqual(TEXT("The next item id"), Registry.NextItemId(), 4);
 	TestEqual(TEXT("The next structure id"), Registry.NextStructureId(), 6);
 
 	// An id given up is never given again, even to the name that had it
 	FDFSimRegistry Retired = Registry;
-	Retired.Items.Remove(TEXT("Gear"));
+	Retired.Items.Remove(TEXT("DA_Gear"));
 	Retired.RetiredItems.Add(3);
 	TestTrue(TEXT("Still consistent"), Retired.Check().IsEmpty());
-	TestFalse(TEXT("The retired id is refused"), Retired.CheckItem(TEXT("Gear"), 3).IsEmpty());
-	TestFalse(TEXT("To any other name too"), Retired.CheckItem(TEXT("Cog"), 3).IsEmpty());
+	TestFalse(TEXT("The retired id is refused"), Retired.CheckItem(TEXT("DA_Gear"), 3).IsEmpty());
+	TestFalse(TEXT("To any other name too"), Retired.CheckItem(TEXT("DA_Cog"), 3).IsEmpty());
 	TestEqual(TEXT("And the next id is past it"), Retired.NextItemId(), 4);
 
 	FDFSimRegistry Clash = Registry;

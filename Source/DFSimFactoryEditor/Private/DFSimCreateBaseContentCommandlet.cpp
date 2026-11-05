@@ -21,15 +21,21 @@ namespace
 	const TCHAR* const StructureNames[] = { TEXT("Belt"), TEXT("Miner"), TEXT("Furnace"), TEXT("Chest"), TEXT("Assembler") };
 	const TCHAR* const RecipeNames[] = { TEXT("MineOre"), TEXT("SmeltPlate"), TEXT("AssembleGear") };
 
-	// The asset with that name in a package, loaded if it exists and made if not
-	template <typename T> T* Make(const FString& PackageName, const TCHAR* Name)
+	// Every Data Asset is named DA_<name>, and the registry names an entry by the name of its asset
+	FString AssetName(const TCHAR* Name)
 	{
-		if (T* Existing = LoadObject<T>(nullptr, *FString::Printf(TEXT("%s.%s"), *PackageName, Name), nullptr, LOAD_NoWarn | LOAD_Quiet))
+		return FString(TEXT("DA_")) + Name;
+	}
+
+	// The asset with that name in a package, loaded if it exists and made if not
+	template <typename T> T* Make(const FString& PackageName, const FString& Name)
+	{
+		if (T* Existing = LoadObject<T>(nullptr, *FString::Printf(TEXT("%s.%s"), *PackageName, *Name), nullptr, LOAD_NoWarn | LOAD_Quiet))
 		{
 			return Existing;
 		}
 		UPackage* Package = CreatePackage(*PackageName);
-		T* Asset = NewObject<T>(Package, FName(Name), RF_Public | RF_Standalone);
+		T* Asset = NewObject<T>(Package, FName(*Name), RF_Public | RF_Standalone);
 		FAssetRegistryModule::AssetCreated(Asset);
 		return Asset;
 	}
@@ -62,17 +68,17 @@ int32 UDFSimCreateBaseContentCommandlet::Main(const FString& Params)
 		return 1;
 	}
 
-	const auto Asset = [](const TCHAR* Folder, const TCHAR* Name) { return FString::Printf(TEXT("/DFSim/Base/%s/%s"), Folder, Name); };
+	const auto Asset = [](const TCHAR* Folder, const TCHAR* Name) { return FString::Printf(TEXT("/DFSim/Base/%s/DA_%s"), Folder, Name); };
 
 	// The registry: the ids the built-in content has
 	FDFSimRegistry Registry;
 	for (int32 Index = 0; Index < Base.NumItems(); ++Index)
 	{
-		Registry.Items.Add(FName(ItemNames[Index]), Base.GetItem(static_cast<uint32>(Index) + 1).Id);
+		Registry.Items.Add(FName(*AssetName(ItemNames[Index])), Base.GetItem(static_cast<uint32>(Index) + 1).Id);
 	}
 	for (int32 Index = 0; Index < Base.Num(); ++Index)
 	{
-		Registry.Structures.Add(FName(StructureNames[Index]), Base.GetDef(static_cast<uint32>(Index) + 1).Id);
+		Registry.Structures.Add(FName(*AssetName(StructureNames[Index])), Base.GetDef(static_cast<uint32>(Index) + 1).Id);
 	}
 	FString Error;
 	if (!Registry.Save(FDFSimRegistry::GetBasePath(), Error))
@@ -85,7 +91,7 @@ int32 UDFSimCreateBaseContentCommandlet::Main(const FString& Params)
 	TArray<UDFSimItemDef*> Items;
 	for (int32 Index = 0; Index < Base.NumItems(); ++Index)
 	{
-		UDFSimItemDef* Item = Make<UDFSimItemDef>(Asset(TEXT("Items"), ItemNames[Index]), ItemNames[Index]);
+		UDFSimItemDef* Item = Make<UDFSimItemDef>(Asset(TEXT("Items"), ItemNames[Index]), *AssetName(ItemNames[Index]));
 		Item->Id = Base.GetItem(static_cast<uint32>(Index) + 1).Id;
 		Item->StackSize = Base.GetItem(static_cast<uint32>(Index) + 1).StackSize;
 		Item->DisplayName = FText::FromString(ItemNames[Index]);
@@ -99,7 +105,7 @@ int32 UDFSimCreateBaseContentCommandlet::Main(const FString& Params)
 	{
 		const FStructureDef& Def = Base.GetDef(static_cast<uint32>(Index) + 1);
 		const FMachineParams& Machine = Base.GetMachine(Def);
-		UDFSimStructureDef* Structure = Make<UDFSimStructureDef>(Asset(TEXT("Structures"), StructureNames[Index]), StructureNames[Index]);
+		UDFSimStructureDef* Structure = Make<UDFSimStructureDef>(Asset(TEXT("Structures"), StructureNames[Index]), *AssetName(StructureNames[Index]));
 		Structure->Id = Def.Id;
 		Structure->bRequiresOre = Def.bRequiresOre;
 		Structure->DisplayName = FText::FromString(StructureNames[Index]);
@@ -114,7 +120,7 @@ int32 UDFSimCreateBaseContentCommandlet::Main(const FString& Params)
 			const int32 Row = Machine.Recipe;
 			if (Row >= Recipes.Num())
 			{
-				UDFSimRecipeDef* Made = Make<UDFSimRecipeDef>(Asset(TEXT("Recipes"), RecipeNames[Row]), RecipeNames[Row]);
+				UDFSimRecipeDef* Made = Make<UDFSimRecipeDef>(Asset(TEXT("Recipes"), RecipeNames[Row]), *AssetName(RecipeNames[Row]));
 				Made->Ticks = Recipe->Ticks;
 				Made->Inputs.Reset();
 				Made->Outputs.Reset();
@@ -137,7 +143,7 @@ int32 UDFSimCreateBaseContentCommandlet::Main(const FString& Params)
 		Structures.Add(Structure);
 	}
 
-	UDFSimContentPack* Pack = Make<UDFSimContentPack>(TEXT("/DFSim/Base/BasePack"), TEXT("BasePack"));
+	UDFSimContentPack* Pack = Make<UDFSimContentPack>(TEXT("/DFSim/Base/DA_BasePack"), TEXT("DA_BasePack"));
 	Pack->Items.Reset();
 	Pack->Structures.Reset();
 	for (UDFSimItemDef* Item : Items)
