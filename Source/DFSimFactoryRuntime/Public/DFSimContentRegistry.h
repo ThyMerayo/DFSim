@@ -8,17 +8,23 @@
 
 class UObject;
 
-// The registry of a content pack: the file that says which permanent id each item and each structure has. It is a Registry.json in the folder of the pack's
+// The registry of a content pack: the file that says which pack it is and which permanent id each item and each structure has in it. It is a Registry.json in the folder of the pack's
 // assets, kept in source control next to them, so that ids are given once, can be reviewed, and are never reused: an id that was given up goes on the retired list
 // and stays there. The name of an entry is the name of its asset, which is DA_<name> for every
 // Data Asset.
 //
-//   { "items": { "DA_Ore": 1 }, "structures": { "DA_Belt": 1 }, "retiredItems": [], "retiredStructures": [] }
+//   { "pack": "0000000000000000", "items": { "DA_Ore": 1 }, "structures": { "DA_Belt": 1 }, "retiredItems": [], "retiredStructures": [] }
+//
+// The pack id is 0 for the base game; a mod gets a random 64-bit one when its registry is made, and the id of an item or a structure is that and the number
+// here, so two mods never clash. The pack id is written as 16 hex digits, since a JSON number cannot hold 64 bits.
 //
 // The editor refuses to save an asset whose id is not the registry's (see IsDataValid of the assets), which is how a pack is kept consistent with it. Nothing of
 // this exists in a game: the ids are in the assets.
 struct DFSIMFACTORYRUNTIME_API FDFSimRegistry
 {
+	// The pack this registry is of
+	uint64 Pack = 0;
+
 	TMap<FName, int32> Items;
 	TMap<FName, int32> Structures;
 	TArray<int32> RetiredItems;
@@ -50,6 +56,12 @@ struct DFSIMFACTORYRUNTIME_API FDFSimRegistry
 	// OutError when the name is not in the registry
 	[[nodiscard]] int32 RetireItem(FName Name, FString& OutError);
 	[[nodiscard]] int32 RetireStructure(FName Name, FString& OutError);
+
+	// A new random pack id: not 0, which is the base game's
+	[[nodiscard]] static uint64 MakePackId();
+
+	// Makes a registry with a new pack id and no entries in the folder of a package, for a mod that has none. OutPath is its path
+	[[nodiscard]] static bool CreateFor(const FString& PackageName, FString& OutPath, FString& OutError);
 
 	// The registry that governs an asset: the Registry.json in the folder of its package or in the nearest folder above it. False when there is none
 	[[nodiscard]] static bool FindFor(const UObject& Asset, FString& OutPath);

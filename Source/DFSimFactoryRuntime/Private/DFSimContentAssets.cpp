@@ -47,8 +47,9 @@ namespace
 		}
 		if (!FDFSimRegistry::FindFor(Asset, OutPath))
 		{
-			OutError = FString::Printf(TEXT("there is no Registry.json in the folder of %s or above it: make one (it holds { \"items\": {}, \"structures\": {}, \"retiredItems\": [], "
-											"\"retiredStructures\": [] })"),
+			OutError = FString::Printf(
+				TEXT("there is no Registry.json in the folder of %s or above it: make one by making a content pack there (it holds { \"pack\": \"<16 hex digits>\", \"items\": {}, \"structures\": {}, "
+					 "\"retiredItems\": [], \"retiredStructures\": [] })"),
 				*Asset.GetPathName());
 			return false;
 		}
@@ -236,7 +237,62 @@ EDataValidationResult UDFSimContentPack::IsDataValid(FDataValidationContext& Con
 	DFSim::FContent Content;
 	FString Error;
 	(void)DFSimContent::Compile(*this, Content, Error);
+	if (Error.IsEmpty())
+	{
+		// The pack has the pack id of its registry, and so does every item and structure in it: one found in another pack's folder would take that pack's ids
+		Error = CheckAgainstRegistry(*this, [this](const FDFSimRegistry& Registry) {
+			return Registry.Pack == PackId ? FString() : FString::Printf(TEXT("%s: the pack id is %016llx but its registry has %016llx"), *GetPathName(), PackId, Registry.Pack);
+		});
+	}
+	const auto CheckMember = [this, &Error](const UObject* Member) {
+		if (Error.IsEmpty() && Member != nullptr)
+		{
+			Error = CheckAgainstRegistry(*Member, [this, Member](const FDFSimRegistry& Registry) {
+				return Registry.Pack == PackId ? FString() : FString::Printf(TEXT("%s is in the registry of the pack %016llx, not of %s"), *Member->GetPathName(), Registry.Pack, *GetName());
+			});
+		}
+	};
+	for (const TObjectPtr<UDFSimItemDef>& Item : Items)
+	{
+		CheckMember(Item);
+	}
+	for (const TObjectPtr<UDFSimStructureDef>& Structure : Structures)
+	{
+		CheckMember(Structure);
+	}
 	return Report(Context, Super::IsDataValid(Context), Error);
+}
+
+bool UDFSimContentPack::AssignPackId(FString& OutError)
+{
+	if (GetOutermost() == GetTransientPackage())
+	{
+		OutError = FString::Printf(TEXT("%s is not saved in a folder, so it has no registry"), *GetName());
+		return false;
+	}
+	FString Path;
+	if (!FDFSimRegistry::FindFor(*this, Path) && !FDFSimRegistry::CreateFor(GetOutermost()->GetName(), Path, OutError))
+	{
+		return false;
+	}
+	FDFSimRegistry Registry;
+	if (!Registry.Load(Path, OutError))
+	{
+		return false;
+	}
+	if (PackId != Registry.Pack)
+	{
+		Modify();
+		PackId = Registry.Pack;
+	}
+	return true;
+}
+
+void UDFSimContentPack::GivePackId()
+{
+	FString Error;
+	const bool bDone = AssignPackId(Error);
+	Tell(*this, *FString::Printf(TEXT("has the pack id %016llx"), PackId), bDone, Error);
 }
 
 void UDFSimContentPack::PreSave(FObjectPreSaveContext SaveContext)

@@ -136,7 +136,9 @@ void ADFSimFactoryView::SetUp(const DFSim::FFactorySimulation& Factory)
 	KindNames.Add(TEXT("nothing"));
 	for (int32 Kind = 1; Kind <= Content.Num(); ++Kind)
 	{
-		const UDFSimStructureDef* const* Found = Assets.Find(static_cast<int32>(Content.GetDef(static_cast<uint32>(Kind)).Id));
+		// The assets are the base pack's, so a kind of a mod with the same number in its own pack has none
+		const DFSim::FStructureDef& Def = Content.GetDef(static_cast<uint32>(Kind));
+		const UDFSimStructureDef* const* Found = Pack != nullptr && Def.Pack == Pack->PackId ? Assets.Find(static_cast<int32>(Def.Id)) : nullptr;
 		const UDFSimStructureDef* Asset = Found != nullptr ? *Found : nullptr;
 		UStaticMesh* Mesh = Asset != nullptr ? Asset->Mesh.LoadSynchronous() : nullptr;
 		UMaterialInterface* Material = Asset != nullptr ? Asset->Material.LoadSynchronous() : nullptr;

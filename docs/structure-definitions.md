@@ -18,8 +18,9 @@ The first version of the table is `FContent` in `Factory/FactoryContent.h`, whic
 
 **Built:**
 
-- A table of items: a permanent id and a stack size, with a runtime index that is the position from 1, held in 16 bits in the state.
+- A table of items: a permanent id (the pack id and a number in the pack) and a stack size, with a runtime index that is the position from 1, held in 16 bits in the state.
 - A table of kinds: rows with a permanent id and a runtime index likewise.
+- Pack ids: the table is sorted by (pack, number), the content hash and the saves include the pack, and several packs compile into one table (see [Authoring content in Unreal](content-assets.md#several-packs)).
 - A table of recipes: a time, and up to four items with an amount that go in and up to four that come out.
 - One component, the machine, in a table of its own: stacks that take items in, a recipe that turns them into others, and items handed on. A belt, a miner, a furnace, an assembler and a chest are the same component with different numbers.
 - A placement rule (needs ore) that is a flag of the kind.
@@ -32,7 +33,7 @@ The base content has the belt, miner, furnace, chest and assembler, and the test
 
 - the other components of the menu below;
 - one stack size per item in the base content;
-- several packs, and the bake to a binary table (one editor asset per item, recipe and structure, and a pack, are built: see [Authoring content in Unreal](content-assets.md));
+- loading the mods of a session, and the bake to a binary table (one editor asset per item, recipe and structure, a pack, the pack ids and compiling several packs are built: see [Authoring content in Unreal](content-assets.md));
 - boxes, ports and sockets;
 - tombstones and migrations;
 - the art table and the effects component.
@@ -74,7 +75,7 @@ The loaded table (the whole content set) is immutable and is passed to the simul
 | --- | --- |
 | State (the header of a structure) | The runtime kind index, 16 bits |
 | A place command | The runtime kind index |
-| A save or a replay file | The pack id and local id, through a directory of the packs the file uses; mapped to runtime indices when it is loaded |
+| A save or a replay file | The pack id and local id, through a directory of the packs the file uses; mapped to runtime indices when it is loaded. A save today names the pack by its position among the packs of the content (one byte), which the content hash fixes, so it lists none of its own yet |
 | The view | The art table, keyed by kind (pack and local id); a tool checks that every kind has art |
 | Code | Rarely by name: behaviors find what they need through the data (roles, tags). Tests and bots use constants generated from the registry |
 

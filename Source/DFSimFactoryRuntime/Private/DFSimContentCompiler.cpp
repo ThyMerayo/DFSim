@@ -65,6 +65,8 @@ namespace DFSimContent
 					return TEXT("a machine's stacks do not fit its recipe or hold nothing");
 				case DFSim::EContentError::BadRecipe:
 					return TEXT("a recipe takes less than two ticks, makes nothing, or repeats an item");
+				case DFSim::EContentError::TooManyPacks:
+					return TEXT("there are more than 255 packs");
 				default:
 					return TEXT("unknown");
 			}
@@ -111,6 +113,12 @@ namespace DFSimContent
 
 	bool Compile(const UDFSimContentPack& Pack, DFSim::FContent& OutContent, FString& OutError)
 	{
+		const UDFSimContentPack* Packs[] = { &Pack };
+		return Compile(Packs, OutContent, OutError);
+	}
+
+	bool Compile(TConstArrayView<const UDFSimContentPack*> Packs, DFSim::FContent& OutContent, FString& OutError)
+	{
 		using namespace DFSim;
 
 		OutContent = FContent();
@@ -121,51 +129,83 @@ namespace DFSimContent
 			return false;
 		};
 
-		// The items, in the order of their ids
-		TArray<const UDFSimItemDef*> Items;
-		for (const TObjectPtr<UDFSimItemDef>& Item : Pack.Items)
+		for (int32 Index = 0; Index < Packs.Num(); ++Index)
 		{
-			if (Item == nullptr)
+			if (Packs[Index] == nullptr)
 			{
-				return Fail(FString::Printf(TEXT("%s: an item of the pack is empty"), *Describe(Pack)));
+				return Fail(TEXT("a pack of the set is empty"));
 			}
-			const FString Error = CheckItem(*Item);
-			if (!Error.IsEmpty())
+			for (int32 Other = 0; Other < Index; ++Other)
 			{
-				return Fail(Error);
+				if (Packs[Other]->PackId == Packs[Index]->PackId)
+				{
+					return Fail(FString::Printf(TEXT("%s and %s have the same pack id, %016llx"), *Describe(*Packs[Other]), *Describe(*Packs[Index]), Packs[Index]->PackId));
+				}
 			}
-			Items.Add(Item);
 		}
-		Items.Sort([](const UDFSimItemDef& A, const UDFSimItemDef& B) { return A.Id < B.Id; });
+
+		// The items, in the order of their ids
+		struct FItemSource
+		{
+			PackId Pack;
+			const UDFSimItemDef* Item;
+		};
+		TArray<FItemSource> Items;
+		for (const UDFSimContentPack* Pack : Packs)
+		{
+			for (const TObjectPtr<UDFSimItemDef>& Item : Pack->Items)
+			{
+				if (Item == nullptr)
+				{
+					return Fail(FString::Printf(TEXT("%s: an item of the pack is empty"), *Describe(*Pack)));
+				}
+				const FString Error = CheckItem(*Item);
+				if (!Error.IsEmpty())
+				{
+					return Fail(Error);
+				}
+				Items.Add({ Pack->PackId, Item });
+			}
+		}
+		Items.Sort([](const FItemSource& A, const FItemSource& B) { return A.Pack != B.Pack ? A.Pack < B.Pack : A.Item->Id < B.Item->Id; });
 		TMap<const UDFSimItemDef*, int32> ItemIndices;
 		for (int32 Index = 0; Index < Items.Num(); ++Index)
 		{
-			if (Index > 0 && Items[Index - 1]->Id == Items[Index]->Id)
+			if (Index > 0 && Items[Index - 1].Pack == Items[Index].Pack && Items[Index - 1].Item->Id == Items[Index].Item->Id)
 			{
-				return Fail(FString::Printf(TEXT("%s and %s have the same id, %d"), *Describe(*Items[Index - 1]), *Describe(*Items[Index]), Items[Index]->Id));
+				return Fail(FString::Printf(TEXT("%s and %s have the same id, %d"), *Describe(*Items[Index - 1].Item), *Describe(*Items[Index].Item), Items[Index].Item->Id));
 			}
 			FItemDef Def;
-			Def.Id = static_cast<ItemId>(Items[Index]->Id);
-			Def.StackSize = static_cast<ItemCount>(Items[Index]->StackSize);
-			ItemIndices.Add(Items[Index], OutContent.AddItem(Def));
+			Def.Pack = Items[Index].Pack;
+			Def.Id = static_cast<ItemId>(Items[Index].Item->Id);
+			Def.StackSize = static_cast<ItemCount>(Items[Index].Item->StackSize);
+			ItemIndices.Add(Items[Index].Item, OutContent.AddItem(Def));
 		}
 
 		// The kinds, in the order of their ids
-		TArray<const UDFSimStructureDef*> Structures;
-		for (const TObjectPtr<UDFSimStructureDef>& Structure : Pack.Structures)
+		struct FStructureSource
 		{
-			if (Structure == nullptr)
+			PackId Pack;
+			const UDFSimStructureDef* Structure;
+		};
+		TArray<FStructureSource> Structures;
+		for (const UDFSimContentPack* Pack : Packs)
+		{
+			for (const TObjectPtr<UDFSimStructureDef>& Structure : Pack->Structures)
 			{
-				return Fail(FString::Printf(TEXT("%s: a structure of the pack is empty"), *Describe(Pack)));
+				if (Structure == nullptr)
+				{
+					return Fail(FString::Printf(TEXT("%s: a structure of the pack is empty"), *Describe(*Pack)));
+				}
+				const FString Error = CheckStructure(*Structure);
+				if (!Error.IsEmpty())
+				{
+					return Fail(Error);
+				}
+				Structures.Add({ Pack->PackId, Structure });
 			}
-			const FString Error = CheckStructure(*Structure);
-			if (!Error.IsEmpty())
-			{
-				return Fail(Error);
-			}
-			Structures.Add(Structure);
 		}
-		Structures.Sort([](const UDFSimStructureDef& A, const UDFSimStructureDef& B) { return A.Id < B.Id; });
+		Structures.Sort([](const FStructureSource& A, const FStructureSource& B) { return A.Pack != B.Pack ? A.Pack < B.Pack : A.Structure->Id < B.Structure->Id; });
 
 		const auto LinesOf = [&](const UDFSimRecipeDef& Recipe, const TArray<FDFSimRecipeLine>& Lines, FRecipeItem* Out, FString& OutReason) {
 			for (int32 Line = 0; Line < Lines.Num(); ++Line)
@@ -173,7 +213,7 @@ namespace DFSimContent
 				const int32* Index = ItemIndices.Find(Lines[Line].Item);
 				if (Index == nullptr)
 				{
-					OutReason = FString::Printf(TEXT("%s: %s is not in the pack"), *Describe(Recipe), *Describe(*Lines[Line].Item));
+					OutReason = FString::Printf(TEXT("%s: %s is not in a pack of the set"), *Describe(Recipe), *Describe(*Lines[Line].Item));
 					return false;
 				}
 				Out[Line].Item = static_cast<ItemIndex>(*Index);
@@ -185,10 +225,10 @@ namespace DFSimContent
 		TMap<const UDFSimRecipeDef*, int32> RecipeRows;
 		for (int32 Index = 0; Index < Structures.Num(); ++Index)
 		{
-			const UDFSimStructureDef& Structure = *Structures[Index];
-			if (Index > 0 && Structures[Index - 1]->Id == Structure.Id)
+			const UDFSimStructureDef& Structure = *Structures[Index].Structure;
+			if (Index > 0 && Structures[Index - 1].Pack == Structures[Index].Pack && Structures[Index - 1].Structure->Id == Structure.Id)
 			{
-				return Fail(FString::Printf(TEXT("%s and %s have the same id, %d"), *Describe(*Structures[Index - 1]), *Describe(Structure), Structure.Id));
+				return Fail(FString::Printf(TEXT("%s and %s have the same id, %d"), *Describe(*Structures[Index - 1].Structure), *Describe(Structure), Structure.Id));
 			}
 
 			const FDFSimMachine& Source = Structure.Machine;
@@ -223,6 +263,7 @@ namespace DFSimContent
 			}
 
 			FStructureDef Def;
+			Def.Pack = Structures[Index].Pack;
 			Def.Id = static_cast<KindId>(Structure.Id);
 			Def.bRequiresOre = Structure.bRequiresOre;
 			Def.Machine = static_cast<ParamRow>(OutContent.AddMachine(Machine));
@@ -232,7 +273,7 @@ namespace DFSimContent
 		const EContentError Error = OutContent.Validate();
 		if (Error != EContentError::None)
 		{
-			return Fail(FString::Printf(TEXT("%s: %s"), *Describe(Pack), ErrorText(Error)));
+			return Fail(FString::Printf(TEXT("%s: %s"), Packs.Num() == 1 ? *Describe(*Packs[0]) : TEXT("the packs"), ErrorText(Error)));
 		}
 		return true;
 	}

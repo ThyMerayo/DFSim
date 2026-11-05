@@ -14,6 +14,7 @@
 
 #if WITH_EDITOR
 #include "Misc/DataValidation.h"
+#include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #endif
 
@@ -173,6 +174,50 @@ bool FDFSimContentCompileTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Listing order changes nothing"), Again.Hash(), Content.Hash());
 	}
 
+	// Two packs: a mod with the same numbers as the base game, and a recipe of the mod that takes the base game's item
+	{
+		FAssetMaker Maker;
+		UDFSimItemDef* Ore = Maker.Item(1, 50);
+		UDFSimStructureDef* Chest = Maker.Structure(1, nullptr, 8, 0);
+		UDFSimItemDef* ModBar = Maker.Item(1);
+		UDFSimRecipeDef* Smelt = Maker.Recipe(10, Ore, 2, ModBar, 1);
+		UDFSimStructureDef* ModFurnace = Maker.Structure(1, Smelt);
+		UDFSimContentPack* BasePack = Maker.Pack({ Ore }, { Chest });
+		UDFSimContentPack* ModPack = Maker.Pack({ ModBar }, { ModFurnace });
+		ModPack->PackId = 0xabcdef0123456789ull;
+
+		const UDFSimContentPack* Both[] = { ModPack, BasePack };
+		FContent Content;
+		FString Error;
+		TestTrue(*FString::Printf(TEXT("The two compile (%s)"), *Error), DFSimContent::Compile(Both, Content, Error));
+		TestEqual(TEXT("Two kinds"), Content.Num(), 2);
+		TestEqual(TEXT("Two items"), Content.NumItems(), 2);
+		TestEqual(TEXT("The base game's kind first, whatever the order given"), Content.GetDef(1).Pack, static_cast<DFSim::PackId>(0));
+		TestEqual(TEXT("Then the mod's"), Content.GetDef(2).Pack, ModPack->PackId);
+		TestEqual(TEXT("Both have the number 1"), static_cast<int32>(Content.GetDef(2).Id), 1);
+		TestEqual(TEXT("Items the same"), Content.GetItem(2).Pack, ModPack->PackId);
+		const FRecipe* Recipe = Content.GetRecipe(Content.GetMachine(Content.GetDef(2)));
+		TestNotNull(TEXT("The mod's furnace has its recipe"), Recipe);
+		if (Recipe != nullptr)
+		{
+			TestEqual(TEXT("It takes the base game's ore"), static_cast<int32>(Recipe->Inputs[0].Item), 1);
+			TestEqual(TEXT("And makes the mod's bar"), static_cast<int32>(Recipe->Outputs[0].Item), 2);
+		}
+		const UDFSimContentPack* Reversed[] = { BasePack, ModPack };
+		FContent Again;
+		TestTrue(TEXT("The other order compiles"), DFSimContent::Compile(Reversed, Again, Error));
+		TestEqual(TEXT("The order of the packs changes nothing"), Again.Hash(), Content.Hash());
+		TestTrue(TEXT("A simulation takes the two"), FFactorySimulation(1, Content).Hash() != 0);
+
+		TestFalse(TEXT("The mod alone cannot say where the ore is"), DFSimContent::Compile(*ModPack, Content, Error));
+		TestTrue(TEXT("It says so"), Error.Contains(TEXT("not in a pack of the set")));
+		UDFSimContentPack* Same = Maker.Pack({}, {});
+		Same->PackId = ModPack->PackId;
+		const UDFSimContentPack* Twice[] = { ModPack, Same };
+		TestFalse(TEXT("Two packs with one pack id"), DFSimContent::Compile(Twice, Content, Error));
+		TestTrue(TEXT("It says the pack id"), Error.Contains(TEXT("same pack id")));
+	}
+
 	// What is refused, and why
 	{
 		FAssetMaker Maker;
@@ -202,7 +247,7 @@ bool FDFSimContentCompileTest::RunTest(const FString& Parameters)
 
 		UDFSimStructureDef* Smelter = Maker.Structure(2, Maker.Recipe(5, Other, 1, Ore, 1));
 		TestFalse(TEXT("An item the pack does not have"), DFSimContent::Compile(*Maker.Pack({ Ore }, { Smelter }), Content, Error));
-		TestTrue(TEXT("It names the recipe's trouble"), Error.Contains(TEXT("not in the pack")));
+		TestTrue(TEXT("It names the recipe's trouble"), Error.Contains(TEXT("not in a pack of the set")));
 
 		UDFSimRecipeDef* Empty = Maker.Make<UDFSimRecipeDef>();
 		Empty->Ticks = 5;
@@ -290,6 +335,34 @@ bool FDFSimContentRegistryTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("The same structures"), Loaded.Structures.Num(), Retired.Structures.Num());
 	TestTrue(TEXT("The same retired ids"), Loaded.RetiredItems == Retired.RetiredItems);
 	TestFalse(TEXT("A file that is not there is refused"), Loaded.Load(Path + TEXT(".missing"), Error));
+	TestEqual(TEXT("The pack id is the base game's"), Loaded.Pack, static_cast<uint64>(0));
+
+	// The pack id is written as 16 hex digits and read back whole, and a registry without one is refused
+	{
+		FDFSimRegistry Mod = Registry;
+		Mod.Pack = 0xfedcba9876543210ull;
+		const FString ModPath = FPaths::ProjectIntermediateDir() / TEXT("DFSim/RegistryTest/Mod/Registry.json");
+		TestTrue(TEXT("A mod's registry saves"), Mod.Save(ModPath, Error));
+		FString Text;
+		TestTrue(TEXT("The file is there"), FFileHelper::LoadFileToString(Text, *ModPath));
+		TestTrue(TEXT("With the pack id in hex"), Text.Contains(TEXT("\"pack\": \"fedcba9876543210\"")));
+		FDFSimRegistry Back;
+		TestTrue(TEXT("It reads back"), Back.Load(ModPath, Error));
+		TestEqual(TEXT("With all 64 bits"), Back.Pack, 0xfedcba9876543210ull);
+
+		const FString NoPack = FPaths::ProjectIntermediateDir() / TEXT("DFSim/RegistryTest/NoPack/Registry.json");
+		TestTrue(TEXT("A file with no pack id"), FFileHelper::SaveStringToFile(TEXT("{ \"items\": {}, \"structures\": {}, \"retiredItems\": [], \"retiredStructures\": [] }"), *NoPack));
+		TestFalse(TEXT("is refused"), Back.Load(NoPack, Error));
+		TestTrue(TEXT("Saying why"), Error.Contains(TEXT("pack")));
+		const FString BadPack = FPaths::ProjectIntermediateDir() / TEXT("DFSim/RegistryTest/BadPack/Registry.json");
+		TestTrue(TEXT("A file with a pack id that is not hex"),
+			FFileHelper::SaveStringToFile(TEXT("{ \"pack\": \"123456789012345g\", \"items\": {}, \"structures\": {}, \"retiredItems\": [], \"retiredStructures\": [] }"), *BadPack));
+		TestFalse(TEXT("is refused too"), Back.Load(BadPack, Error));
+
+		const uint64 First = FDFSimRegistry::MakePackId();
+		TestTrue(TEXT("A new pack id is not the base game's"), First != 0);
+		TestTrue(TEXT("And is not the same twice"), First != FDFSimRegistry::MakePackId());
+	}
 
 	// Giving a name an id and giving it up: the next id is past everything ever given, and a retired id stays retired
 	{
@@ -358,6 +431,58 @@ bool FDFSimContentRegistryTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Saying why"), Error.Contains(TEXT("Registry.json")));
 		UDFSimItemDef* Loose = NewObject<UDFSimItemDef>(GetTransientPackage(), TEXT("DA_Loose"));
 		TestFalse(TEXT("An asset that is saved nowhere gets none"), Loose->AssignId(Error));
+
+		IFileManager::Get().DeleteDirectory(*Folder, false, true);
+	}
+
+	// A mod's pack: in a folder with no registry it makes one with a new pack id, and what is made below it takes the same
+	{
+		const FString Folder = IPluginManager::Get().FindPlugin(TEXT("DFSim"))->GetContentDir() / TEXT("TestMod");
+		IFileManager::Get().DeleteDirectory(*Folder, false, true);
+
+		UDFSimContentPack* ModPack = NewObject<UDFSimContentPack>(CreatePackage(TEXT("/DFSim/TestMod/DA_ModPack")), TEXT("DA_ModPack"), RF_Transient);
+		TestEqual(TEXT("A new pack has no pack id"), ModPack->PackId, static_cast<uint64>(0));
+		TestTrue(*FString::Printf(TEXT("It is given one (%s)"), *Error), ModPack->AssignPackId(Error));
+		TestTrue(TEXT("Which is not the base game's"), ModPack->PackId != 0);
+		FDFSimRegistry Made;
+		TestTrue(TEXT("A registry was made beside it"), Made.Load(Folder / TEXT("Registry.json"), Error));
+		TestEqual(TEXT("With the pack's id"), Made.Pack, ModPack->PackId);
+		TestTrue(TEXT("Asking again changes nothing"), ModPack->AssignPackId(Error) && Made.Load(Folder / TEXT("Registry.json"), Error) && Made.Pack == ModPack->PackId);
+
+		UDFSimContentPack* Second = NewObject<UDFSimContentPack>(CreatePackage(TEXT("/DFSim/TestMod/Sub/DA_SecondPack")), TEXT("DA_SecondPack"), RF_Transient);
+		TestTrue(TEXT("A pack below it uses that registry"), Second->AssignPackId(Error));
+		TestEqual(TEXT("And has its pack id"), Second->PackId, ModPack->PackId);
+
+		UDFSimItemDef* Cheese = NewObject<UDFSimItemDef>(CreatePackage(TEXT("/DFSim/TestMod/DA_Cheese")), TEXT("DA_Cheese"), RF_Transient);
+		TestTrue(TEXT("An item of the mod is given an id"), Cheese->AssignId(Error));
+		TestEqual(TEXT("From 1, as in every pack"), Cheese->Id, 1);
+		UDFSimStructureDef* Mill = NewObject<UDFSimStructureDef>(CreatePackage(TEXT("/DFSim/TestMod/DA_Mill")), TEXT("DA_Mill"), RF_Transient);
+		TestTrue(TEXT("And a structure"), Mill->AssignId(Error));
+		Mill->Machine.InputSlots = 1;
+		ModPack->Items.Add(Cheese);
+		ModPack->Structures.Add(Mill);
+		{
+			FDataValidationContext Context;
+			TestTrue(TEXT("The pack, its items and its structures agree with the one registry"), ModPack->IsDataValid(Context) == EDataValidationResult::Valid);
+		}
+
+		// An item that is in the base game's registry does not belong in the mod's pack
+		UDFSimItemDef* Wrong = NewObject<UDFSimItemDef>(CreatePackage(TEXT("/DFSim/Base/Items/DA_Ore")), TEXT("DA_Ore"), RF_Transient);
+		Wrong->Id = 5;
+		ModPack->Items.Add(Wrong);
+		{
+			FDataValidationContext Context;
+			TestTrue(TEXT("An item from another pack's folder is refused"), ModPack->IsDataValid(Context) == EDataValidationResult::Invalid);
+			TestTrue(TEXT("Saying whose it is"), Context.GetIssues().Num() > 0 && Context.GetIssues()[0].Message.ToString().Contains(TEXT("registry of the pack")));
+		}
+		ModPack->Items.Pop();
+
+		// A pack whose id is not its registry's is refused
+		ModPack->PackId = 7;
+		{
+			FDataValidationContext Context;
+			TestTrue(TEXT("A pack with another pack id than its registry"), ModPack->IsDataValid(Context) == EDataValidationResult::Invalid);
+		}
 
 		IFileManager::Get().DeleteDirectory(*Folder, false, true);
 	}
