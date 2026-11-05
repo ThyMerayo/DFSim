@@ -37,11 +37,27 @@ An id is permanent: never reused, never renumbered. It is given by the **registr
 - Giving an id up means moving it to the retired list, which keeps it from being given again, even to the same name. The registry checks itself (ids in range, no two names with one id, no id both in use and retired).
 - The registry of an asset is the nearest `Registry.json` in its folder or above, so a mod has its own.
 
+## Editor tools
+
+Nobody types an id. A folder of content has a `Registry.json` (a mod makes its own, with empty lists), and the editor keeps it:
+
+- **New assets.** *DFSim Item*, *DFSim Structure*, *DFSim Recipe* and *DFSim Content Pack* are in the content browser's New Asset menu, named `DA_New...` to start with. An item or a structure made there is given the next id nobody has had and its name goes into the registry in one step. In a folder with no registry nothing is made, and the message says to make one.
+- **Give Id.** A button in the details panel of an item or a structure (*Registry*). If the name has an entry, the asset takes that id; if not (a duplicate, an asset made some other way), the name gets the next id. The registry file is written, and the asset must be saved too.
+- **Retire Id.** The other button: the name leaves the registry and its id goes on the retired list for good, and the asset has no id. The asset is not deleted, but it is not valid until it is deleted or given a new id, so the check below finds it.
+- **Check.** `-run=DFSimCheckContent [-Path=/DFSim/Base]` checks every content asset of the project and its plugins as saving it does (numbers, id against the registry, a pack by compiling it), lists what is wrong and exits with 1 if anything is. An asset in no pack is checked too.
+
+```bash
+UnrealEditor-Cmd.exe <project>.uproject -run=DFSimCheckContent -unattended -nullrhi -nosplash
+```
+
+The registry is written without a source control checkout, so a registry that is read-only is refused with its path.
+
 ## Validation
 
 - Each asset checks its own numbers (ranges, a recipe with 0 to 4 inputs and 1 to 4 outputs, every line with an item and an amount, no item twice on a side) and its id against the registry; these are `IsDataValid` of the assets, which Unreal runs when an asset is saved and in a data validation pass.
 - The pack's validation is its compilation: whatever `Compile` refuses (a duplicate id, an item a recipe uses that is not in the pack, an empty entry, a table that fails `FContent::Validate`) is reported on the pack.
 - A game does the same when it loads: a pack that does not compile is refused with the reason in the log.
+- **Cooking checks too.** Each asset is checked as it is saved for a cook, and what is wrong is logged as an error (`Content is not valid, <asset>: <reason>`), which makes the cook fail: a pack that disagrees with its registry does not get into a build.
 
 ## The base game
 
@@ -69,11 +85,16 @@ UnrealEditor-Cmd.exe <project>.uproject -run=DFSimCreateBaseContent -unattended 
 
 ## Not built yet
 
-- Editor tools: allocating an id from the registry, a details panel that shows the stacks a recipe gives, a duplicate action, the registry check as part of a cook.
+- Editor tools beyond the above: a details panel that shows the stacks a recipe gives, a duplicate action that gives the copy a new id, making a registry for a new folder, a check of a pack's registry for entries no asset uses.
 - Several packs: kinds are 16-bit ids, so mods wait for the wider ids with a pack id that [Structure definitions](structure-definitions.md#defining-a-kind) describes. Compiling takes one pack today.
 - The art beyond the mesh and the material: the icons and display names are not used by anything but the on-screen help, there is no ghost preview of a structure, and a mesh that is not the size of a tile is not scaled to fit. The base assets have no meshes yet, so the base game is still drawn as colored blocks.
 - A binary bake of the table, and migrations for saves from an older release.
-- Packaging: the base pack is loaded by path, which nothing references, so a packaged game has to cook it: add `/DFSim/Base` to the project's directories to always cook.
+- Packaging needs a project setting: the base pack is loaded by path, which nothing references, so the project that packages the game has to cook it. Its `Config/DefaultGame.ini` has
+  ```ini
+  [/Script/UnrealEd.ProjectPackagingSettings]
+  +DirectoriesToAlwaysCook=(Path="/DFSim/Base")
+  ```
+  (a cook was run with it: the pack and its assets are cooked, and a registry that disagrees fails the cook). The plugin cannot set it for the project.
 
 ## Tests
 
