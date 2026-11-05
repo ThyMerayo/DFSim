@@ -11,18 +11,19 @@
 
 class UCameraComponent;
 class UCanvas;
+class UDFSimContentPack;
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UDFSimSubsystem;
 
-// Draws the factory of the world's running session from above, with the engine's basic cubes: one instanced mesh per
-// layer of DFSimView::FFactoryScene, rebuilt whenever the simulation has run a tick. It only reads the simulation, so
-// what it shows can never change what is simulated. Place one in the level, or spawn it; it makes itself the local
-// player's view.
+// Draws the factory of the world's running session from above: one instanced mesh for the ground, the ore and the arrows, one for each kind of structure and one
+// for each kind of item of the session's content, rebuilt whenever the simulation has run a tick. A kind is drawn with the mesh and the material of its structure
+// asset in the base pack (matched by id), and as a colored block of the engine's basic cube when the asset has none. It only reads the simulation, so what it
+// shows can never change what is simulated. Place one in the level, or spawn it; it makes itself the local player's view.
 //
-// It is also where the local player builds: the mouse picks a tile, the left button places the selected building (1 to
-// 5 pick belt, miner, furnace, chest or assembler, R turns it), the right button takes down what stands there. Each click is only
-// queued as a command for the session, so it happens on every peer at the same tick, or not at all.
+// It is also where the local player builds: the mouse picks a tile, the left button places the selected structure (1 to 9 pick the first nine kinds, which are
+// belt, miner, furnace, chest and assembler in the base game; R turns it), the right button takes down what stands there. Each click is only queued as a command
+// for the session, so it happens on every peer at the same tick, or not at all.
 UCLASS()
 class DFSIMFACTORYRUNTIME_API ADFSimFactoryView : public AActor
 {
@@ -42,7 +43,7 @@ public:
 	void HoverAt(int32 X, int32 Y);
 
 private:
-	void SetUp();
+	void SetUp(const DFSim::FFactorySimulation& Factory);
 
 	// Frames the grid in the window as it is now
 	void Fit();
@@ -62,8 +63,24 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UCameraComponent> Camera;
 
+	// The ground, the ore and the arrows, by DFSimView::ELayer
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> LayerMeshes;
+
+	// One for each kind of structure and each kind of item, by runtime index (entry 0 is empty)
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> KindMeshes;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> ItemMeshes;
+
+	// Keeps the assets of the pack loaded
+	UPROPERTY(Transient)
+	TObjectPtr<UDFSimContentPack> Pack;
+
+	// How each kind is drawn and what it is called, by runtime index
+	TArray<DFSimView::FKindLook> Looks;
+	TArray<FString> KindNames;
 
 	// The marks that show who built what, one mesh per player color
 	UPROPERTY(Transient)
@@ -79,7 +96,8 @@ private:
 	int32 HoverX = 0;
 	int32 HoverY = 0;
 
-	DFSim::EBuilding Selected = DFSim::EBuilding::Belt;
+	// The runtime index of the kind the player builds
+	DFSim::KindIndex Selected = 1;
 	DFSim::EDirection Heading = DFSim::EDirection::East;
 
 	bool bSetUp = false;

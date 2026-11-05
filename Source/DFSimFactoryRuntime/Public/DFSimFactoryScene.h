@@ -6,27 +6,48 @@
 
 #include "Factory/FactorySimulation.h"
 
-// What the factory looks like, as plain data: for each layer, the transforms of the unit cubes (100 units a side,
-// centered) that draw it. Building it from the simulation, a function of the state alone, is separate from putting it
-// on screen so it can be tested without rendering, and drawing never touches the simulation.
+// What the factory looks like, as plain data: the transforms of what draws it, for the terrain, for each kind of structure, for each kind of item and for the
+// marks of the players. Building it from the simulation, a function of the state alone, is separate from putting it on screen so it can be tested without
+// rendering, and drawing never touches the simulation.
+//
+// Nothing here knows the base game: a structure is drawn by its kind, whatever kinds the content has. How a kind looks is a FKindLook, which the view fills in
+// from the art of the kind's asset; a kind without art is drawn as a block.
 namespace DFSimView
 {
+	// What is drawn apart from the structures and the items
 	enum class ELayer : uint8
 	{
 		Ground,
 		Ore,
-		Belt,
-		// A small block on the belt's front half, to show which way it runs
+		// A small block on the front half of what hands items on, to show which way it faces
 		Arrow,
-		Miner,
-		Furnace,
-		Chest,
-		Assembler,
-		OreItem,
-		PlateItem,
-		GearItem,
 		Count
 	};
+
+	// How one kind of structure is drawn. With no mesh it is a block, a box of Width of a tile, Thickness of a tile high, its middle Center percent of a tile above
+	// the ground; with a mesh it is the mesh, which is made to the size of a tile (100 units) and placed at the middle of the tile on the ground, turned to face the
+	// way the structure faces. Top is how high it reaches, in percent of a tile, which is where the arrow and the items go.
+	struct FKindLook
+	{
+		bool bBlock = true;
+		float Width = 0.9f;
+		float Thickness = 0.8f;
+		float Center = 40.0f;
+		float Top = 80.0f;
+
+		// A block that grows as the structure fills, full at a hundred items, which is how a store shows how much it holds
+		bool bFills = false;
+
+		// Whether it hands items on, and so has an arrow
+		bool bArrow = false;
+
+		// Whether it carries the item it holds in plain sight, as a belt does
+		bool bShowsItem = false;
+	};
+
+	// The looks of the kinds of a content, one for each, indexed by the runtime index of the kind (entry 0 is for no kind). They are blocks, as they always were
+	// for the base game's kinds and in a generic shape for any other; whether a kind has an arrow and shows its item follows from its machine
+	[[nodiscard]] DFSIMFACTORYRUNTIME_API TArray<FKindLook> MakeKindLooks(const DFSim::FContent& Content);
 
 	// Players are told apart by the color of a small block on their buildings; this many colors, then they repeat
 	constexpr int32 MaxOwners = 8;
@@ -35,10 +56,20 @@ namespace DFSimView
 	{
 		TArray<FTransform> Layers[static_cast<int32>(ELayer::Count)];
 
+		// For each kind of structure, by the runtime index of the kind, where each one stands (a block's transform includes its size)
+		TArray<TArray<FTransform>> Kinds;
+
+		// For each kind of item, by the runtime index of the item, the blocks that show it
+		TArray<TArray<FTransform>> Items;
+
 		// For each owner (modulo MaxOwners), the marks on the buildings that player built
 		TArray<FTransform> Owners[MaxOwners];
 
 		[[nodiscard]] const TArray<FTransform>& Get(ELayer Layer) const { return Layers[static_cast<int32>(Layer)]; }
+
+		// Where the structures of a kind stand, empty for a number that is no kind
+		[[nodiscard]] const TArray<FTransform>& GetKind(uint32 Kind) const;
+		[[nodiscard]] const TArray<FTransform>& GetItem(uint32 Item) const;
 	};
 
 	// Where the middle of a tile is: columns run along X and rows along Y, so the grid reads as the simulation's
@@ -50,5 +81,7 @@ namespace DFSimView
 	// Which way a building faces, as a step on the grid: East is +X, North is up the screen (-Y)
 	[[nodiscard]] DFSIMFACTORYRUNTIME_API FVector2D Facing(uint8 Direction);
 
+	// Builds the scene of a simulation with the given looks, one for each kind (see MakeKindLooks), or with the default looks of its content
+	DFSIMFACTORYRUNTIME_API void BuildFactoryScene(const DFSim::FFactorySimulation& Sim, float TileSize, TConstArrayView<FKindLook> Looks, FFactoryScene& Out);
 	DFSIMFACTORYRUNTIME_API void BuildFactoryScene(const DFSim::FFactorySimulation& Sim, float TileSize, FFactoryScene& Out);
 } // namespace DFSimView

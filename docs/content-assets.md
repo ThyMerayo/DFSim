@@ -55,18 +55,23 @@ The assets were first made by a commandlet, which also checks that what it made 
 UnrealEditor-Cmd.exe <project>.uproject -run=DFSimCreateBaseContent -unattended -nullrhi -nosplash
 ```
 
+## What the view draws
+
+`ADFSimFactoryView` draws one instanced mesh for each kind of structure and each kind of item of the running content (see [Viewing and building](factory-view.md)). The structure asset with the kind's id gives the `Mesh` and the `Material`; with no mesh the kind is a colored block. The art is not hashed and the simulation never reads it, so changing a mesh changes nothing that is simulated.
+
 ## Adding a structure
 
 1. Add the name and a new id to the pack's `Registry.json` (the next id is one past the highest ever given, retired ones included).
 2. Make the structure asset (and the recipe and items it needs) in the pack's folder, named `DA_<name>` as in the registry, and fill in its machine.
 3. Add the new assets to the pack.
-4. Save: the validation says what is wrong. Nothing else in the simulation changes; a kind with a new mechanic needs a new component, which is code.
+4. Optionally give it a `Mesh` and a `Material` (a mesh the size of a tile, its origin on the floor in the middle); without them it is drawn as a block. The digit keys pick the first nine kinds in order of id.
+5. Save: the validation says what is wrong. Nothing else in the simulation changes; a kind with a new mechanic needs a new component, which is code.
 
 ## Not built yet
 
 - Editor tools: allocating an id from the registry, a details panel that shows the stacks a recipe gives, a duplicate action, the registry check as part of a cook.
 - Several packs: kinds are 16-bit ids, so mods wait for the wider ids with a pack id that [Structure definitions](structure-definitions.md#defining-a-kind) describes. Compiling takes one pack today.
-- The view reads the art of each kind: it draws coloured blocks for now, and the mesh and material of a structure asset are not used yet.
+- The art beyond the mesh and the material: the icons and display names are not used by anything but the on-screen help, there is no ghost preview of a structure, and a mesh that is not the size of a tile is not scaled to fit. The base assets have no meshes yet, so the base game is still drawn as colored blocks.
 - A binary bake of the table, and migrations for saves from an older release.
 - Packaging: the base pack is loaded by path, which nothing references, so a packaged game has to cook it: add `/DFSim/Base` to the project's directories to always cook.
 

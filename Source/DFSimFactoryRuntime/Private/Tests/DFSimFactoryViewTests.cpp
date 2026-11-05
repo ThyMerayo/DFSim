@@ -25,6 +25,10 @@ bool FDFSimFactorySceneTest::RunTest(const FString& Parameters)
 		return Command;
 	};
 
+	// The runtime indices of the base game's kinds and items
+	const auto Kind = [](EBuilding Building) { return static_cast<uint32>(Building); };
+	const auto Item = [](EItem Item) { return static_cast<uint32>(Item); };
+
 	FFactorySimulation Sim(1);
 	FFactoryScene Empty;
 	BuildFactoryScene(Sim, 100.0f, Empty);
@@ -35,8 +39,8 @@ bool FDFSimFactorySceneTest::RunTest(const FString& Parameters)
 	}
 	TestEqual(TEXT("A slab of ground for every tile"), Empty.Get(ELayer::Ground).Num(), FFactorySimulation::TileCount);
 	TestEqual(TEXT("A slab of ore for every ore tile"), Empty.Get(ELayer::Ore).Num(), OreTiles);
-	TestEqual(TEXT("No belts yet"), Empty.Get(ELayer::Belt).Num(), 0);
-	TestEqual(TEXT("No items"), Empty.Get(ELayer::OreItem).Num() + Empty.Get(ELayer::PlateItem).Num(), 0);
+	TestEqual(TEXT("No belts yet"), Empty.GetKind(Kind(EBuilding::Belt)).Num(), 0);
+	TestEqual(TEXT("No items"), Empty.GetItem(Item(EItem::Ore)).Num() + Empty.GetItem(Item(EItem::Plate)).Num(), 0);
 	TestTrue(TEXT("The first slab is at the first tile's center"), Empty.Get(ELayer::Ground)[0].GetLocation().Equals(FVector(50.0, 50.0, 2.0), 0.01));
 
 	// A belt facing north in column 5, row 5, with an ore on it, and a belt facing east with a plate
@@ -48,12 +52,12 @@ bool FDFSimFactorySceneTest::RunTest(const FString& Parameters)
 
 	FFactoryScene Scene;
 	BuildFactoryScene(Sim, 100.0f, Scene);
-	TestEqual(TEXT("Two belts"), Scene.Get(ELayer::Belt).Num(), 2);
+	TestEqual(TEXT("Two belts"), Scene.GetKind(Kind(EBuilding::Belt)).Num(), 2);
 	TestEqual(TEXT("An arrow for each belt and the furnace"), Scene.Get(ELayer::Arrow).Num(), 3);
-	TestEqual(TEXT("A furnace"), Scene.Get(ELayer::Furnace).Num(), 1);
-	TestEqual(TEXT("A chest"), Scene.Get(ELayer::Chest).Num(), 1);
-	TestEqual(TEXT("An ore item"), Scene.Get(ELayer::OreItem).Num(), 1);
-	TestEqual(TEXT("A plate item"), Scene.Get(ELayer::PlateItem).Num(), 1);
+	TestEqual(TEXT("A furnace"), Scene.GetKind(Kind(EBuilding::Furnace)).Num(), 1);
+	TestEqual(TEXT("A chest"), Scene.GetKind(Kind(EBuilding::Chest)).Num(), 1);
+	TestEqual(TEXT("An ore item"), Scene.GetItem(Item(EItem::Ore)).Num(), 1);
+	TestEqual(TEXT("A plate item"), Scene.GetItem(Item(EItem::Plate)).Num(), 1);
 
 	// Arrows sit a third of a tile ahead of the belt's middle: north is up the screen, east to the right
 	const FVector NorthArrow = Scene.Get(ELayer::Arrow)[0].GetLocation();
@@ -62,13 +66,13 @@ bool FDFSimFactorySceneTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("East arrow"), FVector2D(EastArrow.X, EastArrow.Y).Equals(FVector2D(680.0, 550.0), 0.01));
 	const FVector SouthArrow = Scene.Get(ELayer::Arrow)[2].GetLocation();
 	TestTrue(TEXT("South arrow"), FVector2D(SouthArrow.X, SouthArrow.Y).Equals(FVector2D(850.0, 880.0), 0.01));
-	TestTrue(TEXT("The ore item is on its belt"), FVector2D(Scene.Get(ELayer::OreItem)[0].GetLocation()).Equals(FVector2D(550.0, 550.0), 0.01));
+	TestTrue(TEXT("The ore item is on its belt"), FVector2D(Scene.GetItem(Item(EItem::Ore))[0].GetLocation()).Equals(FVector2D(550.0, 550.0), 0.01));
 
 	// Everything scales with the tile size, and the same state gives the same scene
 	FFactoryScene Big;
 	BuildFactoryScene(Sim, 200.0f, Big);
-	TestTrue(TEXT("Twice the tiles, twice the distance"), Big.Get(ELayer::Furnace)[0].GetLocation().X > 1.99 * Scene.Get(ELayer::Furnace)[0].GetLocation().X);
-	TestTrue(TEXT("And twice the size"), Big.Get(ELayer::Furnace)[0].GetScale3D().X > 1.99 * Scene.Get(ELayer::Furnace)[0].GetScale3D().X);
+	TestTrue(TEXT("Twice the tiles, twice the distance"), Big.GetKind(Kind(EBuilding::Furnace))[0].GetLocation().X > 1.99 * Scene.GetKind(Kind(EBuilding::Furnace))[0].GetLocation().X);
+	TestTrue(TEXT("And twice the size"), Big.GetKind(Kind(EBuilding::Furnace))[0].GetScale3D().X > 1.99 * Scene.GetKind(Kind(EBuilding::Furnace))[0].GetScale3D().X);
 	FFactoryScene Again;
 	BuildFactoryScene(Sim, 100.0f, Again);
 	bool bSame = true;
@@ -79,6 +83,10 @@ bool FDFSimFactorySceneTest::RunTest(const FString& Parameters)
 		{
 			bSame &= Again.Layers[Layer][Index].Equals(Scene.Layers[Layer][Index], 0.0f);
 		}
+	}
+	for (int32 Index = 1; Index < Scene.Kinds.Num(); ++Index)
+	{
+		bSame &= Again.GetKind(static_cast<uint32>(Index)).Num() == Scene.GetKind(static_cast<uint32>(Index)).Num();
 	}
 	TestTrue(TEXT("The same scene again"), bSame);
 
@@ -93,8 +101,8 @@ bool FDFSimFactorySceneTest::RunTest(const FString& Parameters)
 	Sim.Step(Remove, 1);
 	FFactoryScene After;
 	BuildFactoryScene(Sim, 100.0f, After);
-	TestEqual(TEXT("One belt left"), After.Get(ELayer::Belt).Num(), 1);
-	TestEqual(TEXT("And its ore went with the other"), After.Get(ELayer::OreItem).Num(), 0);
+	TestEqual(TEXT("One belt left"), After.GetKind(Kind(EBuilding::Belt)).Num(), 1);
+	TestEqual(TEXT("And its ore went with the other"), After.GetItem(Item(EItem::Ore)).Num(), 0);
 
 	// An assembler is a layer of its own with an arrow, and a gear on a belt is drawn as one
 	{
@@ -104,10 +112,41 @@ bool FDFSimFactorySceneTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("A gear on a belt"), Gears.Inject(5, 5, static_cast<uint32>(EItem::Gear)));
 		FFactoryScene GearScene;
 		BuildFactoryScene(Gears, 100.0f, GearScene);
-		TestEqual(TEXT("An assembler"), GearScene.Get(ELayer::Assembler).Num(), 1);
+		TestEqual(TEXT("An assembler"), GearScene.GetKind(Kind(EBuilding::Assembler)).Num(), 1);
 		TestEqual(TEXT("An arrow for the belt and the assembler"), GearScene.Get(ELayer::Arrow).Num(), 2);
-		TestEqual(TEXT("A gear item"), GearScene.Get(ELayer::GearItem).Num(), 1);
-		TestEqual(TEXT("And no other item"), GearScene.Get(ELayer::OreItem).Num() + GearScene.Get(ELayer::PlateItem).Num(), 0);
+		TestEqual(TEXT("A gear item"), GearScene.GetItem(Item(EItem::Gear)).Num(), 1);
+		TestEqual(TEXT("And no other item"), GearScene.GetItem(Item(EItem::Ore)).Num() + GearScene.GetItem(Item(EItem::Plate)).Num(), 0);
+	}
+
+	// A kind with a mesh is drawn as the mesh, at the size of a tile on the ground and turned the way the structure faces, and its arrow and its items go on top of
+	// it, wherever its top is
+	{
+		FFactorySimulation Meshes(1);
+		const FCommand Builds[] = { Place(5, 5, EBuilding::Belt, EDirection::North), Place(6, 5, EBuilding::Belt, EDirection::West), Place(8, 8, EBuilding::Furnace, EDirection::East) };
+		Meshes.Step(Builds, UE_ARRAY_COUNT(Builds));
+		TestTrue(TEXT("An ore on the first belt"), Meshes.Inject(5, 5, Item(EItem::Ore)));
+
+		TArray<FKindLook> Looks = MakeKindLooks(Meshes.GetContent());
+		TestTrue(TEXT("The belt arrow follows from its machine, a store has none"), Looks[Kind(EBuilding::Belt)].bArrow && !Looks[Kind(EBuilding::Chest)].bArrow);
+		TestTrue(TEXT("Only what hands on without working a recipe shows its item"), Looks[Kind(EBuilding::Belt)].bShowsItem && !Looks[Kind(EBuilding::Furnace)].bShowsItem);
+		TestTrue(TEXT("A chest fills"), Looks[Kind(EBuilding::Chest)].bFills);
+		Looks[Kind(EBuilding::Belt)].bBlock = false;
+		Looks[Kind(EBuilding::Belt)].Top = 20.0f;
+
+		FFactoryScene MeshScene;
+		BuildFactoryScene(Meshes, 200.0f, Looks, MeshScene);
+		TestEqual(TEXT("Two belts"), MeshScene.GetKind(Kind(EBuilding::Belt)).Num(), 2);
+		const FTransform& North = MeshScene.GetKind(Kind(EBuilding::Belt))[0];
+		TestTrue(TEXT("On the ground in the middle of its tile"), North.GetLocation().Equals(FVector(1100.0, 1100.0, 0.0), 0.01));
+		TestTrue(TEXT("At the size of a tile, which is twice the mesh here"), North.GetScale3D().Equals(FVector(2.0), 0.01));
+		TestTrue(TEXT("North is up the screen, a quarter turn the other way from south"), FMath::IsNearlyEqual(FRotator(North.GetRotation()).Yaw, -90.0f, 0.01f));
+		TestTrue(TEXT("Facing west is half a turn"), FMath::IsNearlyEqual(FMath::Abs(FRotator(MeshScene.GetKind(Kind(EBuilding::Belt))[1].GetRotation()).Yaw), 180.0f, 0.01f));
+		TestTrue(TEXT("The item follows the top: 20 percent of 200 is 40 units, and the item is 13 percent of a tile above it"),
+			FMath::IsNearlyEqual(static_cast<float>(MeshScene.GetItem(Item(EItem::Ore))[0].GetLocation().Z), 40.0f + 26.0f, 0.01f));
+		TestTrue(TEXT("The arrow is just above the top"), FMath::IsNearlyEqual(static_cast<float>(MeshScene.Get(ELayer::Arrow)[0].GetLocation().Z), 40.0f + 4.0f, 0.01f));
+		TestEqual(TEXT("Blocks of the other kinds are still drawn as blocks"), MeshScene.GetKind(Kind(EBuilding::Furnace)).Num(), 1);
+		TestTrue(TEXT("A furnace is a box, not at scale one"), MeshScene.GetKind(Kind(EBuilding::Furnace))[0].GetScale3D().Equals(FVector(1.8, 1.8, 1.6), 0.01));
+		TestEqual(TEXT("A number that is no kind has nothing"), MeshScene.GetKind(99).Num(), 0);
 	}
 	return true;
 }

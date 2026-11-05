@@ -11,18 +11,19 @@ Drawing the running factory and letting the local player build in it. Everything
 
 ### The view actor
 
-`ADFSimFactoryView` (`DFSimFactoryView.h`) draws the running session's factory from above with the engine's basic cubes, one instanced mesh per layer:
+`ADFSimFactoryView` (`DFSimFactoryView.h`) draws the running session's factory from above, with one instanced mesh for each of these:
 
-- ground and ore;
-- belts, with an arrow on each building showing which way it faces;
-- miners, furnaces, assemblers and chests (taller as they fill);
-- the ore, plates and gears travelling on belts.
+- the ground, the ore, and the arrows that show which way what hands items on faces;
+- each **kind of structure** of the session's content, whatever kinds it has;
+- each **kind of item**, drawn as a small block on a belt.
+
+A kind is drawn with the mesh and the material of its structure asset in the base pack (matched by id, see [Authoring content](content-assets.md)). A structure asset without a mesh is drawn as a colored block of the engine's cube, as the base game's kinds are: the base assets have no mesh. A mesh is made to the size of a tile (100 units, with its origin on the floor at the middle of the tile) and is turned to face the way the structure faces; its arrow and its items go on top, at its highest point. A store drawn as a block grows as it fills.
 
 It spawns or sits in a level and makes itself the local player's view with an orthographic top-down camera. It brings its own lights and fixed exposure for levels that have none, and redraws whenever the simulation has run a tick. It only reads the simulation (`GetSimulation()`), never writes it, so what is on screen can never change what is simulated.
 
 ### The scene
 
-What is drawn is worked out separately from drawing. `DFSimView::BuildFactoryScene` (`DFSimFactoryScene.h`) turns the simulation into plain transforms per layer, a function of the state alone, so it is tested without rendering (`DFSim.FactoryRuntime.View.Scene`: counts per layer, arrow directions, item positions, tile-size scaling, removal). Columns run along +X and rows along +Y, so north (-Y) is up the screen.
+What is drawn is worked out separately from drawing. `DFSimView::BuildFactoryScene` (`DFSimFactoryScene.h`) turns the simulation into plain transforms for the layers, for each kind of structure and for each kind of item, a function of the state alone, so it is tested without rendering (`DFSim.FactoryRuntime.View.Scene`: counts per kind, arrow directions, item positions, tile-size scaling, removal, a kind drawn as a mesh). How each kind looks is an `FKindLook`, one for each kind of the content (`MakeKindLooks`): the view starts from the block that suits the kind and replaces it with the asset's mesh where there is one. Nothing in the scene names a base game kind except the blocks the base kinds are drawn as. Columns run along +X and rows along +Y, so north (-Y) is up the screen.
 
 ### Owners and status
 
@@ -44,7 +45,7 @@ That hosts the factory smoke game alone and draws it. Add `-DFSimShot=<file.png>
 The same actor is where the local player builds.
 
 - **Picking.** The mouse picks a tile: a yellow frame with a block on the side the building would face follows it.
-- **Choosing.** **1** to **5** select belt, miner, furnace, chest or assembler, and **R** turns the selection a quarter clockwise. The selection is shown at the top of the screen.
+- **Choosing.** **1** to **9** select the first nine kinds of the content (belt, miner, furnace, chest and assembler in the base game, named after their assets), and **R** turns the selection a quarter clockwise. The selection is shown at the top of the screen.
 - **Acting.** The left button places the selection and the right button takes down what stands on the tile.
 - **Nothing changes at once.** A click is only queued with `UDFSimSubsystem::QueueCommand` as a `Place` or `Remove` command. Nothing changes until the lockstep layer runs it on every peer at the same tick, so a click on a tile someone else just built is refused alike everywhere.
 
