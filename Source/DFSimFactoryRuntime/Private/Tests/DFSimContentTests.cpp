@@ -1,0 +1,307 @@
+// Copyright Diego Merayo Merayo. All Rights Reserved
+
+#include "Misc/AutomationTest.h"
+#include "UObject/Package.h"
+#include "UObject/StrongObjectPtr.h"
+
+#include "DFSimContentAssets.h"
+#include "DFSimContentCompiler.h"
+#include "DFSimContentRegistry.h"
+#include "Factory/FactorySimulation.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+#if WITH_EDITOR
+#include "Misc/DataValidation.h"
+#include "Misc/Paths.h"
+#endif
+
+#define DFSIM_CONTENT_TEST_FLAGS (EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentBaseTest, "DFSim.FactoryRuntime.Content.Base", DFSIM_CONTENT_TEST_FLAGS)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentCompileTest, "DFSim.FactoryRuntime.Content.Compile", DFSIM_CONTENT_TEST_FLAGS)
+#if WITH_EDITOR
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentRegistryTest, "DFSim.FactoryRuntime.Content.Registry", DFSIM_CONTENT_TEST_FLAGS)
+#endif
+
+namespace
+{
+	// Assets that are not saved anywhere, kept alive until the maker goes
+	struct FAssetMaker
+	{
+		TArray<TStrongObjectPtr<UObject>> Keep;
+
+		template <typename T> T* Make()
+		{
+			T* Asset = NewObject<T>(GetTransientPackage());
+			Keep.Add(TStrongObjectPtr<UObject>(Asset));
+			return Asset;
+		}
+
+		UDFSimItemDef* Item(int32 Id, int32 StackSize = 100)
+		{
+			UDFSimItemDef* Asset = Make<UDFSimItemDef>();
+			Asset->Id = Id;
+			Asset->StackSize = StackSize;
+			return Asset;
+		}
+
+		UDFSimRecipeDef* Recipe(int32 Ticks, UDFSimItemDef* In, int32 InAmount, UDFSimItemDef* Out, int32 OutAmount)
+		{
+			UDFSimRecipeDef* Asset = Make<UDFSimRecipeDef>();
+			Asset->Ticks = Ticks;
+			if (In != nullptr)
+			{
+				FDFSimRecipeLine& Line = Asset->Inputs.AddDefaulted_GetRef();
+				Line.Item = In;
+				Line.Amount = InAmount;
+			}
+			FDFSimRecipeLine& Line = Asset->Outputs.AddDefaulted_GetRef();
+			Line.Item = Out;
+			Line.Amount = OutAmount;
+			return Asset;
+		}
+
+		UDFSimStructureDef* Structure(int32 Id, UDFSimRecipeDef* Recipe, int32 InputSlots = 1, int32 HandOn = 4)
+		{
+			UDFSimStructureDef* Asset = Make<UDFSimStructureDef>();
+			Asset->Id = Id;
+			Asset->Machine.Recipe = Recipe;
+			Asset->Machine.InputSlots = InputSlots;
+			Asset->Machine.HandOnInterval = HandOn;
+			return Asset;
+		}
+
+		UDFSimContentPack* Pack(const TArray<UDFSimItemDef*>& Items, const TArray<UDFSimStructureDef*>& Structures)
+		{
+			UDFSimContentPack* Asset = Make<UDFSimContentPack>();
+			for (UDFSimItemDef* Item : Items)
+			{
+				Asset->Items.Add(Item);
+			}
+			for (UDFSimStructureDef* Structure : Structures)
+			{
+				Asset->Structures.Add(Structure);
+			}
+			return Asset;
+		}
+	};
+} // namespace
+
+bool FDFSimContentBaseTest::RunTest(const FString& Parameters)
+{
+	using namespace DFSim;
+
+	// The base game's assets compile to the very table the built-in base content is, so the two cannot drift apart
+	const UDFSimContentPack* Pack = LoadObject<UDFSimContentPack>(nullptr, DFSimContent::BasePackPath);
+	TestNotNull(TEXT("The base pack loads"), Pack);
+	if (Pack == nullptr)
+	{
+		return false;
+	}
+	FContent Compiled;
+	FString Error;
+	TestTrue(*FString::Printf(TEXT("The base pack compiles (%s)"), *Error), DFSimContent::Compile(*Pack, Compiled, Error));
+	const FContent Built = FContent::MakeBase();
+	TestTrue(TEXT("It is valid"), Compiled.Validate() == EContentError::None);
+	TestEqual(TEXT("Five kinds"), Compiled.Num(), Built.Num());
+	TestEqual(TEXT("Three items"), Compiled.NumItems(), Built.NumItems());
+	TestEqual(TEXT("The same hash as the built-in content"), Compiled.Hash(), Built.Hash());
+	TestEqual(TEXT("And that is what the game uses"), DFSimContent::GetBaseContent().Hash(), Built.Hash());
+
+	// The kinds are where the names of the base content say they are
+	for (int32 Index = 0; Index < Built.Num(); ++Index)
+	{
+		TestEqual(*FString::Printf(TEXT("Kind %d has the same id"), Index + 1), static_cast<int32>(Compiled.GetDef(static_cast<uint32>(Index) + 1).Id),
+			static_cast<int32>(Built.GetDef(static_cast<uint32>(Index) + 1).Id));
+	}
+
+	// And a game on it plays the same as one on the built-in content
+	FFactorySimulation FromAssets(7, Compiled);
+	FFactorySimulation FromCode(7, Built);
+	TestEqual(TEXT("A world made from them has the same hash"), FromAssets.Hash(), FromCode.Hash());
+	return true;
+}
+
+bool FDFSimContentCompileTest::RunTest(const FString& Parameters)
+{
+	using namespace DFSim;
+
+	// A pack of two items, a recipe and three structures, listed in no order
+	{
+		FAssetMaker Maker;
+		UDFSimItemDef* Ore = Maker.Item(7, 50);
+		UDFSimItemDef* Bar = Maker.Item(3);
+		UDFSimRecipeDef* Smelt = Maker.Recipe(10, Ore, 2, Bar, 1);
+		UDFSimStructureDef* Furnace = Maker.Structure(20, Smelt);
+		UDFSimStructureDef* Furnace2 = Maker.Structure(9, Smelt, 1, 2);
+		UDFSimStructureDef* Chest = Maker.Structure(5, nullptr, 8, 0);
+		const UDFSimContentPack* Pack = Maker.Pack({ Ore, Bar }, { Furnace, Furnace2, Chest });
+
+		FContent Content;
+		FString Error;
+		TestTrue(*FString::Printf(TEXT("It compiles (%s)"), *Error), DFSimContent::Compile(*Pack, Content, Error));
+		TestEqual(TEXT("Three kinds"), Content.Num(), 3);
+		TestEqual(TEXT("Two items"), Content.NumItems(), 2);
+		TestEqual(TEXT("Items are in the order of their ids: the bar first"), static_cast<int32>(Content.GetItem(1).Id), 3);
+		TestEqual(TEXT("Then the ore"), static_cast<int32>(Content.GetItem(2).Id), 7);
+		TestEqual(TEXT("With its stack size"), static_cast<int32>(Content.GetItem(2).StackSize), 50);
+		TestEqual(TEXT("Kinds too: the chest first"), static_cast<int32>(Content.GetDef(1).Id), 5);
+		TestEqual(TEXT("Then the slower furnace"), static_cast<int32>(Content.GetDef(2).Id), 9);
+		TestEqual(TEXT("Then the other"), static_cast<int32>(Content.GetDef(3).Id), 20);
+		TestTrue(TEXT("The chest has no recipe"), Content.GetRecipe(Content.GetMachine(Content.GetDef(1))) == nullptr);
+		const FRecipe* Recipe = Content.GetRecipe(Content.GetMachine(Content.GetDef(2)));
+		TestNotNull(TEXT("A furnace has one"), Recipe);
+		TestTrue(TEXT("The furnaces share it"), Recipe == Content.GetRecipe(Content.GetMachine(Content.GetDef(3))));
+		if (Recipe != nullptr)
+		{
+			TestEqual(TEXT("Ticks"), static_cast<int32>(Recipe->Ticks), 10);
+			TestEqual(TEXT("It takes the ore, by the runtime index of the ore"), static_cast<int32>(Recipe->Inputs[0].Item), 2);
+			TestEqual(TEXT("Two of it"), static_cast<int32>(Recipe->Inputs[0].Amount), 2);
+			TestEqual(TEXT("And makes the bar"), static_cast<int32>(Recipe->Outputs[0].Item), 1);
+		}
+		TestEqual(TEXT("A recipe's stacks are its lines: one input"), static_cast<int32>(Content.GetMachine(Content.GetDef(2)).InputSlots), 1);
+		TestEqual(TEXT("One output"), static_cast<int32>(Content.GetMachine(Content.GetDef(2)).OutputSlots), 1);
+		TestEqual(TEXT("A chest has the stacks it says"), static_cast<int32>(Content.GetMachine(Content.GetDef(1)).InputSlots), 8);
+		TestTrue(TEXT("A simulation takes it"), FFactorySimulation(1, Content).Hash() != 0);
+
+		// The same assets in another order give the same table
+		const UDFSimContentPack* Reversed = Maker.Pack({ Bar, Ore }, { Chest, Furnace2, Furnace });
+		FContent Again;
+		TestTrue(TEXT("The reversed pack compiles"), DFSimContent::Compile(*Reversed, Again, Error));
+		TestEqual(TEXT("Listing order changes nothing"), Again.Hash(), Content.Hash());
+	}
+
+	// What is refused, and why
+	{
+		FAssetMaker Maker;
+		FContent Content;
+		FString Error;
+
+		UDFSimItemDef* A = Maker.Item(1);
+		UDFSimItemDef* B = Maker.Item(1);
+		UDFSimStructureDef* Chest = Maker.Structure(1, nullptr, 1, 0);
+		TestFalse(TEXT("Two items with one id"), DFSimContent::Compile(*Maker.Pack({ A, B }, { Chest }), Content, Error));
+		TestTrue(TEXT("It says the id"), Error.Contains(TEXT("same id")));
+		TestEqual(TEXT("And nothing is left of the table"), Content.Num(), 0);
+
+		UDFSimStructureDef* Chest2 = Maker.Structure(1, nullptr, 1, 0);
+		TestFalse(TEXT("Two structures with one id"), DFSimContent::Compile(*Maker.Pack({ A }, { Chest, Chest2 }), Content, Error));
+
+		UDFSimItemDef* Zero = Maker.Item(0);
+		TestFalse(TEXT("An id of zero"), DFSimContent::Compile(*Maker.Pack({ Zero }, { Chest }), Content, Error));
+		UDFSimItemDef* Huge = Maker.Item(70000);
+		TestFalse(TEXT("An id past 16 bits"), DFSimContent::Compile(*Maker.Pack({ Huge }, { Chest }), Content, Error));
+		TestFalse(TEXT("A stack of nothing"), DFSimContent::Compile(*Maker.Pack({ Maker.Item(1, 0) }, { Chest }), Content, Error));
+
+		UDFSimItemDef* Ore = Maker.Item(2);
+		UDFSimItemDef* Other = Maker.Item(3);
+		UDFSimStructureDef* Miner = Maker.Structure(2, Maker.Recipe(1, nullptr, 0, Ore, 1));
+		TestFalse(TEXT("A batch of one tick"), DFSimContent::Compile(*Maker.Pack({ Ore }, { Miner }), Content, Error));
+
+		UDFSimStructureDef* Smelter = Maker.Structure(2, Maker.Recipe(5, Other, 1, Ore, 1));
+		TestFalse(TEXT("An item the pack does not have"), DFSimContent::Compile(*Maker.Pack({ Ore }, { Smelter }), Content, Error));
+		TestTrue(TEXT("It names the recipe's trouble"), Error.Contains(TEXT("not in the pack")));
+
+		UDFSimRecipeDef* Empty = Maker.Make<UDFSimRecipeDef>();
+		Empty->Ticks = 5;
+		TestFalse(TEXT("A recipe that makes nothing"), DFSimContent::Compile(*Maker.Pack({ Ore }, { Maker.Structure(2, Empty) }), Content, Error));
+
+		UDFSimRecipeDef* Twice = Maker.Recipe(5, Ore, 1, Ore, 1);
+		const FDFSimRecipeLine Repeated = Twice->Outputs[0];
+		Twice->Outputs.Add(Repeated);
+		TestFalse(TEXT("An item twice on one side"), DFSimContent::Compile(*Maker.Pack({ Ore }, { Maker.Structure(2, Twice) }), Content, Error));
+
+		UDFSimRecipeDef* NoItem = Maker.Recipe(5, nullptr, 0, Ore, 1);
+		NoItem->Outputs[0].Item = nullptr;
+		TestFalse(TEXT("A line without an item"), DFSimContent::Compile(*Maker.Pack({ Ore }, { Maker.Structure(2, NoItem) }), Content, Error));
+
+		UDFSimStructureDef* Idle = Maker.Structure(2, nullptr, 0, 0);
+		TestFalse(TEXT("A structure that holds nothing"), DFSimContent::Compile(*Maker.Pack({ Ore }, { Idle }), Content, Error));
+
+		UDFSimContentPack* Holes = Maker.Pack({ Ore }, { Chest });
+		Holes->Items.Add(nullptr);
+		TestFalse(TEXT("An empty entry in the pack"), DFSimContent::Compile(*Holes, Content, Error));
+		TestFalse(TEXT("A pack without structures"), DFSimContent::Compile(*Maker.Pack({ Ore }, {}), Content, Error));
+	}
+	return true;
+}
+
+#if WITH_EDITOR
+bool FDFSimContentRegistryTest::RunTest(const FString& Parameters)
+{
+	// The base game's registry is the file next to its assets, and every asset of the base pack passes the validation against it
+	FDFSimRegistry Registry;
+	FString Error;
+	TestTrue(*FString::Printf(TEXT("The base registry loads (%s)"), *Error), Registry.Load(FDFSimRegistry::GetBasePath(), Error));
+	const UDFSimContentPack* Pack = LoadObject<UDFSimContentPack>(nullptr, DFSimContent::BasePackPath);
+	TestNotNull(TEXT("The base pack loads"), Pack);
+	if (Pack != nullptr)
+	{
+		FDataValidationContext Context;
+		TestTrue(TEXT("The pack is valid"), Pack->IsDataValid(Context) == EDataValidationResult::Valid);
+		for (const UDFSimItemDef* Item : Pack->Items)
+		{
+			FDataValidationContext ItemContext;
+			TestTrue(*FString::Printf(TEXT("%s is valid"), *Item->GetName()), Item->IsDataValid(ItemContext) == EDataValidationResult::Valid);
+			TestEqual(*FString::Printf(TEXT("%s is in the registry"), *Item->GetName()), Registry.CheckItem(Item->GetFName(), Item->Id), FString());
+		}
+		for (const UDFSimStructureDef* Structure : Pack->Structures)
+		{
+			FDataValidationContext StructureContext;
+			TestTrue(*FString::Printf(TEXT("%s is valid"), *Structure->GetName()), Structure->IsDataValid(StructureContext) == EDataValidationResult::Valid);
+			TestEqual(*FString::Printf(TEXT("%s is in the registry"), *Structure->GetName()), Registry.CheckStructure(Structure->GetFName(), Structure->Id), FString());
+		}
+	}
+
+	// What the registry refuses
+	TestFalse(TEXT("A name that is not there"), Registry.CheckItem(TEXT("Cheese"), 9).IsEmpty());
+	TestFalse(TEXT("A name with another id"), Registry.CheckItem(TEXT("DA_Ore"), 9).IsEmpty());
+	TestFalse(TEXT("A structure with another id"), Registry.CheckStructure(TEXT("DA_Belt"), 2).IsEmpty());
+	TestEqual(TEXT("The next item id"), Registry.NextItemId(), 4);
+	TestEqual(TEXT("The next structure id"), Registry.NextStructureId(), 6);
+
+	// An id given up is never given again, even to the name that had it
+	FDFSimRegistry Retired = Registry;
+	Retired.Items.Remove(TEXT("DA_Gear"));
+	Retired.RetiredItems.Add(3);
+	TestTrue(TEXT("Still consistent"), Retired.Check().IsEmpty());
+	TestFalse(TEXT("The retired id is refused"), Retired.CheckItem(TEXT("DA_Gear"), 3).IsEmpty());
+	TestFalse(TEXT("To any other name too"), Retired.CheckItem(TEXT("DA_Cog"), 3).IsEmpty());
+	TestEqual(TEXT("And the next id is past it"), Retired.NextItemId(), 4);
+
+	FDFSimRegistry Clash = Registry;
+	Clash.Items.Add(TEXT("Cheese"), 1);
+	TestFalse(TEXT("Two names with one id"), Clash.Check().IsEmpty());
+	FDFSimRegistry Both = Registry;
+	Both.RetiredItems.Add(1);
+	TestFalse(TEXT("An id both in use and retired"), Both.Check().IsEmpty());
+	FDFSimRegistry Range = Registry;
+	Range.Items.Add(TEXT("Huge"), 70000);
+	TestFalse(TEXT("An id out of range"), Range.Check().IsEmpty());
+
+	// Saved and read back, the same registry, entries in the order of their ids
+	const FString Path = FPaths::ProjectIntermediateDir() / TEXT("DFSim/RegistryTest/Registry.json");
+	TestTrue(TEXT("It saves"), Retired.Save(Path, Error));
+	FDFSimRegistry Loaded;
+	TestTrue(*FString::Printf(TEXT("And reads back (%s)"), *Error), Loaded.Load(Path, Error));
+	TestEqual(TEXT("The same items"), Loaded.Items.Num(), Retired.Items.Num());
+	TestEqual(TEXT("The same structures"), Loaded.Structures.Num(), Retired.Structures.Num());
+	TestTrue(TEXT("The same retired ids"), Loaded.RetiredItems == Retired.RetiredItems);
+	TestFalse(TEXT("A file that is not there is refused"), Loaded.Load(Path + TEXT(".missing"), Error));
+
+	// An asset not saved anywhere has no registry to check against, and the other checks still apply
+	{
+		FAssetMaker Maker;
+		FDataValidationContext Context;
+		UDFSimItemDef* Good = Maker.Item(5);
+		TestTrue(TEXT("A transient item is valid"), Good->IsDataValid(Context) == EDataValidationResult::Valid);
+		FDataValidationContext BadContext;
+		UDFSimItemDef* Bad = Maker.Item(0);
+		TestTrue(TEXT("Unless its own numbers are wrong"), Bad->IsDataValid(BadContext) == EDataValidationResult::Invalid);
+	}
+	return true;
+}
+#endif
+
+#endif

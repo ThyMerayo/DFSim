@@ -1,0 +1,18 @@
+{
+	"items":
+	{
+		"DA_Ore": 1,
+		"DA_Plate": 2,
+		"DA_Gear": 3
+	},
+	"structures":
+	{
+		"DA_Belt": 1,
+		"DA_Miner": 2,
+		"DA_Furnace": 3,
+		"DA_Chest": 4,
+		"DA_Assembler": 5
+	},
+	"retiredItems": [],
+	"retiredStructures": []
+}

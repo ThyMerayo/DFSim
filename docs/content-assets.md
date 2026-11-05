@@ -1,0 +1,77 @@
+# Authoring content in Unreal
+
+How the factory's items, recipes and structures are made in the editor, as Data Assets, and how they become the table the simulation reads. Back to the [README](../README.md). What a table row means is in [Structure definitions](structure-definitions.md) and [The factory simulation](factory-simulation.md#content).
+
+## The path from asset to simulation
+
+1. **Author.** A designer makes one Data Asset per item, recipe and structure, and a pack asset that lists them.
+2. **Compile.** `DFSimContent::Compile` (`DFSimFactoryRuntime`) turns a pack into a `DFSim::FContent`, the immutable table of ids and integers the simulation takes. It runs `FContent::Validate` on the result.
+3. **Simulate.** The game gives the table to `FFactorySimulation`. Its hash goes into the hash and the saves of the simulation, so peers with different simulation fields do not play together, and the art is not part of it.
+
+The simulation never sees a `UObject`. Compiling is done when the game asks for the content (`DFSimContent::GetBaseContent`, once, then kept), so no new file format is needed.
+
+## The assets
+
+All of them are `UDataAsset`s and none can be subclassed in Blueprint, so a mod is data and carries no logic. Each has a *Simulation* category, which the simulation depends on, and the structures and items an *Art* category, which it does not.
+
+| Asset | Holds |
+| --- | --- |
+| `UDFSimItemDef` | The id, the stack size; a display name and an icon |
+| `UDFSimRecipeDef` | The ticks of a batch, up to four input lines and one to four output lines (an item and an amount each). It has no id: a structure refers to the asset |
+| `UDFSimStructureDef` | The id, whether it needs ore, and its machine: the recipe it works, its input and output limits, the ticks between items handed on; a display name, an icon, a mesh and a material |
+| `UDFSimContentPack` | The items and structures of a set of content: the base game, or a mod |
+
+- **Stacks follow the recipe.** A machine that works a recipe has an input stack for each input line and an output stack for each output line, so nobody types the slot counts; only a machine with no recipe (a belt, a chest) says how many input stacks it has.
+- **Listing is explicit.** A pack names its assets, so the set and its order are the same on every peer; nothing is found by scanning.
+- **The order comes from the ids.** Items and structures are sorted by id, so the runtime index of each is its position, as in the built-in content. A recipe gets a row the first time a structure, taken in order of id, works it, and each structure has a machine row of its own in the same order. The order the assets were loaded or listed in changes nothing (a test lists a pack both ways).
+
+## Ids and the registry
+
+An id is permanent: never reused, never renumbered. It is given by the **registry** of the pack, a `Registry.json` kept in source control in the folder of the pack's assets:
+
+```json
+{ "items": { "DA_Ore": 1 }, "structures": { "DA_Belt": 1 }, "retiredItems": [], "retiredStructures": [] }
+```
+
+- The name is the name of the asset. Every Data Asset is named `DA_<name>` (`DA_Ore`, `DA_Belt`, `DA_BasePack`), so the registry says `DA_Ore`. The asset stores the id too (a game has no registry: the ids are in the assets), and the editor refuses to save an asset whose id is not the registry's: a name that is not in it, another id, or an id that was retired.
+- Giving an id up means moving it to the retired list, which keeps it from being given again, even to the same name. The registry checks itself (ids in range, no two names with one id, no id both in use and retired).
+- The registry of an asset is the nearest `Registry.json` in its folder or above, so a mod has its own.
+
+## Validation
+
+- Each asset checks its own numbers (ranges, a recipe with 0 to 4 inputs and 1 to 4 outputs, every line with an item and an amount, no item twice on a side) and its id against the registry; these are `IsDataValid` of the assets, which Unreal runs when an asset is saved and in a data validation pass.
+- The pack's validation is its compilation: whatever `Compile` refuses (a duplicate id, an item a recipe uses that is not in the pack, an empty entry, a table that fails `FContent::Validate`) is reported on the pack.
+- A game does the same when it loads: a pack that does not compile is refused with the reason in the log.
+
+## The base game
+
+The base game is a pack in the plugin's content, `/DFSim/Base/DA_BasePack`, with its items, recipes and structures in folders next to it and its `Registry.json`. `DFSimContent::GetBaseContent()` compiles it; if the pack cannot be loaded or compiled it logs an error and uses the built-in content, which is the same table, so a game still starts.
+
+`FContent::MakeBase()` stays as the oracle for tests and for `ReplayTool`, which cannot load a `UObject`. A test (`DFSim.FactoryRuntime.Content.Base`) compiles the base assets and requires the same hash as `MakeBase()`, so the two cannot drift apart.
+
+The assets were first made by a commandlet, which also checks that what it made compiles back to the built-in table:
+
+```bash
+UnrealEditor-Cmd.exe <project>.uproject -run=DFSimCreateBaseContent -unattended -nullrhi -nosplash
+```
+
+## Adding a structure
+
+1. Add the name and a new id to the pack's `Registry.json` (the next id is one past the highest ever given, retired ones included).
+2. Make the structure asset (and the recipe and items it needs) in the pack's folder, named `DA_<name>` as in the registry, and fill in its machine.
+3. Add the new assets to the pack.
+4. Save: the validation says what is wrong. Nothing else in the simulation changes; a kind with a new mechanic needs a new component, which is code.
+
+## Not built yet
+
+- Editor tools: allocating an id from the registry, a details panel that shows the stacks a recipe gives, a duplicate action, the registry check as part of a cook.
+- Several packs: kinds are 16-bit ids, so mods wait for the wider ids with a pack id that [Structure definitions](structure-definitions.md#defining-a-kind) describes. Compiling takes one pack today.
+- The view reads the art of each kind: it draws coloured blocks for now, and the mesh and material of a structure asset are not used yet.
+- A binary bake of the table, and migrations for saves from an older release.
+- Packaging: the base pack is loaded by path, which nothing references, so a packaged game has to cook it: add `/DFSim/Base` to the project's directories to always cook.
+
+## Tests
+
+- `DFSim.FactoryRuntime.Content.Base`: the base assets compile to the built-in table (same hash, same ids) and a world made from either has the same hash.
+- `Compile`: ids in order whatever the listing order, a recipe shared by two structures, stacks from the recipe, and every way a pack is refused.
+- `Registry`: the base registry and the base assets agree, every way the registry refuses an id, a save and a load, and the checks of the assets themselves.

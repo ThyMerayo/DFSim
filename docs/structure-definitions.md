@@ -32,7 +32,7 @@ The base content has the belt, miner, furnace, chest and assembler, and the test
 
 - the other components of the menu below;
 - one stack size per item in the base content;
-- packs, the editor asset and the bake;
+- several packs, and the bake to a binary table (one editor asset per item, recipe and structure, and a pack, are built: see [Authoring content in Unreal](content-assets.md));
 - boxes, ports and sockets;
 - tombstones and migrations;
 - the art table and the effects component.
