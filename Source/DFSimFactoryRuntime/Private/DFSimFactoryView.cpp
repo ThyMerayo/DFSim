@@ -16,6 +16,8 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 
+#include "DFSimContentAssets.h"
+#include "DFSimContentCompiler.h"
 #include "DFSimFactoryInput.h"
 #include "DFSimSubsystem.h"
 
@@ -25,16 +27,45 @@ namespace
 	const FLinearColor LayerColors[static_cast<int32>(DFSimView::ELayer::Count)] = {
 		FLinearColor(0.04f, 0.05f, 0.05f), // ground
 		FLinearColor(0.35f, 0.15f, 0.04f), // ore
-		FLinearColor(0.18f, 0.2f, 0.25f), // belt
 		FLinearColor(0.9f, 0.9f, 0.3f), // arrow
+	};
+
+	// The color of a kind of structure that has no art, by runtime index from 1: the base game's belt, miner, furnace, chest and assembler, then others that go round
+	const FLinearColor KindColors[] = {
+		FLinearColor(0.18f, 0.2f, 0.25f), // belt
 		FLinearColor(0.7f, 0.25f, 0.05f), // miner
 		FLinearColor(0.8f, 0.08f, 0.04f), // furnace
 		FLinearColor(0.1f, 0.4f, 0.7f), // chest
 		FLinearColor(0.45f, 0.2f, 0.7f), // assembler
-		FLinearColor(0.8f, 0.4f, 0.1f), // ore item
-		FLinearColor(0.7f, 0.75f, 0.8f), // plate item
-		FLinearColor(0.9f, 0.8f, 0.2f), // gear item
+		FLinearColor(0.1f, 0.5f, 0.2f),
+		FLinearColor(0.6f, 0.5f, 0.1f),
+		FLinearColor(0.5f, 0.15f, 0.35f),
 	};
+
+	// The color of a kind of item, by runtime index from 1: the base game's ore, plate and gear, then others that go round
+	const FLinearColor ItemColors[] = {
+		FLinearColor(0.8f, 0.4f, 0.1f), // ore
+		FLinearColor(0.7f, 0.75f, 0.8f), // plate
+		FLinearColor(0.9f, 0.8f, 0.2f), // gear
+		FLinearColor(0.3f, 0.8f, 0.4f),
+		FLinearColor(0.4f, 0.6f, 0.9f),
+		FLinearColor(0.9f, 0.5f, 0.7f),
+	};
+
+	UInstancedStaticMeshComponent* MakeMeshComponent(AActor& Owner, UStaticMesh* Mesh, UMaterialInterface* Material)
+	{
+		UInstancedStaticMeshComponent* Component = NewObject<UInstancedStaticMeshComponent>(&Owner);
+		Component->SetStaticMesh(Mesh);
+		Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Component->SetCastShadow(false);
+		Component->SetupAttachment(Owner.GetRootComponent());
+		if (Material != nullptr)
+		{
+			Component->SetMaterial(0, Material);
+		}
+		Component->RegisterComponent();
+		return Component;
+	}
 
 	// The color of each player's marks, bright against every layer above
 	const FLinearColor OwnerColors[DFSimView::MaxOwners] = {
@@ -66,42 +97,71 @@ ADFSimFactoryView::ADFSimFactoryView()
 	Camera->PostProcessSettings.AutoExposureMinBrightness = 1.0f;
 	Camera->PostProcessSettings.AutoExposureMaxBrightness = 1.0f;}
 
-void ADFSimFactoryView::SetUp()
+void ADFSimFactoryView::SetUp(const DFSim::FFactorySimulation& Factory)
 {
 	bSetUp = true;
 	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
 	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	const auto Colored = [&](const FLinearColor& Color) -> UMaterialInterface* {
+		if (Base == nullptr)
+		{
+			return nullptr;
+		}
+		UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(Base, this);
+		Material->SetVectorParameterValue(TEXT("Color"), Color);
+		return Material;
+	};
+
 	for (int32 Index = 0; Index < static_cast<int32>(DFSimView::ELayer::Count); ++Index)
 	{
-		UInstancedStaticMeshComponent* Layer = NewObject<UInstancedStaticMeshComponent>(this);
-		Layer->SetStaticMesh(Cube);
-		Layer->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Layer->SetCastShadow(false);
-		Layer->SetupAttachment(GetRootComponent());
-		if (Base != nullptr)
-		{
-			UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(Base, this);
-			Material->SetVectorParameterValue(TEXT("Color"), LayerColors[Index]);
-			Layer->SetMaterial(0, Material);
-		}
-		Layer->RegisterComponent();
-		LayerMeshes.Add(Layer);
+		LayerMeshes.Add(MakeMeshComponent(*this, Cube, Colored(LayerColors[Index])));
 	}
+
+	// The art of each kind: the structure asset of the base pack with the kind's id, which gives a mesh and a material, or nothing, which leaves a colored block
+	const DFSim::FContent& Content = Factory.GetContent();
+	Pack = LoadObject<UDFSimContentPack>(nullptr, DFSimContent::BasePackPath);
+	TMap<int32, const UDFSimStructureDef*> Assets;
+	if (Pack != nullptr)
+	{
+		for (const UDFSimStructureDef* Structure : Pack->Structures)
+		{
+			if (Structure != nullptr)
+			{
+				Assets.Add(Structure->Id, Structure);
+			}
+		}
+	}
+	Looks = DFSimView::MakeKindLooks(Content);
+	KindMeshes.Add(nullptr);
+	KindNames.Add(TEXT("nothing"));
+	for (int32 Kind = 1; Kind <= Content.Num(); ++Kind)
+	{
+		const UDFSimStructureDef* const* Found = Assets.Find(static_cast<int32>(Content.GetDef(static_cast<uint32>(Kind)).Id));
+		const UDFSimStructureDef* Asset = Found != nullptr ? *Found : nullptr;
+		UStaticMesh* Mesh = Asset != nullptr ? Asset->Mesh.LoadSynchronous() : nullptr;
+		UMaterialInterface* Material = Asset != nullptr ? Asset->Material.LoadSynchronous() : nullptr;
+		if (Mesh != nullptr)
+		{
+			// The mesh is made to the size of a tile, so its top is its highest point in percent of a tile
+			Looks[Kind].bBlock = false;
+			Looks[Kind].Top = Mesh->GetBounds().Origin.Z + Mesh->GetBounds().BoxExtent.Z;
+			KindMeshes.Add(MakeMeshComponent(*this, Mesh, Material));
+		}
+		else
+		{
+			KindMeshes.Add(MakeMeshComponent(*this, Cube, Material != nullptr ? Material : Colored(KindColors[(Kind - 1) % UE_ARRAY_COUNT(KindColors)])));
+		}
+		KindNames.Add(Asset != nullptr && !Asset->DisplayName.IsEmpty() ? Asset->DisplayName.ToString().ToLower() : FString::Printf(TEXT("kind %d"), Kind));
+	}
+	ItemMeshes.Add(nullptr);
+	for (int32 Item = 1; Item <= Content.NumItems(); ++Item)
+	{
+		ItemMeshes.Add(MakeMeshComponent(*this, Cube, Colored(ItemColors[(Item - 1) % UE_ARRAY_COUNT(ItemColors)])));
+	}
+
 	for (int32 Index = 0; Index < DFSimView::MaxOwners; ++Index)
 	{
-		UInstancedStaticMeshComponent* Marks = NewObject<UInstancedStaticMeshComponent>(this);
-		Marks->SetStaticMesh(Cube);
-		Marks->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Marks->SetCastShadow(false);
-		Marks->SetupAttachment(GetRootComponent());
-		if (Base != nullptr)
-		{
-			UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(Base, this);
-			Material->SetVectorParameterValue(TEXT("Color"), OwnerColors[Index]);
-			Marks->SetMaterial(0, Material);
-		}
-		Marks->RegisterComponent();
-		OwnerMeshes.Add(Marks);
+		OwnerMeshes.Add(MakeMeshComponent(*this, Cube, Colored(OwnerColors[Index])));
 	}
 
 	// The levels a game starts on may have no light at all: a key light and a weaker one from the other side
@@ -127,6 +187,20 @@ void ADFSimFactoryView::SetUp()
 	for (UInstancedStaticMeshComponent* Layer : LayerMeshes)
 	{
 		Layer->SetRelativeLocation(-Middle);
+	}
+	for (UInstancedStaticMeshComponent* Kind : KindMeshes)
+	{
+		if (Kind != nullptr)
+		{
+			Kind->SetRelativeLocation(-Middle);
+		}
+	}
+	for (UInstancedStaticMeshComponent* Item : ItemMeshes)
+	{
+		if (Item != nullptr)
+		{
+			Item->SetRelativeLocation(-Middle);
+		}
 	}
 	for (UInstancedStaticMeshComponent* Marks : OwnerMeshes)
 	{
@@ -207,14 +281,14 @@ void ADFSimFactoryView::HandleInput(APlayerController& Controller)
 {
 	Controller.bShowMouseCursor = true;
 
-	const FKey Digits[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five };
-	const DFSim::EBuilding Buildings[] = { DFSim::EBuilding::Belt, DFSim::EBuilding::Miner, DFSim::EBuilding::Furnace, DFSim::EBuilding::Chest, DFSim::EBuilding::Assembler };
+	const FKey Digits[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine };
 	bool bChanged = false;
 	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Digits); ++Index)
 	{
-		if (Controller.WasInputKeyJustPressed(Digits[Index]))
+		// The digits pick the kinds by their runtime index, as many as the content has
+		if (Index + 1 < KindNames.Num() && Controller.WasInputKeyJustPressed(Digits[Index]))
 		{
-			Selected = Buildings[Index];
+			Selected = static_cast<DFSim::KindIndex>(Index + 1);
 			bChanged = true;
 		}
 	}
@@ -252,7 +326,7 @@ void ADFSimFactoryView::HandleInput(APlayerController& Controller)
 		UDFSimSubsystem* Session = GetWorld()->GetSubsystem<UDFSimSubsystem>();
 		if (Controller.WasInputKeyJustPressed(EKeys::LeftMouseButton))
 		{
-			(void)Session->QueueCommand(DFSimView::PlaceCommand(X, Y, Selected, Heading));
+			(void)Session->QueueCommand(DFSimView::PlaceCommand(X, Y, static_cast<DFSim::EBuilding>(Selected), Heading));
 		}
 		if (Controller.WasInputKeyJustPressed(EKeys::RightMouseButton))
 		{
@@ -268,12 +342,16 @@ void ADFSimFactoryView::HandleInput(APlayerController& Controller)
 
 void ADFSimFactoryView::ShowHelp() const
 {
-	static const TCHAR* const Names[] = { TEXT("nothing"), TEXT("belt"), TEXT("miner"), TEXT("furnace"), TEXT("chest"), TEXT("assembler") };
 	static const TCHAR* const Ways[] = { TEXT("east"), TEXT("north"), TEXT("west"), TEXT("south") };
-	if (GEngine != nullptr)
+	if (GEngine != nullptr && KindNames.IsValidIndex(Selected))
 	{
+		FString Keys;
+		for (int32 Kind = 1; Kind < KindNames.Num() && Kind <= 9; ++Kind)
+		{
+			Keys += FString::Printf(TEXT("%s%s"), Kind > 1 ? TEXT(", ") : TEXT(""), *KindNames[Kind]);
+		}
 		GEngine->AddOnScreenDebugMessage(7731, 3600.0f, FColor::Yellow,
-			FString::Printf(TEXT("Building: %s facing %s   [1-5] belt, miner, furnace, chest, assembler   [R] turn   [left click] place   [right click] remove"), Names[static_cast<int32>(Selected)], Ways[static_cast<int32>(Heading)]));
+			FString::Printf(TEXT("Building: %s facing %s   [1-%d] %s   [R] turn   [left click] place   [right click] remove"), *KindNames[Selected], Ways[static_cast<int32>(Heading)], FMath::Min(9, KindNames.Num() - 1), *Keys));
 	}
 }
 
@@ -318,7 +396,7 @@ void ADFSimFactoryView::Tick(float DeltaSeconds)
 	}
 	if (!bSetUp)
 	{
-		SetUp();
+		SetUp(*Factory);
 	}
 	Fit();
 	ShowStatus(*Factory);
@@ -344,11 +422,21 @@ void ADFSimFactoryView::Tick(float DeltaSeconds)
 	DrawnHash = Hash;
 
 	DFSimView::FFactoryScene Scene;
-	DFSimView::BuildFactoryScene(*Factory, TileSize, Scene);
+	DFSimView::BuildFactoryScene(*Factory, TileSize, Looks, Scene);
 	for (int32 Index = 0; Index < LayerMeshes.Num(); ++Index)
 	{
 		LayerMeshes[Index]->ClearInstances();
 		LayerMeshes[Index]->AddInstances(Scene.Layers[Index], false, false);
+	}
+	for (int32 Kind = 1; Kind < KindMeshes.Num(); ++Kind)
+	{
+		KindMeshes[Kind]->ClearInstances();
+		KindMeshes[Kind]->AddInstances(Scene.GetKind(static_cast<uint32>(Kind)), false, false);
+	}
+	for (int32 Item = 1; Item < ItemMeshes.Num(); ++Item)
+	{
+		ItemMeshes[Item]->ClearInstances();
+		ItemMeshes[Item]->AddInstances(Scene.GetItem(static_cast<uint32>(Item)), false, false);
 	}
 	for (int32 Index = 0; Index < OwnerMeshes.Num(); ++Index)
 	{
