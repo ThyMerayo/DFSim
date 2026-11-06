@@ -79,6 +79,13 @@ UnrealEditor-Cmd.exe <project>.uproject -run=DFSimCreateBaseContent -unattended 
 
 `ADFSimFactoryView` draws one instanced mesh for each kind of structure and each kind of item of the running content (see [Viewing and building](factory-view.md)). The structure asset with the kind's id gives the `Mesh` and the `Material`; with no mesh the kind is a colored block. The art is not hashed and the simulation never reads it, so changing a mesh changes nothing that is simulated.
 
+## The base game and its meshes
+
+The base structures have meshes, `SM_Belt`, `SM_Miner`, `SM_Furnace`, `SM_Chest` and `SM_Assembler` in `Content/Base/Meshes`, and all use one material, `M_BaseVertexColor` in `Content/Base/Materials`, which shows the vertex colors as the base color. They are low-poly shapes of boxes and cylinders, each part with its own color: a flat belt with rails, a miner with a drill, a furnace with a dark mouth and a chimney, a chest with a lid and a latch, an assembler with a raised middle and an arm.
+
+- **Made in code.** `DFSimCreateBaseContent` makes them (`DFSimBaseMeshes.cpp`, in `DFSimFactoryEditor`) with the rest of the base assets, so there is no modelling tool or source file to keep: to change a shape or a color, change the function and run the commandlet again. A mesh set by hand on a base structure is replaced by the generated one the next time the commandlet runs, so use it to remake the base assets and not to maintain them.
+- **Made to the view.** A mesh is 100 units across, its middle at the origin and its floor at 0, facing +X, and its top is where the view puts the arrow and the items. A test checks each: inside its tile, on the ground, as high as the shape says.
+
 ## Adding a structure
 
 1. Add the name and a new id to the pack's `Registry.json` (the next id is one past the highest ever given, retired ones included).
@@ -97,7 +104,7 @@ What does not exist yet is choosing the set: nothing loads a mod pack in a sessi
 
 - Editor tools beyond the above: a details panel that shows the stacks a recipe gives, a duplicate action that gives the copy a new id, a check of a pack's registry for entries no asset uses.
 - Mods: loading the packs of a session, the directory of them in a join and a save, art from a mod pack, and a sample mod. The ids and the compiler are ready for them (see above).
-- The art beyond the mesh and the material: the icons and display names are not used by anything but the on-screen help, there is no ghost preview of a structure, and a mesh that is not the size of a tile is not scaled to fit. The base assets have no meshes yet, so the base game is still drawn as colored blocks.
+- The art beyond the mesh and the material: the icons and display names are not used by anything but the on-screen help, there is no ghost preview of a structure, and a mesh that is not the size of a tile is not scaled to fit. Items are still drawn as colored blocks, as the base game has no art for them.
 - A binary bake of the table, and migrations for saves from an older release.
 - Packaging needs a project setting: the base pack is loaded by path, which nothing references, so the project that packages the game has to cook it. Its `Config/DefaultGame.ini` has
   ```ini

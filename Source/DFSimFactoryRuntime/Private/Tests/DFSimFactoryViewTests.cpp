@@ -148,6 +148,34 @@ bool FDFSimFactorySceneTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("A furnace is a box, not at scale one"), MeshScene.GetKind(Kind(EBuilding::Furnace))[0].GetScale3D().Equals(FVector(1.8, 1.8, 1.6), 0.01));
 		TestEqual(TEXT("A number that is no kind has nothing"), MeshScene.GetKind(99).Num(), 0);
 	}
+
+	// A store drawn as a mesh shows how full it is with a gauge on top, since a mesh cannot grow as a block does
+	{
+		FFactorySimulation Stores(1);
+		const FCommand Builds[] = { Place(10, 10, EBuilding::Chest, EDirection::North), Place(9, 10, EBuilding::Belt, EDirection::East) };
+		Stores.Step(Builds, UE_ARRAY_COUNT(Builds));
+		TArray<FKindLook> Looks = MakeKindLooks(Stores.GetContent());
+		Looks[Kind(EBuilding::Chest)].bBlock = false;
+		Looks[Kind(EBuilding::Chest)].Top = 44.0f;
+
+		FFactoryScene EmptyChest;
+		BuildFactoryScene(Stores, 200.0f, Looks, EmptyChest);
+		TestEqual(TEXT("An empty chest has no gauge"), EmptyChest.Get(ELayer::Gauge).Num(), 0);
+		TestEqual(TEXT("The chest is the mesh"), EmptyChest.GetKind(Kind(EBuilding::Chest)).Num(), 1);
+
+		TestTrue(TEXT("An ore on the belt that faces the chest"), Stores.Inject(9, 10, Item(EItem::Ore)));
+		for (int32 Tick = 0; Tick < 20; ++Tick)
+		{
+			Stores.Step(Builds, 0);
+		}
+		FFactoryScene Filled;
+		BuildFactoryScene(Stores, 200.0f, Looks, Filled);
+		TestEqual(TEXT("A chest with something in it has a gauge"), Filled.Get(ELayer::Gauge).Num(), 1);
+		if (Filled.Get(ELayer::Gauge).Num() == 1)
+		{
+			TestTrue(TEXT("Just above the top: 44 percent of 200 and 3 percent more"), FMath::IsNearlyEqual(static_cast<float>(Filled.Get(ELayer::Gauge)[0].GetLocation().Z), 88.0f + 6.0f, 0.01f));
+		}
+	}
 	return true;
 }
 

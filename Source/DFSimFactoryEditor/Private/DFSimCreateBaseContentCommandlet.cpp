@@ -3,10 +3,13 @@
 #include "DFSimCreateBaseContentCommandlet.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/Material.h"
 #include "Misc/PackageName.h"
 #include "UObject/Package.h"
 #include "UObject/SavePackage.h"
 
+#include "DFSimBaseMeshes.h"
 #include "DFSimContentAssets.h"
 #include "DFSimContentCompiler.h"
 #include "DFSimContentRegistry.h"
@@ -87,6 +90,22 @@ int32 UDFSimCreateBaseContentCommandlet::Main(const FString& Params)
 		return 1;
 	}
 
+	// The art: one material that shows vertex colors, and a mesh for each structure, made in code
+	UMaterial* Material = Make<UMaterial>(TEXT("/DFSim/Base/Materials/M_BaseVertexColor"), TEXT("M_BaseVertexColor"));
+	DFSimBaseMeshes::SetUpMaterial(*Material);
+	TArray<UStaticMesh*> Meshes;
+	for (int32 Index = 0; Index < Base.Num(); ++Index)
+	{
+		const FString MeshName = FString(TEXT("SM_")) + StructureNames[Index];
+		UStaticMesh* Mesh = Make<UStaticMesh>(FString::Printf(TEXT("/DFSim/Base/Meshes/%s"), *MeshName), MeshName);
+		if (!DFSimBaseMeshes::SetUpMesh(*Mesh, Base.GetDef(static_cast<uint32>(Index) + 1).Id, Material))
+		{
+			UE_LOG(LogDFSimBaseContent, Error, TEXT("%s could not be made"), *MeshName);
+			return 1;
+		}
+		Meshes.Add(Mesh);
+	}
+
 	// The items
 	TArray<UDFSimItemDef*> Items;
 	for (int32 Index = 0; Index < Base.NumItems(); ++Index)
@@ -109,6 +128,8 @@ int32 UDFSimCreateBaseContentCommandlet::Main(const FString& Params)
 		Structure->Id = Def.Id;
 		Structure->bRequiresOre = Def.bRequiresOre;
 		Structure->DisplayName = FText::FromString(StructureNames[Index]);
+		Structure->Mesh = Meshes[Index];
+		Structure->Material = Material;
 		Structure->Machine.InputSlots = Machine.InputSlots;
 		Structure->Machine.InputLimit = Machine.InputLimit;
 		Structure->Machine.OutputLimit = Machine.OutputLimit;
@@ -155,7 +176,11 @@ int32 UDFSimCreateBaseContentCommandlet::Main(const FString& Params)
 		Pack->Structures.Add(Structure);
 	}
 
-	bool bSaved = true;
+	bool bSaved = Save(Material);
+	for (UStaticMesh* Mesh : Meshes)
+	{
+		bSaved &= Save(Mesh);
+	}
 	for (UDFSimItemDef* Item : Items)
 	{
 		bSaved &= Save(Item);

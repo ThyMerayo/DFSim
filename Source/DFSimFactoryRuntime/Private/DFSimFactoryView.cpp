@@ -28,6 +28,7 @@ namespace
 		FLinearColor(0.04f, 0.05f, 0.05f), // ground
 		FLinearColor(0.35f, 0.15f, 0.04f), // ore
 		FLinearColor(0.9f, 0.9f, 0.3f), // arrow
+		FLinearColor(0.1f, 0.8f, 0.2f), // gauge
 	};
 
 	// The color of a kind of structure that has no art, by runtime index from 1: the base game's belt, miner, furnace, chest and assembler, then others that go round

@@ -21,6 +21,8 @@ namespace DFSimView
 		Ore,
 		// A small block on the front half of what hands items on, to show which way it faces
 		Arrow,
+		// A square on top of a store that has a mesh, which grows as it fills: a mesh cannot grow as a block does
+		Gauge,
 		Count
 	};
 

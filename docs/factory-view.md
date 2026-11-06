@@ -13,11 +13,11 @@ Drawing the running factory and letting the local player build in it. Everything
 
 `ADFSimFactoryView` (`DFSimFactoryView.h`) draws the running session's factory from above, with one instanced mesh for each of these:
 
-- the ground, the ore, and the arrows that show which way what hands items on faces;
+- the ground, the ore, the arrows that show which way what hands items on faces, and the gauges that show how full a store is;
 - each **kind of structure** of the session's content, whatever kinds it has;
 - each **kind of item**, drawn as a small block on a belt.
 
-A kind is drawn with the mesh and the material of its structure asset in the base pack (matched by id, see [Authoring content](content-assets.md)). A structure asset without a mesh is drawn as a colored block of the engine's cube, as the base game's kinds are: the base assets have no mesh. A mesh is made to the size of a tile (100 units, with its origin on the floor at the middle of the tile) and is turned to face the way the structure faces; its arrow and its items go on top, at its highest point. A store drawn as a block grows as it fills.
+A kind is drawn with the mesh and the material of its structure asset in the base pack (matched by id, see [Authoring content](content-assets.md)). A structure asset without a mesh is drawn as a colored block of the engine's cube, (the base game's structures have meshes, see [Authoring content](content-assets.md#the-base-game-and-its-meshes)). A mesh is made to the size of a tile (100 units, with its origin on the floor at the middle of the tile) and is turned to face the way the structure faces; its arrow and its items go on top, at its highest point. A store drawn as a block grows as it fills.
 
 It spawns or sits in a level and makes itself the local player's view with an orthographic top-down camera. It brings its own lights and fixed exposure for levels that have none, and redraws whenever the simulation has run a tick. It only reads the simulation (`GetSimulation()`), never writes it, so what is on screen can never change what is simulated.
 
@@ -27,6 +27,7 @@ What is drawn is worked out separately from drawing. `DFSimView::BuildFactorySce
 
 ### Owners and status
 
+- A store drawn as a mesh shows how full it is with a **gauge**: a green square on its top that grows with what it holds (a store drawn as a block grows itself). An empty one has none.
 - Each building carries a small colored mark in its top left corner, the color of the player who built it (`FFactoryScene::Owners`, one list of marks per player, repeating after eight).
 - A line of text shows who the local player is, the tick, how far the peers are known to agree and the number of buildings, in red if they stopped agreeing. See [Playtest](playtest.md).
 
