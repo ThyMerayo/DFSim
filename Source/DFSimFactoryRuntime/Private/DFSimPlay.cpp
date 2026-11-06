@@ -12,7 +12,7 @@
 #include "Misc/Parse.h"
 #include "UnrealClient.h"
 
-#include "DFSimContentCompiler.h"
+#include "DFSimContentSession.h"
 #include "DFSimFactoryBot.h"
 #include "DFSimFactoryView.h"
 #include "DFSimLog.h"
@@ -52,6 +52,18 @@ namespace DFSimPlay
 		Params.TickRate = 30;
 		Params.SimVersion = DFSim::FFactorySimulation::Version;
 		Params.Seed = IntParam(TEXT("DFSimSeed="), 2024);
+		// -DFSimMods=<pack ids> on the host: the game uses those mods, and the others learn of them from the host's parameters
+		FString Mods;
+		if (FParse::Value(FCommandLine::Get(), TEXT("DFSimMods="), Mods))
+		{
+			TArray<uint64> PackIds;
+			FString Error;
+			if (!DFSimContent::ParsePackIds(Mods, PackIds, Error) || !DFSimContent::SetUpSession(Params, PackIds, Error))
+			{
+				UE_LOG(LogDFSimNet, Error, TEXT("Play: the mods cannot be used: %s"), *Error);
+				Params.PlayerCount = 0;
+			}
+		}
 		return Params;
 	}
 
@@ -63,9 +75,7 @@ namespace DFSimPlay
 		}
 		if (UDFSimNetworkSubsystem* Network = UWorld::GetSubsystem<UDFSimNetworkSubsystem>(World))
 		{
-			Network->SetSimulationFactory([](const FDFSimSessionParams& Params) -> TUniquePtr<DFSim::ISimulation> {
-				return MakeUnique<DFSim::FFactorySimulation>(static_cast<uint64>(Params.Seed), DFSimContent::GetBaseContent());
-			});
+			Network->SetSimulationFactory([](const FDFSimSessionParams& Params) -> TUniquePtr<DFSim::ISimulation> { return DFSimContent::MakeSessionSimulation(Params); });
 		}
 		World->OnWorldBeginPlay.AddLambda([WeakWorld = TWeakObjectPtr<UWorld>(World)]() {
 			UWorld* Started = WeakWorld.Get();

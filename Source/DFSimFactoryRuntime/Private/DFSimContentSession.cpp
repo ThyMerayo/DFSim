@@ -1,0 +1,172 @@
+// Copyright Diego Merayo Merayo. All Rights Reserved
+
+#include "DFSimContentSession.h"
+
+#include "AssetRegistry/AssetData.h"
+#include "AssetRegistry/IAssetRegistry.h"
+
+#include "DFSimContentAssets.h"
+#include "DFSimContentCompiler.h"
+#include "DFSimLog.h"
+#include "DFSimSessionParams.h"
+#include "Factory/FactorySimulation.h"
+
+namespace DFSimContent
+{
+	FString PackIdToString(uint64 PackId)
+	{
+		return FString::Printf(TEXT("%016llx"), PackId);
+	}
+
+	bool ParsePackId(const FString& Text, uint64& OutPackId)
+	{
+		if (Text.Len() != 16)
+		{
+			return false;
+		}
+		for (const TCHAR Digit : Text)
+		{
+			if (!FChar::IsHexDigit(Digit))
+			{
+				return false;
+			}
+		}
+		OutPackId = FCString::Strtoui64(*Text, nullptr, 16);
+		return true;
+	}
+
+	bool ParsePackIds(const FString& List, TArray<uint64>& OutPackIds, FString& OutError)
+	{
+		OutPackIds.Reset();
+		TArray<FString> Parts;
+		List.ParseIntoArray(Parts, TEXT(","), true);
+		for (const FString& Part : Parts)
+		{
+			uint64 PackId = 0;
+			if (!ParsePackId(Part.TrimStartAndEnd(), PackId))
+			{
+				OutError = FString::Printf(TEXT("\"%s\" is not a pack id: 16 hex digits are expected"), *Part);
+				OutPackIds.Reset();
+				return false;
+			}
+			OutPackIds.Add(PackId);
+		}
+		return true;
+	}
+
+	const UDFSimContentPack* FindModPack(uint64 PackId)
+	{
+		IAssetRegistry& Registry = IAssetRegistry::GetChecked();
+		const FString Wanted = PackIdToString(PackId);
+		const auto Find = [&]() -> const UDFSimContentPack* {
+			TArray<FAssetData> Assets;
+			Registry.GetAssetsByClass(UDFSimContentPack::StaticClass()->GetClassPathName(), Assets);
+			for (const FAssetData& Data : Assets)
+			{
+				FString Value;
+				if (Data.GetTagValue(UDFSimContentPack::PackIdTag, Value) && Value == Wanted)
+				{
+					return Cast<UDFSimContentPack>(Data.GetAsset());
+				}
+			}
+			return nullptr;
+		};
+		if (const UDFSimContentPack* Found = Find())
+		{
+			return Found;
+		}
+		// The registry scans the project's assets in the background when the game starts, and the first session may begin before it has: look once more with
+		// everything scanned (a cooked game has its registry already, so this changes nothing there)
+		Registry.SearchAllAssets(true);
+		return Find();
+	}
+
+	bool BuildContent(TConstArrayView<uint64> Mods, DFSim::FContent& OutContent, FString& OutError)
+	{
+		OutContent = DFSim::FContent();
+		const UDFSimContentPack* Base = LoadObject<UDFSimContentPack>(nullptr, BasePackPath);
+		if (Base == nullptr)
+		{
+			OutError = FString::Printf(TEXT("the base game's pack %s could not be loaded"), BasePackPath);
+			return false;
+		}
+		TArray<const UDFSimContentPack*> Packs;
+		Packs.Add(Base);
+		FString Missing;
+		for (const uint64 PackId : Mods)
+		{
+			if (PackId == 0)
+			{
+				OutError = TEXT("a mod cannot have the pack id 0, which is the base game's");
+				return false;
+			}
+			const UDFSimContentPack* Mod = FindModPack(PackId);
+			if (Mod == nullptr || Mod->PackId != PackId)
+			{
+				Missing += (Missing.IsEmpty() ? TEXT("") : TEXT(", ")) + PackIdToString(PackId);
+				continue;
+			}
+			Packs.Add(Mod);
+		}
+		if (!Missing.IsEmpty())
+		{
+			OutError = FString::Printf(TEXT("missing mods: no content pack with the pack id %s"), *Missing);
+			return false;
+		}
+		return Compile(Packs, OutContent, OutError);
+	}
+
+	bool SetUpSession(FDFSimSessionParams& Params, TConstArrayView<uint64> Mods, FString& OutError)
+	{
+		DFSim::FContent Content;
+		if (!BuildContent(Mods, Content, OutError))
+		{
+			return false;
+		}
+		Params.ContentPacks.Reset();
+		for (const uint64 PackId : Mods)
+		{
+			Params.ContentPacks.Add(static_cast<int64>(PackId));
+		}
+		Params.ContentHash = static_cast<int64>(Content.Hash());
+		return true;
+	}
+
+	bool BuildSessionContent(const FDFSimSessionParams& Params, DFSim::FContent& OutContent, FString& OutError)
+	{
+		TArray<uint64> Mods;
+		for (const int64 PackId : Params.ContentPacks)
+		{
+			Mods.Add(static_cast<uint64>(PackId));
+		}
+		if (!BuildContent(Mods, OutContent, OutError))
+		{
+			return false;
+		}
+		const uint64 Wanted = static_cast<uint64>(Params.ContentHash);
+		if (Wanted != 0 && OutContent.Hash() != Wanted)
+		{
+			OutError = FString::Printf(TEXT("the content is not the host's: its table has the hash %016llx, the host's %016llx (another version of a mod?)"), OutContent.Hash(), Wanted);
+			OutContent = DFSim::FContent();
+			return false;
+		}
+		return true;
+	}
+
+	TUniquePtr<DFSim::ISimulation> MakeSessionSimulation(const FDFSimSessionParams& Params)
+	{
+		// No mods: the base content, compiled once and kept
+		if (Params.ContentPacks.IsEmpty() && Params.ContentHash == 0)
+		{
+			return MakeUnique<DFSim::FFactorySimulation>(static_cast<uint64>(Params.Seed), GetBaseContent());
+		}
+		DFSim::FContent Content;
+		FString Error;
+		if (!BuildSessionContent(Params, Content, Error))
+		{
+			UE_LOG(LogDFSim, Error, TEXT("Cannot play this game: %s"), *Error);
+			return nullptr;
+		}
+		return MakeUnique<DFSim::FFactorySimulation>(static_cast<uint64>(Params.Seed), Content);
+	}
+} // namespace DFSimContent

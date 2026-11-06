@@ -43,6 +43,16 @@ struct DFSIMRUNTIME_API FDFSimSessionParams
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DFSim")
 	int64 Seed = 0;
 
+	// The pack ids of the mods the game uses, besides the base game. The game decides what they mean (the factory game finds the packs by these ids), and every
+	// peer must have them. Pack ids are 64 bits, held here as the same bits in a signed number.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DFSim")
+	TArray<int64> ContentPacks;
+
+	// The hash of the content the host built from the base game and those mods, 0 when the game does not say. A peer that builds another table cannot play the
+	// game: it would desync at once, so it is told why instead.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DFSim")
+	int64 ContentHash = 0;
+
 	// Whether the values can run a game
 	[[nodiscard]] bool IsValid() const
 	{

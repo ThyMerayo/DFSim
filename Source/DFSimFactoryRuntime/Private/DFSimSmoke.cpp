@@ -15,6 +15,7 @@
 #include "UnrealClient.h"
 
 #include "DFSimContentCompiler.h"
+#include "DFSimContentSession.h"
 #include "DFSimFactoryInput.h"
 #include "DFSimFactoryView.h"
 #include "DFSimNetworkSubsystem.h"
@@ -102,6 +103,18 @@ namespace DFSimSmoke
 		Params.TickRate = 30;
 		Params.SimVersion = IsFactory() ? DFSim::FFactorySimulation::Version : DFSim::FToySim::Version;
 		Params.Seed = GameSeed;
+		// -DFSimMods=<pack ids> on the host: the game uses those mods, and the client learns of them from the host's parameters
+		FString Mods;
+		if (IsFactory() && FParse::Value(FCommandLine::Get(), TEXT("DFSimMods="), Mods))
+		{
+			TArray<uint64> PackIds;
+			FString Error;
+			if (!DFSimContent::ParsePackIds(Mods, PackIds, Error) || !DFSimContent::SetUpSession(Params, PackIds, Error))
+			{
+				UE_LOG(LogDFSimSmoke, Error, TEXT("The mods cannot be used: %s"), *Error);
+				Params.PlayerCount = 0;
+			}
+		}
 		return Params;
 	}
 
@@ -116,7 +129,7 @@ namespace DFSimSmoke
 			Network->SetSimulationFactory([](const FDFSimSessionParams& Params) -> TUniquePtr<DFSim::ISimulation> {
 				if (IsFactory())
 				{
-					return MakeUnique<DFSim::FFactorySimulation>(static_cast<uint64>(Params.Seed), DFSimContent::GetBaseContent());
+					return DFSimContent::MakeSessionSimulation(Params);
 				}
 				return MakeUnique<DFSim::FToySimulation>(static_cast<uint64>(Params.Seed));
 			});
@@ -239,8 +252,8 @@ namespace DFSimSmoke
 			}
 			if (const DFSim::FFactorySimulation* Factory = IsFactory() ? static_cast<const DFSim::FFactorySimulation*>(Sim->GetSimulation()) : nullptr)
 			{
-				UE_LOG(LogDFSimSmoke, Display, TEXT("FACTORY buildings=%d mined=%u delivered=%u produced=%u refused=%u"), Factory->CountBuildings(), Factory->GetMined(), Factory->GetDelivered(),
-					Factory->GetProduced(), Factory->GetRefused());
+				UE_LOG(LogDFSimSmoke, Display, TEXT("FACTORY buildings=%d mined=%u delivered=%u produced=%u refused=%u kinds=%d content=%016llx"), Factory->CountBuildings(), Factory->GetMined(),
+					Factory->GetDelivered(), Factory->GetProduced(), Factory->GetRefused(), Factory->GetContent().Num(), Factory->GetContent().Hash());
 			}
 			UE_LOG(LogDFSimSmoke, Display, TEXT("RESULT player=%d tick=%u halted=%d verified=%u checksum=%016llx commands=%d"), Client.GetConfig().LocalPlayer, Client.GetTick(),
 				Client.IsHalted() ? 1 : 0, Client.GetDesyncDetector().VerifiedTick(), Checked, Commands);

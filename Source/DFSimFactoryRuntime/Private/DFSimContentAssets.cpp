@@ -2,6 +2,18 @@
 
 #include "DFSimContentAssets.h"
 
+#include "UObject/AssetRegistryTagsContext.h"
+
+#include "DFSimContentSession.h"
+
+const FName UDFSimContentPack::PackIdTag(TEXT("DFSimPackId"));
+
+void UDFSimContentPack::GetAssetRegistryTags(FAssetRegistryTagsContext Context) const
+{
+	Super::GetAssetRegistryTags(Context);
+	Context.AddTag(UObject::FAssetRegistryTag(PackIdTag, DFSimContent::PackIdToString(PackId), UObject::FAssetRegistryTag::TT_Hidden));
+}
+
 #if WITH_EDITOR
 
 #include "Misc/DataValidation.h"
