@@ -236,7 +236,18 @@ EDataValidationResult UDFSimContentPack::IsDataValid(FDataValidationContext& Con
 {
 	DFSim::FContent Content;
 	FString Error;
-	(void)DFSimContent::Compile(*this, Content, Error);
+	// A mod is compiled with the base game, which every session has and whose items its recipes may use
+	TArray<const UDFSimContentPack*> Packs;
+	if (PackId != 0)
+	{
+		const UDFSimContentPack* Base = LoadObject<UDFSimContentPack>(nullptr, DFSimContent::BasePackPath);
+		if (Base != nullptr && Base != this)
+		{
+			Packs.Add(Base);
+		}
+	}
+	Packs.Add(this);
+	(void)DFSimContent::Compile(Packs, Content, Error);
 	if (Error.IsEmpty())
 	{
 		// The pack has the pack id of its registry, and so does every item and structure in it: one found in another pack's folder would take that pack's ids
