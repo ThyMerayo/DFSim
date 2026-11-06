@@ -192,6 +192,11 @@ class DFSIMFACTORYRUNTIME_API UDFSimContentPack : public UDataAsset
 	GENERATED_BODY()
 
 public:
+	// The id of the pack, from the Registry.json of its folder: 0 for the base game, and for a mod a random 64-bit number made when its registry was. It is
+	// what the ids of the pack's items and kinds are under, so two mods never clash.
+	UPROPERTY(VisibleAnywhere, Category = "Content")
+	uint64 PackId = 0;
+
 	UPROPERTY(EditAnywhere, Category = "Content")
 	TArray<TObjectPtr<UDFSimItemDef>> Items;
 
@@ -202,5 +207,13 @@ public:
 	// Compiling the pack is its validation: whatever the compiler refuses is reported here
 	virtual EDataValidationResult IsDataValid(FDataValidationContext& Context) const override;
 	virtual void PreSave(FObjectPreSaveContext SaveContext) override;
+
+	// Takes the pack id of the registry of its folder (see FDFSimRegistry). If the folder and the ones above it have no registry, one is made in the pack's own
+	// folder, with a new random pack id: that is how a mod gets its pack id. False, with the reason, when it cannot (the asset is not saved anywhere)
+	bool AssignPackId(FString& OutError);
+
+	// The same as a button of the details panel
+	UFUNCTION(CallInEditor, Category = "Registry")
+	void GivePackId();
 #endif
 };

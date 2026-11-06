@@ -7,6 +7,7 @@
 #include "Dom/JsonObject.h"
 #include "Interfaces/IPluginManager.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Guid.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonSerializer.h"
@@ -193,6 +194,21 @@ bool FDFSimRegistry::Load(const FString& Path, FString& OutError)
 		return false;
 	}
 	FString Reason;
+	FString PackText;
+	if (!Root->TryGetStringField(TEXT("pack"), PackText) || PackText.Len() != 16)
+	{
+		OutError = FString::Printf(TEXT("%s: \"pack\" is missing or is not 16 hex digits"), *Path);
+		return false;
+	}
+	for (const TCHAR Digit : PackText)
+	{
+		if (!FChar::IsHexDigit(Digit))
+		{
+			OutError = FString::Printf(TEXT("%s: \"pack\" is missing or is not 16 hex digits"), *Path);
+			return false;
+		}
+	}
+	Pack = FCString::Strtoui64(*PackText, nullptr, 16);
 	if (!ReadEntries(Root, TEXT("items"), Items, Reason) || !ReadEntries(Root, TEXT("structures"), Structures, Reason) || !ReadList(Root, TEXT("retiredItems"), RetiredItems, Reason)
 		|| !ReadList(Root, TEXT("retiredStructures"), RetiredStructures, Reason))
 	{
@@ -213,6 +229,7 @@ bool FDFSimRegistry::Save(const FString& Path, FString& OutError) const
 	FString Text;
 	const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Text);
 	Writer->WriteObjectStart();
+	Writer->WriteValue(TEXT("pack"), FString::Printf(TEXT("%016llx"), Pack));
 	WriteEntries(Writer, TEXT("items"), Items);
 	WriteEntries(Writer, TEXT("structures"), Structures);
 	WriteList(Writer, TEXT("retiredItems"), RetiredItems);
@@ -277,6 +294,30 @@ int32 FDFSimRegistry::RetireItem(FName Name, FString& OutError)
 int32 FDFSimRegistry::RetireStructure(FName Name, FString& OutError)
 {
 	return Retire(Structures, RetiredStructures, TEXT("structure"), Name, OutError);
+}
+
+uint64 FDFSimRegistry::MakePackId()
+{
+	uint64 Id = 0;
+	while (Id == 0)
+	{
+		const FGuid Guid = FGuid::NewGuid();
+		Id = (static_cast<uint64>(Guid.A) << 32) | static_cast<uint64>(Guid.B);
+	}
+	return Id;
+}
+
+bool FDFSimRegistry::CreateFor(const FString& PackageName, FString& OutPath, FString& OutError)
+{
+	if (!FPackageName::IsValidLongPackageName(PackageName))
+	{
+		OutError = FString::Printf(TEXT("%s is not the name of a package that is saved in a folder"), *PackageName);
+		return false;
+	}
+	OutPath = FPaths::GetPath(FPackageName::LongPackageNameToFilename(PackageName)) / TEXT("Registry.json");
+	FDFSimRegistry Made;
+	Made.Pack = MakePackId();
+	return Made.Save(OutPath, OutError);
 }
 
 bool FDFSimRegistry::FindFor(const UObject& Asset, FString& OutPath)

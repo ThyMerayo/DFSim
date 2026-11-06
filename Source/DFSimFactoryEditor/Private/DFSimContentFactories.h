@@ -34,7 +34,7 @@ public:
 	virtual FString GetDefaultNewAssetName() const override { return TEXT("DA_NewStructure"); }
 };
 
-// A recipe and a pack have no id, so these only give the asset the name it should have
+// A recipe has no id, so this only gives the asset the name it should have
 UCLASS()
 class UDFSimRecipeFactory : public UFactory
 {
@@ -47,6 +47,7 @@ public:
 	virtual FString GetDefaultNewAssetName() const override { return TEXT("DA_NewRecipe"); }
 };
 
+// A pack takes the pack id of the registry of its folder; in a folder with none, a registry with a new random pack id is made there, which is how a mod starts
 UCLASS()
 class UDFSimContentPackFactory : public UFactory
 {

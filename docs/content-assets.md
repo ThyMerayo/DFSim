@@ -19,30 +19,34 @@ All of them are `UDataAsset`s and none can be subclassed in Blueprint, so a mod 
 | `UDFSimItemDef` | The id, the stack size; a display name and an icon |
 | `UDFSimRecipeDef` | The ticks of a batch, up to four input lines and one to four output lines (an item and an amount each). It has no id: a structure refers to the asset |
 | `UDFSimStructureDef` | The id, whether it needs ore, and its machine: the recipe it works, its input and output limits, the ticks between items handed on; a display name, an icon, a mesh and a material |
-| `UDFSimContentPack` | The items and structures of a set of content: the base game, or a mod |
+| `UDFSimContentPack` | The items and structures of a set of content: the base game, or a mod; and its pack id |
 
 - **Stacks follow the recipe.** A machine that works a recipe has an input stack for each input line and an output stack for each output line, so nobody types the slot counts; only a machine with no recipe (a belt, a chest) says how many input stacks it has.
 - **Listing is explicit.** A pack names its assets, so the set and its order are the same on every peer; nothing is found by scanning.
-- **The order comes from the ids.** Items and structures are sorted by id, so the runtime index of each is its position, as in the built-in content. A recipe gets a row the first time a structure, taken in order of id, works it, and each structure has a machine row of its own in the same order. The order the assets were loaded or listed in changes nothing (a test lists a pack both ways).
+- **The order comes from the ids.** Items and structures are sorted by id (the pack id first, then the number in the pack), so the runtime index of each is its position, as in the built-in content. A recipe gets a row the first time a structure, taken in order of id, works it, and each structure has a machine row of its own in the same order. The order the assets were loaded or listed in changes nothing (a test lists a pack both ways).
 
 ## Ids and the registry
 
 An id is permanent: never reused, never renumbered. It is given by the **registry** of the pack, a `Registry.json` kept in source control in the folder of the pack's assets:
 
 ```json
-{ "items": { "DA_Ore": 1 }, "structures": { "DA_Belt": 1 }, "retiredItems": [], "retiredStructures": [] }
+{ "pack": "0000000000000000", "items": { "DA_Ore": 1 }, "structures": { "DA_Belt": 1 }, "retiredItems": [], "retiredStructures": [] }
 ```
+
+- **The pack id.** An id is two numbers: the id of the pack and the number in it (1 to 65535, counted by the registry for items and for structures separately). The base game is pack 0; a mod has a random 64-bit pack id, made when its registry is, so two mods never clash and nobody coordinates. It is written as 16 hex digits since a JSON number cannot hold 64 bits. A registry with no `pack` is refused.
 
 - The name is the name of the asset. Every Data Asset is named `DA_<name>` (`DA_Ore`, `DA_Belt`, `DA_BasePack`), so the registry says `DA_Ore`. The asset stores the id too (a game has no registry: the ids are in the assets), and the editor refuses to save an asset whose id is not the registry's: a name that is not in it, another id, or an id that was retired.
 - Giving an id up means moving it to the retired list, which keeps it from being given again, even to the same name. The registry checks itself (ids in range, no two names with one id, no id both in use and retired).
 - The registry of an asset is the nearest `Registry.json` in its folder or above, so a mod has its own.
+- The pack asset holds its pack id (`PackId`), and it is checked against the registry like an id: so is the registry of each item and structure the pack lists, which must be the pack's own (an asset taken from another pack's folder is refused, since it would take that pack's ids).
 
 ## Editor tools
 
-Nobody types an id. A folder of content has a `Registry.json` (a mod makes its own, with empty lists), and the editor keeps it:
+Nobody types an id. A folder of content has a `Registry.json`, and the editor keeps it:
 
-- **New assets.** *DFSim Item*, *DFSim Structure*, *DFSim Recipe* and *DFSim Content Pack* are in the content browser's New Asset menu, named `DA_New...` to start with. An item or a structure made there is given the next id nobody has had and its name goes into the registry in one step. In a folder with no registry nothing is made, and the message says to make one.
+- **New assets.** *DFSim Item*, *DFSim Structure*, *DFSim Recipe* and *DFSim Content Pack* are in the content browser's New Asset menu, named `DA_New...` to start with. An item or a structure made there is given the next id nobody has had and its name goes into the registry in one step. In a folder with no registry nothing is made, and the message says to make one with a content pack there. A *DFSim Content Pack* takes the pack id of its folder's registry; in a folder with none (a new mod) it makes a `Registry.json` with a new random pack id and no entries, which is how a mod starts.
 - **Give Id.** A button in the details panel of an item or a structure (*Registry*). If the name has an entry, the asset takes that id; if not (a duplicate, an asset made some other way), the name gets the next id. The registry file is written, and the asset must be saved too.
+- **Give Pack Id.** The same button on a pack asset, for a pack that has none or was moved.
 - **Retire Id.** The other button: the name leaves the registry and its id goes on the retired list for good, and the asset has no id. The asset is not deleted, but it is not valid until it is deleted or given a new id, so the check below finds it.
 - **Check.** `-run=DFSimCheckContent [-Path=/DFSim/Base]` checks every content asset of the project and its plugins as saving it does (numbers, id against the registry, a pack by compiling it), lists what is wrong and exits with 1 if anything is. An asset in no pack is checked too.
 
@@ -83,10 +87,16 @@ UnrealEditor-Cmd.exe <project>.uproject -run=DFSimCreateBaseContent -unattended 
 4. Optionally give it a `Mesh` and a `Material` (a mesh the size of a tile, its origin on the floor in the middle); without them it is drawn as a block. The digit keys pick the first nine kinds in order of id.
 5. Save: the validation says what is wrong. Nothing else in the simulation changes; a kind with a new mechanic needs a new component, which is code.
 
+## Several packs
+
+`DFSimContent::Compile` takes one pack or a set of them (the base game and the mods of a session). The table is sorted by (pack id, number), so the runtime index of a kind does not depend on the order the packs are given in, and a pack may use the items of another in its recipes (a mod's furnace can take the base game's ore). Two packs with one pack id are refused. A save names a pack by its position among the packs of the content, which the content hash fixes (one byte), and the content hash includes the pack ids.
+
+What does not exist yet is choosing the set: nothing loads a mod pack in a session, advertises it or checks it when a client joins (see Mods in [Structure definitions](structure-definitions.md)). The view looks up art for the base pack only, so a mod's kinds are drawn as colored blocks.
+
 ## Not built yet
 
-- Editor tools beyond the above: a details panel that shows the stacks a recipe gives, a duplicate action that gives the copy a new id, making a registry for a new folder, a check of a pack's registry for entries no asset uses.
-- Several packs: kinds are 16-bit ids, so mods wait for the wider ids with a pack id that [Structure definitions](structure-definitions.md#defining-a-kind) describes. Compiling takes one pack today.
+- Editor tools beyond the above: a details panel that shows the stacks a recipe gives, a duplicate action that gives the copy a new id, a check of a pack's registry for entries no asset uses.
+- Mods: loading the packs of a session, the directory of them in a join and a save, art from a mod pack, and a sample mod. The ids and the compiler are ready for them (see above).
 - The art beyond the mesh and the material: the icons and display names are not used by anything but the on-screen help, there is no ghost preview of a structure, and a mesh that is not the size of a tile is not scaled to fit. The base assets have no meshes yet, so the base game is still drawn as colored blocks.
 - A binary bake of the table, and migrations for saves from an older release.
 - Packaging needs a project setting: the base pack is loaded by path, which nothing references, so the project that packages the game has to cook it. Its `Config/DefaultGame.ini` has
@@ -99,5 +109,5 @@ UnrealEditor-Cmd.exe <project>.uproject -run=DFSimCreateBaseContent -unattended 
 ## Tests
 
 - `DFSim.FactoryRuntime.Content.Base`: the base assets compile to the built-in table (same hash, same ids) and a world made from either has the same hash.
-- `Compile`: ids in order whatever the listing order, a recipe shared by two structures, stacks from the recipe, and every way a pack is refused.
-- `Registry`: the base registry and the base assets agree, every way the registry refuses an id, a save and a load, and the checks of the assets themselves.
+- `Compile`: ids in order whatever the listing order, a recipe shared by two structures, stacks from the recipe, two packs with the same numbers (the order given changes nothing, a recipe of the mod takes the base game's item, two packs with one pack id are refused), and every way a pack is refused.
+- `Registry`: the base registry and the base assets agree, every way the registry refuses an id, a save and a load, the pack id (16 hex digits, 64 bits back, refused when missing or not hex), a mod's pack making its own registry, and the checks of the assets themselves.

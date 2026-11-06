@@ -73,5 +73,15 @@ UDFSimContentPackFactory::UDFSimContentPackFactory()
 
 UObject* UDFSimContentPackFactory::FactoryCreateNew(UClass* Class, UObject* Parent, FName Name, EObjectFlags Flags, UObject* Context, FFeedbackContext* Warn)
 {
-	return MakeAsset<UDFSimContentPack, false>(Class, Parent, Name, Flags);
+	// A pack takes the pack id of its folder's registry, and a folder with none gets one with a new random pack id
+	UDFSimContentPack* Pack = NewObject<UDFSimContentPack>(Parent, Class, Name, Flags);
+	FString Error;
+	if (!Pack->AssignPackId(Error))
+	{
+		UE_LOG(LogDFSim, Error, TEXT("%s was not made: %s"), *Name.ToString(), *Error);
+		FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(FString::Printf(TEXT("%s was not made: %s"), *Name.ToString(), *Error)));
+		Pack->MarkAsGarbage();
+		return nullptr;
+	}
+	return Pack;
 }
