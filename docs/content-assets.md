@@ -94,16 +94,25 @@ The base structures have meshes, `SM_Belt`, `SM_Miner`, `SM_Furnace`, `SM_Chest`
 4. Optionally give it a `Mesh` and a `Material` (a mesh the size of a tile, its origin on the floor in the middle); without them it is drawn as a block. The digit keys pick the first nine kinds in order of id.
 5. Save: the validation says what is wrong. Nothing else in the simulation changes; a kind with a new mechanic needs a new component, which is code.
 
+## The sample mod
+
+`Content/SampleMod` (mounted as `/DFSim/SampleMod`) is a mod in the form of the content assets, to copy when making one. It is a pack with a pack id of its own, a *Steel* item, a *Foundry* structure and the recipe it works, *Cast Steel*: two of the **base game's plates** make one steel in 40 ticks. The recipe is what a mod does with another pack's items, so the pack is only complete with the base game, and the tools know it: a pack with a pack id other than 0 is validated, and so compiled, together with the base pack (`UDFSimContentPack::IsDataValid`).
+
+- **The folder.** `Registry.json` (the pack id, `DA_Steel` as item 1 and `DA_Foundry` as structure 1), `DA_SampleModPack`, and `Items`, `Recipes` and `Structures` with an asset each. The registry and its pack id are in source control and must not be made again: a new one would be another mod.
+- **Made with the tools of an author.** `DFSimCreateSampleMod` (`UnrealEditor-Cmd.exe <project>.uproject -run=DFSimCreateSampleMod -unattended -nullrhi -nosplash`) makes the assets the way the editor does: the pack takes the pack id of its folder's registry (a new random one when there is none, which is how the first run made it), and each item and structure takes the next id from it. It is safe to run again: assets are updated, the pack id and the ids stay, and it ends by checking that the mod compiles with the base game. It is for making the sample, not for maintaining it: edit the assets in the editor once they exist.
+- **Not in the game.** Nothing references it and the cook setting names `/DFSim/Base` only, so a game does not cook it, and no session loads it yet. The foundry has no mesh, so when it is drawn it is a colored block.
+- **Tested.** `DFSim.FactoryRuntime.Content.SampleMod`: the pack and its registry agree and are valid with the base game, it compiles with it to six kinds and four items with the mod's last, it is refused without the base game (no plate to cast), and in a world made from both, two plates on a belt into the foundry make one steel in a chest.
+
 ## Several packs
 
 `DFSimContent::Compile` takes one pack or a set of them (the base game and the mods of a session). The table is sorted by (pack id, number), so the runtime index of a kind does not depend on the order the packs are given in, and a pack may use the items of another in its recipes (a mod's furnace can take the base game's ore). Two packs with one pack id are refused. A save names a pack by its position among the packs of the content, which the content hash fixes (one byte), and the content hash includes the pack ids.
 
-What does not exist yet is choosing the set: nothing loads a mod pack in a session, advertises it or checks it when a client joins (see Mods in [Structure definitions](structure-definitions.md)). The view looks up art for the base pack only, so a mod's kinds are drawn as colored blocks.
+The [sample mod](#the-sample-mod) is a pack that uses another's items. What does not exist yet is choosing the set: nothing loads a mod pack in a session, advertises it or checks it when a client joins (see Mods in [Structure definitions](structure-definitions.md)). The view looks up art for the base pack only, so a mod's kinds are drawn as colored blocks.
 
 ## Not built yet
 
 - Editor tools beyond the above: a details panel that shows the stacks a recipe gives, a duplicate action that gives the copy a new id, a check of a pack's registry for entries no asset uses.
-- Mods: loading the packs of a session, the directory of them in a join and a save, art from a mod pack, and a sample mod. The ids and the compiler are ready for them (see above).
+- Mods: loading the packs of a session, the directory of them in a join and a save, and art from a mod pack. The ids and the compiler are ready for them (see above), and the sample mod is the first pack to try them on. A mod in a plugin of its own, with its own mount point: the engine does not find a plugin inside another plugin's folder, so the sample is a folder of the DFSim plugin for now.
 - The art beyond the mesh and the material: the icons and display names are not used by anything but the on-screen help, there is no ghost preview of a structure, and a mesh that is not the size of a tile is not scaled to fit. Items are still drawn as colored blocks, as the base game has no art for them.
 - A binary bake of the table, and migrations for saves from an older release.
 - Packaging needs a project setting: the base pack is loaded by path, which nothing references, so the project that packages the game has to cook it. Its `Config/DefaultGame.ini` has
@@ -117,4 +126,5 @@ What does not exist yet is choosing the set: nothing loads a mod pack in a sessi
 
 - `DFSim.FactoryRuntime.Content.Base`: the base assets compile to the built-in table (same hash, same ids) and a world made from either has the same hash.
 - `Compile`: ids in order whatever the listing order, a recipe shared by two structures, stacks from the recipe, two packs with the same numbers (the order given changes nothing, a recipe of the mod takes the base game's item, two packs with one pack id are refused), and every way a pack is refused.
+- `SampleMod`: the sample mod is valid and compiles with the base game, and a foundry of it casts steel from the base game's plates.
 - `Registry`: the base registry and the base assets agree, every way the registry refuses an id, a save and a load, the pack id (16 hex digits, 64 bits back, refused when missing or not hex), a mod's pack making its own registry, and the checks of the assets themselves.

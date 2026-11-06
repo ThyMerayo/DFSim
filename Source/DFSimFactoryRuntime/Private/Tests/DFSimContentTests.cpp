@@ -24,6 +24,7 @@
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentBaseTest, "DFSim.FactoryRuntime.Content.Base", DFSIM_CONTENT_TEST_FLAGS)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentCompileTest, "DFSim.FactoryRuntime.Content.Compile", DFSIM_CONTENT_TEST_FLAGS)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentSampleModTest, "DFSim.FactoryRuntime.Content.SampleMod", DFSIM_CONTENT_TEST_FLAGS)
 #if WITH_EDITOR
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentRegistryTest, "DFSim.FactoryRuntime.Content.Registry", DFSIM_CONTENT_TEST_FLAGS)
 #endif
@@ -145,6 +146,79 @@ bool FDFSimContentBaseTest::RunTest(const FString& Parameters)
 	FFactorySimulation FromAssets(7, Compiled);
 	FFactorySimulation FromCode(7, Built);
 	TestEqual(TEXT("A world made from them has the same hash"), FromAssets.Hash(), FromCode.Hash());
+	return true;
+}
+
+bool FDFSimContentSampleModTest::RunTest(const FString& Parameters)
+{
+	using namespace DFSim;
+
+	// The sample mod is a folder of the plugin with a pack of its own, which is loaded by path like the base game's
+	const UDFSimContentPack* Mod = LoadObject<UDFSimContentPack>(nullptr, TEXT("/DFSim/SampleMod/DA_SampleModPack.DA_SampleModPack"));
+	const UDFSimContentPack* Base = LoadObject<UDFSimContentPack>(nullptr, DFSimContent::BasePackPath);
+	TestNotNull(TEXT("The sample mod's pack loads: its folder is in the plugin"), Mod);
+	TestNotNull(TEXT("The base pack loads"), Base);
+	if (Mod == nullptr || Base == nullptr)
+	{
+		return false;
+	}
+	TestTrue(TEXT("It has a pack id of its own"), Mod->PackId != 0);
+	TestEqual(TEXT("One item and one structure"), Mod->Items.Num() + Mod->Structures.Num() * 10, 11);
+
+#if WITH_EDITOR
+	{
+		FDataValidationContext Context;
+		TestTrue(TEXT("The pack is valid, though its recipe takes the base game's plate: a mod is checked with the base game"), Mod->IsDataValid(Context) == EDataValidationResult::Valid);
+		FDFSimRegistry Registry;
+		FString Error;
+		FString Path;
+		TestTrue(TEXT("It has a registry"), FDFSimRegistry::FindFor(*Mod, Path) && Registry.Load(Path, Error));
+		TestEqual(TEXT("Of its pack id"), Registry.Pack, Mod->PackId);
+		TestEqual(TEXT("With its item and its structure"), Registry.Items.Num() + Registry.Structures.Num(), 2);
+	}
+#endif
+
+	// Compiled with the base game, its kinds come after the base game's, and it is not the base game alone
+	FContent Content;
+	FString Error;
+	const UDFSimContentPack* Both[] = { Mod, Base };
+	TestTrue(*FString::Printf(TEXT("It compiles with the base game (%s)"), *Error), DFSimContent::Compile(Both, Content, Error));
+	TestEqual(TEXT("Six kinds"), Content.Num(), 6);
+	TestEqual(TEXT("Four items"), Content.NumItems(), 4);
+	TestEqual(TEXT("The foundry is the last kind, in the mod's pack"), Content.GetDef(6).Pack, Mod->PackId);
+	TestEqual(TEXT("Steel is the last item"), Content.GetItem(4).Pack, Mod->PackId);
+	TestTrue(TEXT("The table is not the base game's"), Content.Hash() != FContent::MakeBase().Hash());
+	const UDFSimContentPack* Alone[] = { Mod };
+	FContent NotEnough;
+	TestFalse(TEXT("Without the base game it has no plate to cast"), DFSimContent::Compile(Alone, NotEnough, Error));
+
+	// And it plays: plates on a belt into the foundry make steel, which it hands on to a chest
+	FFactorySimulation Sim(3, Content);
+	const auto Place = [](int32 X, int32 Kind, int32 Direction) {
+		FCommand Command;
+		Command.Type = static_cast<uint16>(EFactoryCommand::Place);
+		Command.Args[0] = X;
+		Command.Args[1] = 10;
+		Command.Args[2] = Kind;
+		Command.Args[3] = Direction;
+		return Command;
+	};
+	const int32 East = static_cast<int32>(EDirection::East);
+	const FCommand Builds[] = { Place(10, 1, East), Place(11, 6, East), Place(12, 4, East) };
+	Sim.Step(Builds, UE_ARRAY_COUNT(Builds));
+	TestEqual(TEXT("The three are placed"), Sim.CountBuildings(), 3);
+	int32 Fed = 0;
+	for (int32 Tick = 0; Tick < 200; ++Tick)
+	{
+		if (Fed < 2 && Sim.Inject(10, 10, 2))
+		{
+			++Fed;
+		}
+		Sim.Step(nullptr, 0);
+	}
+	TestEqual(TEXT("Two plates were fed"), Fed, 2);
+	TestEqual(TEXT("One steel came out and is in the chest"), static_cast<int32>(Sim.GetStored(12, 10, 4)), 1);
+	TestEqual(TEXT("The plates are used up"), static_cast<int32>(Sim.GetStored(12, 10, 2)), 0);
 	return true;
 }
 
@@ -490,7 +564,7 @@ bool FDFSimContentRegistryTest::RunTest(const FString& Parameters)
 		}
 
 		// An item that is in the base game's registry does not belong in the mod's pack
-		UDFSimItemDef* Wrong = NewObject<UDFSimItemDef>(CreatePackage(TEXT("/DFSim/Base/Items/DA_Ore")), TEXT("DA_Ore"), RF_Transient);
+		UDFSimItemDef* Wrong = NewObject<UDFSimItemDef>(CreatePackage(TEXT("/DFSim/Base/Items/DA_Stray")), TEXT("DA_Stray"), RF_Transient);
 		Wrong->Id = 5;
 		ModPack->Items.Add(Wrong);
 		{

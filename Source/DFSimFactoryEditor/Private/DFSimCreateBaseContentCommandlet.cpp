@@ -2,13 +2,10 @@
 
 #include "DFSimCreateBaseContentCommandlet.h"
 
-#include "AssetRegistry/AssetRegistryModule.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/Material.h"
-#include "Misc/PackageName.h"
-#include "UObject/Package.h"
-#include "UObject/SavePackage.h"
 
+#include "DFSimAssetMaking.h"
 #include "DFSimBaseMeshes.h"
 #include "DFSimContentAssets.h"
 #include "DFSimContentCompiler.h"
@@ -30,30 +27,14 @@ namespace
 		return FString(TEXT("DA_")) + Name;
 	}
 
-	// The asset with that name in a package, loaded if it exists and made if not
-	template <typename T> T* Make(const FString& PackageName, const FString& Name)
-	{
-		if (T* Existing = LoadObject<T>(nullptr, *FString::Printf(TEXT("%s.%s"), *PackageName, *Name), nullptr, LOAD_NoWarn | LOAD_Quiet))
-		{
-			return Existing;
-		}
-		UPackage* Package = CreatePackage(*PackageName);
-		T* Asset = NewObject<T>(Package, FName(*Name), RF_Public | RF_Standalone);
-		FAssetRegistryModule::AssetCreated(Asset);
-		return Asset;
-	}
+	using DFSimAssetMaking::Make;
 
 	bool Save(UObject* Asset)
 	{
-		UPackage* Package = Asset->GetOutermost();
-		Package->MarkPackageDirty();
-		const FString File = FPackageName::LongPackageNameToFilename(Package->GetName(), FPackageName::GetAssetPackageExtension());
-		FSavePackageArgs Args;
-		Args.TopLevelFlags = RF_Public | RF_Standalone;
-		Args.SaveFlags = SAVE_NoError;
-		if (!UPackage::SavePackage(Package, Asset, *File, Args))
+		FString Error;
+		if (!DFSimAssetMaking::Save(Asset, Error))
 		{
-			UE_LOG(LogDFSimBaseContent, Error, TEXT("%s could not be saved"), *File);
+			UE_LOG(LogDFSimBaseContent, Error, TEXT("%s"), *Error);
 			return false;
 		}
 		return true;
