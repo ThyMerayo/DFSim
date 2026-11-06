@@ -149,6 +149,14 @@ namespace DFSimView
 				}
 				else
 				{
+					if (Look.bFills)
+					{
+						const float Fill = FMath::Min(1.0f, static_cast<float>(Tile.Stored) / 100.0f);
+						if (Fill > 0.0f)
+						{
+							Layer(ELayer::Gauge, X, Y, Top + 3.0f * Unit, 0.1f + 0.4f * Fill, 0.05f);
+						}
+					}
 					const FVector2D Way = Facing(Tile.Direction);
 					const FRotator Turn(0.0f, FMath::RadiansToDegrees(FMath::Atan2(Way.Y, Way.X)), 0.0f);
 					Kind.Add(FTransform(Turn, TileCenter(X, Y, TileSize), FVector(Unit)));

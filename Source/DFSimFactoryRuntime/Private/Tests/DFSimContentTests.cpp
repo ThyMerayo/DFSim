@@ -1,6 +1,8 @@
 // Copyright Diego Merayo Merayo. All Rights Reserved
 
+#include "Engine/StaticMesh.h"
 #include "Interfaces/IPluginManager.h"
+#include "Materials/MaterialInterface.h"
 #include "Misc/AutomationTest.h"
 #include "UObject/Package.h"
 #include "UObject/StrongObjectPtr.h"
@@ -116,6 +118,27 @@ bool FDFSimContentBaseTest::RunTest(const FString& Parameters)
 	{
 		TestEqual(*FString::Printf(TEXT("Kind %d has the same id"), Index + 1), static_cast<int32>(Compiled.GetDef(static_cast<uint32>(Index) + 1).Id),
 			static_cast<int32>(Built.GetDef(static_cast<uint32>(Index) + 1).Id));
+	}
+
+	// Each structure has a mesh made to the size of a tile (inside it, on the ground) and the material that shows its colors, and its top is where the view puts the
+	// arrow and the items: the belt is low and the furnace's chimney is the highest
+	{
+		const float Tops[] = { 10.0f, 76.0f, 85.0f, 44.0f, 70.0f };
+		for (int32 Index = 0; Index < Pack->Structures.Num(); ++Index)
+		{
+			const UDFSimStructureDef* Structure = Pack->Structures[Index];
+			const UStaticMesh* Mesh = Structure != nullptr ? Structure->Mesh.LoadSynchronous() : nullptr;
+			TestNotNull(*FString::Printf(TEXT("Structure %d has a mesh"), Index + 1), Mesh);
+			if (Mesh == nullptr)
+			{
+				continue;
+			}
+			const FBoxSphereBounds Bounds = Mesh->GetBounds();
+			TestTrue(*FString::Printf(TEXT("Mesh %d is inside its tile"), Index + 1), Bounds.BoxExtent.X <= 50.01 && Bounds.BoxExtent.Y <= 50.01);
+			TestTrue(*FString::Printf(TEXT("Mesh %d stands on the ground"), Index + 1), FMath::IsNearlyEqual(static_cast<float>(Bounds.Origin.Z - Bounds.BoxExtent.Z), 0.0f, 0.01f));
+			TestTrue(*FString::Printf(TEXT("Mesh %d is as high as it was made"), Index + 1), FMath::IsNearlyEqual(static_cast<float>(Bounds.Origin.Z + Bounds.BoxExtent.Z), Tops[Index], 0.01f));
+			TestNotNull(*FString::Printf(TEXT("Structure %d has the material"), Index + 1), Structure->Material.LoadSynchronous());
+		}
 	}
 
 	// And a game on it plays the same as one on the built-in content

@@ -3,7 +3,7 @@
 using UnrealBuildTool;
 
 // The editor side of the factory's content: the factories that give new items and structures their ids, the commandlet that checks the content and the one that
-// makes the base game's assets.
+// makes the base game's assets, with the meshes it draws them with.
 public class DFSimFactoryEditor : ModuleRules
 {
 	public DFSimFactoryEditor(ReadOnlyTargetRules Target) : base(Target)
@@ -27,6 +27,8 @@ public class DFSimFactoryEditor : ModuleRules
 			{
 				"AssetRegistry",
 				"DFSimRuntime",
+				"MeshDescription",
+				"StaticMeshDescription",
 				"UnrealEd",
 			}
 			);
