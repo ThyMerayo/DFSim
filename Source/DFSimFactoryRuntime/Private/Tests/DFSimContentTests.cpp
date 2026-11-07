@@ -11,6 +11,7 @@
 #include "DFSimContentCompiler.h"
 #include "DFSimContentRegistry.h"
 #include "DFSimContentSession.h"
+#include "DFSimHostScreen.h"
 #include "DFSimSessionParams.h"
 #include "Factory/FactorySimulation.h"
 #include "Lockstep/Simulation.h"
@@ -32,6 +33,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentCompileTest, "DFSim.FactoryRuntime
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentSampleModTest, "DFSim.FactoryRuntime.Content.SampleMod", DFSIM_CONTENT_TEST_FLAGS)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentSessionTest, "DFSim.FactoryRuntime.Content.Session", DFSIM_CONTENT_TEST_FLAGS)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentSavesTest, "DFSim.FactoryRuntime.Content.Saves", DFSIM_CONTENT_TEST_FLAGS)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentHostModelTest, "DFSim.FactoryRuntime.Content.HostModel", DFSIM_CONTENT_TEST_FLAGS)
 #if WITH_EDITOR
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentRegistryTest, "DFSim.FactoryRuntime.Content.Registry", DFSIM_CONTENT_TEST_FLAGS)
 #endif
@@ -318,6 +320,66 @@ bool FDFSimContentSessionTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("The host of one sets the hash too"), DFSimContent::SetUpSession(Plain, {}, Error) && static_cast<uint64>(Plain.ContentHash) == FContent::MakeBase().Hash());
 		TestTrue(TEXT("And a peer builds it"), DFSimContent::BuildSessionContent(Plain, PeerContent, Error));
 	}
+	return true;
+}
+
+bool FDFSimContentHostModelTest::RunTest(const FString& Parameters)
+{
+	const UDFSimContentPack* Mod = LoadObject<UDFSimContentPack>(nullptr, TEXT("/DFSim/SampleMod/DA_SampleModPack.DA_SampleModPack"));
+	TestNotNull(TEXT("The sample mod's pack loads"), Mod);
+	if (Mod == nullptr)
+	{
+		return false;
+	}
+
+	// The mods the registry knows are listed, the base game not among them
+	TArray<DFSimContent::FModInfo> Listed;
+	DFSimContent::ListModPacks(Listed);
+	const DFSimContent::FModInfo* Found = Listed.FindByPredicate([&](const DFSimContent::FModInfo& Info) { return Info.PackId == Mod->PackId; });
+	TestNotNull(TEXT("The sample mod is listed"), Found);
+	TestEqual(TEXT("By its asset name"), Found != nullptr ? Found->Name : FString(), FString(TEXT("DA_SampleModPack")));
+	TestFalse(TEXT("The base game is not a mod"), Listed.ContainsByPredicate([](const DFSimContent::FModInfo& Info) { return Info.PackId == 0; }));
+
+	FDFSimSessionParams Template;
+	Template.PlayerCount = 4;
+	Template.MinPlayers = 2;
+	Template.Seed = 77;
+	FDFSimHostModel Model(Template);
+	TestEqual(TEXT("The seats are the template's"), Model.GetPlayers(), 4);
+	TestFalse(TEXT("No mod is chosen to begin with"), Model.IsChosen(Mod->PackId));
+
+	// Without mods: the base game's table, in the template's values
+	FDFSimSessionParams Params;
+	FString Error;
+	TestTrue(*FString::Printf(TEXT("Hosting with no mods (%s)"), *Error), Model.BuildParams(Params, Error));
+	TestEqual(TEXT("No mod in the parameters"), Params.ContentPacks.Num(), 0);
+	TestEqual(TEXT("The base game's hash"), static_cast<uint64>(Params.ContentHash), DFSim::FContent::MakeBase().Hash());
+	TestTrue(TEXT("And the template's other values"), Params.Seed == 77 && Params.MinPlayers == 2 && Params.PlayerCount == 4);
+
+	// With the sample mod chosen, and fewer seats
+	Model.SetChosen(Mod->PackId, true);
+	Model.SetPlayers(1);
+	TestTrue(TEXT("Hosting with the mod"), Model.BuildParams(Params, Error));
+	TestTrue(TEXT("The mod is in the parameters"), Params.ContentPacks.Num() == 1 && static_cast<uint64>(Params.ContentPacks[0]) == Mod->PackId);
+	TestTrue(TEXT("With its table's hash"), static_cast<uint64>(Params.ContentHash) != DFSim::FContent::MakeBase().Hash());
+	TestTrue(TEXT("One seat, and the players to start cannot be more"), Params.PlayerCount == 1 && Params.MinPlayers == 1);
+	TestEqual(TEXT("The seats stay between 1 and 16"), (Model.SetPlayers(99), Model.GetPlayers()), 16);
+
+	// A peer builds the game from those parameters alone
+	TestTrue(TEXT("A simulation can be made from them"), DFSimContent::MakeSessionSimulation(Params).IsValid());
+
+	// Taking the mod out again, and a template that starts with a mod chosen
+	Model.SetChosen(Mod->PackId, false);
+	TestFalse(TEXT("Not chosen any more"), Model.IsChosen(Mod->PackId));
+	FDFSimSessionParams WithMod;
+	WithMod.ContentPacks.Add(static_cast<int64>(Mod->PackId));
+	FDFSimHostModel Started(WithMod);
+	TestTrue(TEXT("A mod of the template is chosen to begin with"), Started.IsChosen(Mod->PackId));
+
+	// A chosen mod that is not there cannot host, and the reason names it
+	Model.SetChosen(0x1234567812345678ull, true);
+	TestFalse(TEXT("A mod that is not there cannot host"), Model.BuildParams(Params, Error));
+	TestTrue(TEXT("The reason names it"), Error.Contains(TEXT("1234567812345678")));
 	return true;
 }
 

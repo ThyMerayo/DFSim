@@ -56,6 +56,27 @@ namespace DFSimContent
 		return true;
 	}
 
+	void ListModPacks(TArray<FModInfo>& OutMods)
+	{
+		OutMods.Reset();
+		IAssetRegistry& Registry = IAssetRegistry::GetChecked();
+		Registry.SearchAllAssets(true);
+		TArray<FAssetData> Assets;
+		Registry.GetAssetsByClass(UDFSimContentPack::StaticClass()->GetClassPathName(), Assets);
+		for (const FAssetData& Data : Assets)
+		{
+			FString Value;
+			uint64 PackId = 0;
+			if (Data.GetTagValue(UDFSimContentPack::PackIdTag, Value) && ParsePackId(Value, PackId) && PackId != 0)
+			{
+				FModInfo& Info = OutMods.AddDefaulted_GetRef();
+				Info.PackId = PackId;
+				Info.Name = Data.AssetName.ToString();
+			}
+		}
+		OutMods.Sort([](const FModInfo& A, const FModInfo& B) { return A.Name == B.Name ? A.PackId < B.PackId : A.Name < B.Name; });
+	}
+
 	const UDFSimContentPack* FindModPack(uint64 PackId)
 	{
 		IAssetRegistry& Registry = IAssetRegistry::GetChecked();

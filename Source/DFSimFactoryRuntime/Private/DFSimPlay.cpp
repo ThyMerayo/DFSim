@@ -15,6 +15,7 @@
 #include "DFSimContentSession.h"
 #include "DFSimFactoryBot.h"
 #include "DFSimFactoryView.h"
+#include "DFSimHostScreen.h"
 #include "DFSimLog.h"
 #include "DFSimNetworkSubsystem.h"
 #include "DFSimSubsystem.h"
@@ -82,7 +83,21 @@ namespace DFSimPlay
 			if (Started != nullptr && Started->GetNetMode() == NM_ListenServer)
 			{
 				UDFSimNetworkSubsystem* Network = UWorld::GetSubsystem<UDFSimNetworkSubsystem>(Started);
-				if (Network == nullptr || !Network->HostSession(MakeParams()))
+				if (FParse::Param(FCommandLine::Get(), TEXT("DFSimHostScreen")))
+				{
+					// The host chooses on a screen, and the game is hosted when it presses Host
+					const bool bShown = Network != nullptr && DFSimHostScreen::Show(*Started, MakeParams(), DFSimHostScreen::FOnHost::CreateLambda([Network](const FDFSimSessionParams& Params) {
+						if (!Network->HostSession(Params))
+						{
+							UE_LOG(LogDFSimNet, Error, TEXT("Play: could not host the game"));
+						}
+					}));
+					if (!bShown)
+					{
+						UE_LOG(LogDFSimNet, Error, TEXT("Play: could not show the host screen"));
+					}
+				}
+				else if (Network == nullptr || !Network->HostSession(MakeParams()))
 				{
 					UE_LOG(LogDFSimNet, Error, TEXT("Play: could not host the game"));
 				}
@@ -126,9 +141,38 @@ namespace DFSimPlay
 			Factory.GetPlaced(), Factory.GetRefused(), Factory.GetMined(), Factory.GetDelivered(), Factory.GetProduced(), *Owners);
 	}
 
+	// While the host screen is up there is no game to report on: with -DFSimPlayExit and -DFSimPlayShot the screen is photographed after three seconds and
+	// the process ends after five
+	void ScriptHostScreen()
+	{
+		static double ShownAt = -1.0;
+		FString ShotPath;
+		if (IntParam(TEXT("DFSimPlayExit="), 0) <= 0)
+		{
+			return;
+		}
+		if (ShownAt < 0.0)
+		{
+			ShownAt = FPlatformTime::Seconds();
+		}
+		if (!bShotTaken && FParse::Value(FCommandLine::Get(), TEXT("DFSimPlayShot="), ShotPath) && FPlatformTime::Seconds() - ShownAt > 3.0)
+		{
+			FScreenshotRequest::RequestScreenshot(ShotPath, true, false);
+			bShotTaken = true;
+		}
+		if (FPlatformTime::Seconds() - ShownAt > 5.0)
+		{
+			FPlatformMisc::RequestExit(false);
+		}
+	}
+
 	bool OnTick(float DeltaTime)
 	{
 		UDFSimSubsystem* Sim = FindRunningSession();
+		if (Sim == nullptr && DFSimHostScreen::IsShown())
+		{
+			ScriptHostScreen();
+		}
 		if (Sim == nullptr || bReported)
 		{
 			return true;
