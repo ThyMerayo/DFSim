@@ -25,7 +25,7 @@ namespace DFSim
 		}
 
 		// The mods of the game, as the simulation lists them (ISimulation::GetContentPacks)
-		void SetContentPacks(const ISimulation& Sim) { Sim.GetContentPacks(Replay.ContentPacks); }
+		void SetContentPacks(const ISimulation& Sim);
 
 		void RecordTick(const FCommand* Commands, int32 Count)
 		{

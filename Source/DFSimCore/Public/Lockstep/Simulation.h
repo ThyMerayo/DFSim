@@ -36,6 +36,6 @@ namespace DFSim
 
 		// Appends the pack ids of the mods the simulation's content comes from (the base game is not listed), in ascending order, which is what a snapshot and a
 		// replay record so that a loader can find the content before it makes a simulation. A simulation with no content of its own adds none.
-		virtual void GetContentPacks(TArray<uint64>& Out) const { (void)Out; }
+		virtual void GetContentPacks(TArray<uint64>& Out) const = 0;
 	};
 } // namespace DFSim

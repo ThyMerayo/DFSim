@@ -217,17 +217,7 @@ namespace DFSim
 		[[nodiscard]] bool Load(FByteReader& In) override;
 
 		// The packs of the mods the content comes from, ascending: every pack the content has but the base game's
-		void GetContentPacks(TArray<uint64>& Out) const override
-		{
-			const TArray<PackId> Packs = Content.Packs();
-			for (int32 Index = 0; Index < Packs.Num(); ++Index)
-			{
-				if (Packs[Index] != 0)
-				{
-					Out.Add(Packs[Index]);
-				}
-			}
-		}
+		void GetContentPacks(TArray<uint64>& Out) const override;
 
 	private:
 		// All the slots: the header of each, and for each part of the state the array of what a machine keeps in it, all indexed by slot (a slot with no machine
