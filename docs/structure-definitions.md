@@ -149,7 +149,7 @@ An engineer is involved only for a new component (a new mechanic) or a new kind 
 
 ## Open questions
 
-- How clients get the mods a host uses (a platform workshop, or sent by the host), and what each console platform allows for user content.
+- How clients get the mods a host uses: the host sends the data the simulation reads, and a client plays without the art (see Fetching a mod in [Content assets](content-assets.md#fetching-a-mod)). Still open: how a client gets the art (a platform workshop, or sent by the host), and what each console platform allows for user content.
 - What the effects component turns out not to express once real mods are written, and what the per-mod cost readout shows.
 - The menu of components, their fixed update order and how many a kind may combine.
 - How long migration records are kept.

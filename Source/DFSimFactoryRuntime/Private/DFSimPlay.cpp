@@ -76,7 +76,7 @@ namespace DFSimPlay
 		}
 		if (UDFSimNetworkSubsystem* Network = UWorld::GetSubsystem<UDFSimNetworkSubsystem>(World))
 		{
-			Network->SetSimulationFactory([](const FDFSimSessionParams& Params) -> TUniquePtr<DFSim::ISimulation> { return DFSimContent::MakeSessionSimulation(Params); });
+			DFSimContent::SetUpNetwork(*Network);
 		}
 		World->OnWorldBeginPlay.AddLambda([WeakWorld = TWeakObjectPtr<UWorld>(World)]() {
 			UWorld* Started = WeakWorld.Get();

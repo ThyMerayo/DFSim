@@ -50,6 +50,7 @@ Other options of `-DFSimPlay`, all optional:
 - `-DFSimMinPlayers=M`: players the host waits for (default 1);
 - `-DFSimSeed=S`;
 - `-DFSimMods=P,Q`: on the host, the mods (pack ids of 16 hex digits) the game uses besides the base game; the others learn them from the host (see [Mods in a session](content-assets.md#mods-in-a-session));
+- `-DFSimHideMods=P,Q`: on a peer, hide these installed mods (not listed, not found), as if they were not installed, so that the peer gets them from the host;
 - `-DFSimHostScreen`: on the host, show the [host screen](content-assets.md#the-host-screen) to choose the mods and the seats, and host when Host is pressed, instead of hosting at once;
 - `-DFSimBot`;
 - `-DFSimPlayExit=T`: report and exit after T seconds;

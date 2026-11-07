@@ -8,6 +8,8 @@
 #include "DFSimContentAssets.h"
 #include "DFSimContentCompiler.h"
 #include "DFSimLog.h"
+#include "DFSimModBundle.h"
+#include "DFSimNetworkSubsystem.h"
 #include "DFSimSessionParams.h"
 #include "Factory/FactorySimulation.h"
 #include "Replay/Replay.h"
@@ -56,6 +58,27 @@ namespace DFSimContent
 		return true;
 	}
 
+	namespace
+	{
+		TSet<uint64>& Hidden()
+		{
+			static TSet<uint64> Set;
+			return Set;
+		}
+	} // namespace
+
+	void SetModHidden(uint64 PackId, bool bHidden)
+	{
+		if (bHidden)
+		{
+			Hidden().Add(PackId);
+		}
+		else
+		{
+			Hidden().Remove(PackId);
+		}
+	}
+
 	void ListModPacks(TArray<FModInfo>& OutMods)
 	{
 		OutMods.Reset();
@@ -67,7 +90,7 @@ namespace DFSimContent
 		{
 			FString Value;
 			uint64 PackId = 0;
-			if (Data.GetTagValue(UDFSimContentPack::PackIdTag, Value) && ParsePackId(Value, PackId) && PackId != 0)
+			if (Data.GetTagValue(UDFSimContentPack::PackIdTag, Value) && ParsePackId(Value, PackId) && PackId != 0 && !Hidden().Contains(PackId))
 			{
 				FModInfo& Info = OutMods.AddDefaulted_GetRef();
 				Info.PackId = PackId;
@@ -81,6 +104,10 @@ namespace DFSimContent
 	{
 		IAssetRegistry& Registry = IAssetRegistry::GetChecked();
 		const FString Wanted = PackIdToString(PackId);
+		if (Hidden().Contains(PackId))
+		{
+			return FindFetchedMod(PackId);
+		}
 		const auto Find = [&]() -> const UDFSimContentPack* {
 			TArray<FAssetData> Assets;
 			Registry.GetAssetsByClass(UDFSimContentPack::StaticClass()->GetClassPathName(), Assets);
@@ -101,7 +128,8 @@ namespace DFSimContent
 		// The registry scans the project's assets in the background when the game starts, and the first session may begin before it has: look once more with
 		// everything scanned (a cooked game has its registry already, so this changes nothing there)
 		Registry.SearchAllAssets(true);
-		return Find();
+		const UDFSimContentPack* Installed = Find();
+		return Installed != nullptr ? Installed : FindFetchedMod(PackId);
 	}
 
 	bool BuildContent(TConstArrayView<uint64> Mods, DFSim::FContent& OutContent, FString& OutError)
@@ -191,6 +219,52 @@ namespace DFSimContent
 			return nullptr;
 		}
 		return MakeUnique<DFSim::FFactorySimulation>(static_cast<uint64>(Params.Seed), Content);
+	}
+
+	void SetUpNetwork(UDFSimNetworkSubsystem& Network)
+	{
+		FString Hide;
+		if (FParse::Value(FCommandLine::Get(), TEXT("DFSimHideMods="), Hide))
+		{
+			TArray<uint64> PackIds;
+			FString Error;
+			if (ParsePackIds(Hide, PackIds, Error))
+			{
+				for (const uint64 PackId : PackIds)
+				{
+					SetModHidden(PackId, true);
+				}
+			}
+			else
+			{
+				UE_LOG(LogDFSim, Error, TEXT("-DFSimHideMods: %s"), *Error);
+			}
+		}
+
+		Network.SetSimulationFactory([](const FDFSimSessionParams& Params) { return MakeSessionSimulation(Params); });
+		Network.SetContentTransfer(
+			[](const FDFSimSessionParams& Params) {
+				TArray<int64> Missing;
+				for (const int64 PackId : Params.ContentPacks)
+				{
+					if (FindModPack(static_cast<uint64>(PackId)) == nullptr)
+					{
+						Missing.Add(PackId);
+					}
+				}
+				return Missing;
+			},
+			[](int64 PackId, TArray<uint8>& OutBytes) {
+				FString Error;
+				const UDFSimContentPack* Pack = FindModPack(static_cast<uint64>(PackId));
+				if (Pack == nullptr || !WriteModBundle(*Pack, OutBytes, Error))
+				{
+					UE_LOG(LogDFSim, Warning, TEXT("Cannot give the mod %s: %s"), *PackIdToString(static_cast<uint64>(PackId)), Pack == nullptr ? TEXT("it is not here") : *Error);
+					return false;
+				}
+				return true;
+			},
+			[](int64 PackId, TConstArrayView<uint8> Bytes, FString& OutError) { return StoreFetchedMod(static_cast<uint64>(PackId), Bytes, OutError); });
 	}
 
 	namespace

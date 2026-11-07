@@ -192,7 +192,7 @@ It is published through the platforms' session services:
 - **Cross-play through EOS (EOS Plus, agreed).** Sessions live on EOS, which works across platforms, with the Steam and console services kept next to it for what they provide (friends, presence, invites, achievements). A player's identity in the ledger is their EOS Product User ID. Steam lobbies are then not needed for the sessions themselves. Each console also has its own rules for sessions and invites, which still have to be checked.
 - **Kept seats.** The host also publishes a salted hash of the identity of each kept seat in the details, so a returning player's client can see its own and show the session as joinable.
 
-How a player gets missing mods is an open question under Mods in [Structure definitions](structure-definitions.md).
+A player who lacks a mod of a game gets its data from the host (see [Fetching a mod](content-assets.md#fetching-a-mod)); how they get its art is an open question under Mods in [Structure definitions](structure-definitions.md).
 
 ## Open questions
 

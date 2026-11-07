@@ -30,6 +30,8 @@ For a co-op game one player hosts and the others connect the usual way, so it ru
 4. When `PlayerCount` players have joined, every peer is told to start with the same parameters (rate, input delay, checksum interval, seed) and the host starts too.
 5. Each peer then queues commands on its `UDFSimSubsystem`.
 
+A game may name content that a peer lacks, such as the factory game's mods. A peer that has set `SetContentTransfer` asks the host for each piece it lacks (`ServerRequestContent` on its link) when the game starts or when it begins to join a game in progress, and the host sends it in the same paced chunks as a late join bundle (`ClientContentChunk`), only if its own game names it and it is at most `MaxContentSize` (1 MiB); otherwise it says so (`ClientContentRefused`). The peer holds the messages and seat changes the host relays to it until it has everything, then starts its game and hands them over in order. What a piece of content is is the game's business: see [Fetching a mod](content-assets.md#fetching-a-mod).
+
 Dedicated servers are not supported yet.
 
 ### Tests

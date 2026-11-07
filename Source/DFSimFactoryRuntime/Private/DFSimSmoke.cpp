@@ -126,13 +126,14 @@ namespace DFSimSmoke
 		}
 		if (UDFSimNetworkSubsystem* Network = UWorld::GetSubsystem<UDFSimNetworkSubsystem>(World))
 		{
-			Network->SetSimulationFactory([](const FDFSimSessionParams& Params) -> TUniquePtr<DFSim::ISimulation> {
-				if (IsFactory())
-				{
-					return DFSimContent::MakeSessionSimulation(Params);
-				}
-				return MakeUnique<DFSim::FToySimulation>(static_cast<uint64>(Params.Seed));
-			});
+			if (IsFactory())
+			{
+				DFSimContent::SetUpNetwork(*Network);
+			}
+			else
+			{
+				Network->SetSimulationFactory([](const FDFSimSessionParams& Params) -> TUniquePtr<DFSim::ISimulation> { return MakeUnique<DFSim::FToySimulation>(static_cast<uint64>(Params.Seed)); });
+			}
 		}
 		World->OnWorldBeginPlay.AddLambda([WeakWorld = TWeakObjectPtr<UWorld>(World)]() {
 			UWorld* Started = WeakWorld.Get();

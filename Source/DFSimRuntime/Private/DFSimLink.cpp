@@ -37,17 +37,17 @@ void ADFSimLink::ServerSendMessage_Implementation(const TArray<uint8>& Message)
 
 void ADFSimLink::ClientReceiveMessage_Implementation(int32 From, const TArray<uint8>& Message)
 {
-	if (UDFSimSubsystem* Sim = UWorld::GetSubsystem<UDFSimSubsystem>(GetWorld()))
+	if (UDFSimNetworkSubsystem* Network = UWorld::GetSubsystem<UDFSimNetworkSubsystem>(GetWorld()))
 	{
-		(void)Sim->ReceiveMessage(static_cast<uint16>(From), Message);
+		Network->ReceiveFromHost(*this, static_cast<uint16>(From), Message);
 	}
 }
 
 void ADFSimLink::ClientSetPlayerActive_Implementation(int32 Player, bool bActive, int32 FromTick)
 {
-	if (UDFSimSubsystem* Sim = UWorld::GetSubsystem<UDFSimSubsystem>(GetWorld()))
+	if (UDFSimNetworkSubsystem* Network = UWorld::GetSubsystem<UDFSimNetworkSubsystem>(GetWorld()))
 	{
-		Sim->SetPlayerActive(static_cast<uint16>(Player), bActive, static_cast<uint32>(FromTick));
+		Network->SetActiveFromHost(*this, static_cast<uint16>(Player), bActive, static_cast<uint32>(FromTick));
 	}
 }
 
@@ -72,5 +72,29 @@ void ADFSimLink::ClientBeginSession_Implementation(int32 LocalPlayer, const FDFS
 	if (UDFSimNetworkSubsystem* Network = UWorld::GetSubsystem<UDFSimNetworkSubsystem>(GetWorld()))
 	{
 		Network->BeginClientSession(*this, static_cast<uint16>(LocalPlayer), Params);
+	}
+}
+
+void ADFSimLink::ServerRequestContent_Implementation(int64 ContentId)
+{
+	if (UDFSimNetworkSubsystem* Network = UWorld::GetSubsystem<UDFSimNetworkSubsystem>(GetWorld()))
+	{
+		Network->SendContent(*this, ContentId);
+	}
+}
+
+void ADFSimLink::ClientContentChunk_Implementation(int64 ContentId, int32 TotalBytes, int32 Offset, const TArray<uint8>& Bytes)
+{
+	if (UDFSimNetworkSubsystem* Network = UWorld::GetSubsystem<UDFSimNetworkSubsystem>(GetWorld()))
+	{
+		Network->ReceiveContentChunk(*this, ContentId, TotalBytes, Offset, Bytes);
+	}
+}
+
+void ADFSimLink::ClientContentRefused_Implementation(int64 ContentId)
+{
+	if (UDFSimNetworkSubsystem* Network = UWorld::GetSubsystem<UDFSimNetworkSubsystem>(GetWorld()))
+	{
+		Network->ContentRefused(*this, ContentId);
 	}
 }

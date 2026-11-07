@@ -4,6 +4,7 @@
 #include "Interfaces/IPluginManager.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
 #include "UObject/Package.h"
 #include "UObject/StrongObjectPtr.h"
 
@@ -12,6 +13,7 @@
 #include "DFSimContentRegistry.h"
 #include "DFSimContentSession.h"
 #include "DFSimHostScreen.h"
+#include "DFSimModBundle.h"
 #include "DFSimSessionParams.h"
 #include "Factory/FactorySimulation.h"
 #include "Lockstep/Simulation.h"
@@ -34,6 +36,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentSampleModTest, "DFSim.FactoryRunti
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentSessionTest, "DFSim.FactoryRuntime.Content.Session", DFSIM_CONTENT_TEST_FLAGS)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentSavesTest, "DFSim.FactoryRuntime.Content.Saves", DFSIM_CONTENT_TEST_FLAGS)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentHostModelTest, "DFSim.FactoryRuntime.Content.HostModel", DFSIM_CONTENT_TEST_FLAGS)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentFetchTest, "DFSim.FactoryRuntime.Content.Fetch", DFSIM_CONTENT_TEST_FLAGS)
 #if WITH_EDITOR
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentRegistryTest, "DFSim.FactoryRuntime.Content.Registry", DFSIM_CONTENT_TEST_FLAGS)
 #endif
@@ -320,6 +323,86 @@ bool FDFSimContentSessionTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("The host of one sets the hash too"), DFSimContent::SetUpSession(Plain, {}, Error) && static_cast<uint64>(Plain.ContentHash) == FContent::MakeBase().Hash());
 		TestTrue(TEXT("And a peer builds it"), DFSimContent::BuildSessionContent(Plain, PeerContent, Error));
 	}
+	return true;
+}
+
+bool FDFSimContentFetchTest::RunTest(const FString& Parameters)
+{
+	const UDFSimContentPack* Mod = LoadObject<UDFSimContentPack>(nullptr, TEXT("/DFSim/SampleMod/DA_SampleModPack.DA_SampleModPack"));
+	TestNotNull(TEXT("The sample mod's pack loads"), Mod);
+	if (Mod == nullptr)
+	{
+		return false;
+	}
+	const uint64 PackId = Mod->PackId;
+	const TArray<uint64> Mods = { PackId };
+
+	// The host: its game with the mod, and the mod as bytes
+	FDFSimSessionParams Params;
+	FString Error;
+	TestTrue(*FString::Printf(TEXT("The host sets the game up (%s)"), *Error), DFSimContent::SetUpSession(Params, Mods, Error));
+	TArray<uint8> Bytes;
+	TestTrue(*FString::Printf(TEXT("The mod makes a bundle (%s)"), *Error), DFSimContent::WriteModBundle(*Mod, Bytes, Error));
+	TestTrue(TEXT("It is small"), Bytes.Num() > 0 && Bytes.Num() < 4096);
+
+	// The peer does not have the mod
+	DFSimContent::SetModHidden(PackId, true);
+	DFSimContent::ForgetFetchedMods();
+	ON_SCOPE_EXIT
+	{
+		DFSimContent::SetModHidden(PackId, false);
+		DFSimContent::ForgetFetchedMods();
+	};
+	TestNull(TEXT("It cannot find the pack"), DFSimContent::FindModPack(PackId));
+	TArray<DFSimContent::FModInfo> Listed;
+	DFSimContent::ListModPacks(Listed);
+	TestFalse(TEXT("And does not list it"), Listed.ContainsByPredicate([PackId](const DFSimContent::FModInfo& Info) { return Info.PackId == PackId; }));
+	DFSim::FContent Content;
+	TestFalse(TEXT("It cannot build the game"), DFSimContent::BuildSessionContent(Params, Content, Error));
+	TestTrue(TEXT("The reason names the mod"), Error.Contains(DFSimContent::PackIdToString(PackId)));
+
+	// Bytes that are not the bundle of that pack are refused, and nothing is kept
+	TArray<uint8> Cut = Bytes;
+	Cut.SetNum(Cut.Num() - 3);
+	TArray<uint8> Long = Bytes;
+	Long.Add(0);
+	TArray<uint8> BadMagic = Bytes;
+	BadMagic[0] ^= 0x01;
+	TArray<uint8> TooMany = Bytes;
+	TooMany[16] = 0xff; // the count of items is at bytes 13 to 16
+	TestFalse(TEXT("Cut short"), DFSimContent::StoreFetchedMod(PackId, Cut, Error));
+	TestFalse(TEXT("With bytes after its end"), DFSimContent::StoreFetchedMod(PackId, Long, Error));
+	TestFalse(TEXT("Not a bundle"), DFSimContent::StoreFetchedMod(PackId, BadMagic, Error));
+	TestFalse(TEXT("A count that is a lie"), DFSimContent::StoreFetchedMod(PackId, TooMany, Error));
+	TestFalse(TEXT("Of another pack than the one asked for"), DFSimContent::StoreFetchedMod(PackId ^ 1, Bytes, Error));
+	TestFalse(TEXT("Of no pack"), DFSimContent::StoreFetchedMod(0, Bytes, Error));
+	TestFalse(TEXT("Nothing at all"), DFSimContent::StoreFetchedMod(PackId, TConstArrayView<uint8>(), Error));
+	TestNull(TEXT("Nothing was kept"), DFSimContent::FindModPack(PackId));
+
+	// Numbers out of bounds are the compiler's to refuse, as for an installed pack: a stack of no size
+	TArray<uint8> NoStack = Bytes;
+	for (int32 Byte = 21; Byte < 25; ++Byte) // the first item: its id at 17 to 20, its stack size at 21 to 24
+	{
+		NoStack[Byte] = 0;
+	}
+	TestTrue(TEXT("It is stored"), DFSimContent::StoreFetchedMod(PackId, NoStack, Error));
+	TestFalse(TEXT("But the game cannot be built from it"), DFSimContent::BuildContent(Mods, Content, Error));
+	TestFalse(TEXT("The reason is given"), Error.IsEmpty());
+
+	// The real bundle: the peer has the pack, and the table is the host's
+	TestTrue(*FString::Printf(TEXT("The bundle is accepted (%s)"), *Error), DFSimContent::StoreFetchedMod(PackId, Bytes, Error));
+	const UDFSimContentPack* Fetched = DFSimContent::FindModPack(PackId);
+	TestNotNull(TEXT("The peer finds the pack"), Fetched);
+	TestTrue(TEXT("It is not the installed one"), Fetched != Mod);
+	TestTrue(*FString::Printf(TEXT("The peer builds the host's table (%s)"), *Error), DFSimContent::BuildSessionContent(Params, Content, Error));
+	TestEqual(TEXT("With the host's hash"), Content.Hash(), static_cast<uint64>(Params.ContentHash));
+	TestEqual(TEXT("And the mod's kind"), Content.Num(), 6);
+	TestTrue(TEXT("A simulation can be made"), DFSimContent::MakeSessionSimulation(Params).IsValid());
+
+	// Fetched, the pack can be sent on, and the bytes are the same
+	TArray<uint8> Again;
+	TestTrue(TEXT("A fetched pack makes a bundle"), Fetched != nullptr && DFSimContent::WriteModBundle(*Fetched, Again, Error));
+	TestTrue(TEXT("The same one"), Again == Bytes);
 	return true;
 }
 
