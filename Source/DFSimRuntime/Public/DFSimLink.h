@@ -43,4 +43,16 @@ public:
 
 	UFUNCTION(Client, Reliable)
 	void ClientLateJoinChunk(int32 Offset, const TArray<uint8>& Bytes);
+
+	// Peer to host: the peer lacks a piece of content the game names (the factory game's mods) and asks for it
+	UFUNCTION(Server, Reliable)
+	void ServerRequestContent(int64 ContentId);
+
+	// Host to peer: a chunk of the piece of content that was asked for, which is TotalBytes long; the chunks come in order
+	UFUNCTION(Client, Reliable)
+	void ClientContentChunk(int64 ContentId, int32 TotalBytes, int32 Offset, const TArray<uint8>& Bytes);
+
+	// Host to peer: the host cannot give that piece of content
+	UFUNCTION(Client, Reliable)
+	void ClientContentRefused(int64 ContentId);
 };

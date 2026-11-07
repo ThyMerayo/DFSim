@@ -13,6 +13,7 @@ namespace DFSim
 	struct FSnapshot;
 } // namespace DFSim
 class UDFSimContentPack;
+class UDFSimNetworkSubsystem;
 struct FDFSimSessionParams;
 
 // The content a game session runs on: the base game and the mods the host chose. The host names its mods in the session's parameters, with the hash of the
@@ -41,8 +42,13 @@ namespace DFSimContent
 	// lists them all. Nothing is loaded.
 	DFSIMFACTORYRUNTIME_API void ListModPacks(TArray<FModInfo>& OutMods);
 
-	// The pack of a mod by its pack id, loaded, or null when no pack with that pack id is known to the asset registry
+	// The pack of a mod by its pack id, loaded: the installed one the asset registry knows, or else one fetched from the host (see DFSimModBundle.h). Null when
+	// there is neither
 	[[nodiscard]] DFSIMFACTORYRUNTIME_API const UDFSimContentPack* FindModPack(uint64 PackId);
+
+	// Makes an installed mod invisible to this process (not listed, not found), as if it were not installed: a peer that hides a mod fetches it from the host.
+	// For tests and playtests (-DFSimHideMods=<pack ids>, see SetUpNetwork)
+	DFSIMFACTORYRUNTIME_API void SetModHidden(uint64 PackId, bool bHidden);
 
 	// The content of the base game and the given mods. False, with the reason, when a mod is missing (every missing pack id is named), the base pack is
 	// not there, or the packs do not compile together
@@ -57,6 +63,11 @@ namespace DFSimContent
 	// The simulation of a factory game from its parameters, the factory of the network subsystem (see UDFSimNetworkSubsystem). Null, with the reason logged,
 	// when the content cannot be built: the peer cannot play that game
 	[[nodiscard]] DFSIMFACTORYRUNTIME_API TUniquePtr<DFSim::ISimulation> MakeSessionSimulation(const FDFSimSessionParams& Params);
+
+	// Sets a network subsystem up for the factory game, on every peer: games are made from the session's parameters (MakeSessionSimulation), and a peer that lacks
+	// a mod the host's game uses asks the host for it and plays once it has it (see DFSimModBundle.h), where it would otherwise refuse the game. Also reads
+	// -DFSimHideMods=<pack ids>, the mods to hide as if they were not installed
+	DFSIMFACTORYRUNTIME_API void SetUpNetwork(UDFSimNetworkSubsystem& Network);
 
 	// A saved game and a recorded one list the mods they were made with (FSnapshot::ContentPacks, FReplay::ContentPacks), so they are loaded into a simulation
 	// of that content, or refused with the missing mods named. Null, with the reason logged, when the content cannot be built or the state does not load

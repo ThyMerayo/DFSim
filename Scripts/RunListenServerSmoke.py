@@ -57,6 +57,7 @@ def main() -> int:
     parser.add_argument("--late", action="store_true", help="the host starts alone and the client joins the game in progress")
     parser.add_argument("--factory", action="store_true", help="play the factory simulation: both peers build a line that mines, smelts and stores")
     parser.add_argument("--mods", action="store_true", help="with --factory: the host plays with the sample mod, which the client learns of from the host (it has it too)")
+    parser.add_argument("--fetch", action="store_true", help="with --mods: the client pretends it does not have the sample mod installed, and gets it from the host")
     parser.add_argument("--verbose", action="store_true", help="run both peers with LogDFSim and LogDFSimNet at Verbose")
     options = parser.parse_args()
 
@@ -71,12 +72,17 @@ def main() -> int:
     if options.verbose:
         extra.append("-LogCmds=LogDFSim Verbose, LogDFSimNet Verbose")
     host_extra = list(extra)
-    if options.mods:
+    client_extra = list(extra)
+    pack = None
+    if options.mods or options.fetch:
         registry = json.loads((Path(__file__).resolve().parent.parent / "Content" / "SampleMod" / "Registry.json").read_text())
-        host_extra.append(f"-DFSimMods={registry['pack']}")
+        pack = registry["pack"]
+        host_extra.append(f"-DFSimMods={pack}")
+    if options.fetch:
+        client_extra.append(f"-DFSimHideMods={pack}")
     host = launch(exe, options.project, host_log, [f"{MAP}?listen", f"-port={options.port}", *host_extra])
     time.sleep(25 if options.late else 15)
-    client = launch(exe, options.project, client_log, [MAP, f"-ExecCmds=open 127.0.0.1:{options.port}", *extra])
+    client = launch(exe, options.project, client_log, [MAP, f"-ExecCmds=open 127.0.0.1:{options.port}", *client_extra])
 
     deadline = time.time() + options.timeout
     while time.time() < deadline and (host.poll() is None or client.poll() is None):
@@ -123,10 +129,15 @@ def main() -> int:
                 buildings, mined, delivered, produced, refused, kinds, content = made
                 if buildings < 5 or mined == 0 or produced == 0 or delivered == 0:
                     problems.append(f"{name}'s factory did not work: {made}")
-                if kinds != (6 if options.mods else 5):
-                    problems.append(f"{name} has {kinds} kinds of structure: the mod was {'not ' if options.mods else ''}expected")
+                if kinds != (6 if pack else 5):
+                    problems.append(f"{name} has {kinds} kinds of structure: the mod was {'not ' if pack else ''}expected")
         if factory_of(host_log) and factory_of(client_log) and factory_of(host_log)[6] != factory_of(client_log)[6]:
             problems.append("the peers have different content")
+    if options.fetch:
+        fetched = re.search(rf"Received content {pack} from the host \((\d+) bytes\)", client_log.read_text(errors="replace"))
+        print(f"fetched: {fetched.group(0) if fetched else None}")
+        if not fetched:
+            problems.append("the client did not fetch the mod from the host")
     if host_result[0] == client_result[0]:
         problems.append("both peers are the same player")
     for problem in problems:

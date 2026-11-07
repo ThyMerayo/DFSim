@@ -68,6 +68,28 @@ public:
 		}
 	}
 
+	// Chunks of content the peer asked for, sent a few a frame whatever else is going on: they are not part of the bundle, and nothing waits for them here
+	struct FContentChunk
+	{
+		int64 ContentId = 0;
+		int32 Total = 0;
+		int32 Offset = 0;
+		TArray<uint8> Bytes;
+	};
+
+	void PumpContent(int32 MaxChunks)
+	{
+		ADFSimLink* Target = Link.Get();
+		for (int32 Count = 0; Target != nullptr && Count < MaxChunks && !ContentOut.IsEmpty(); ++Count)
+		{
+			const FContentChunk& Chunk = ContentOut[0];
+			Target->ClientContentChunk(Chunk.ContentId, Chunk.Total, Chunk.Offset, Chunk.Bytes);
+			ContentOut.RemoveAt(0);
+		}
+	}
+
+	TArray<FContentChunk> ContentOut;
+
 	TWeakObjectPtr<ADFSimLink> Link;
 	TWeakObjectPtr<AController> Controller;
 	uint16 Player = 0;
@@ -165,6 +187,35 @@ private:
 	TWeakObjectPtr<ADFSimLink> Link;
 };
 
+// A game a peer has been told of and cannot start yet, because it waits for content from the host (and, for a game in progress, for the rest of the bundle)
+class UDFSimNetworkSubsystem::FPendingJoin
+{
+public:
+	struct FHeld
+	{
+		bool bControl = false;
+		bool bActive = false;
+		uint32 FromTick = 0;
+		uint16 From = 0;
+		TArray<uint8> Bytes;
+	};
+
+	bool bLate = false;
+	uint16 LocalPlayer = 0;
+	FDFSimSessionParams Params;
+
+	// The content not here yet, and the chunks of what is coming
+	TArray<int64> Missing;
+	TMap<int64, TUniquePtr<DFSim::FBlobAssembler>> Assemblers;
+
+	// A game in progress: its bundle, once all of it is here
+	TArray<uint8> Bundle;
+	bool bBundleReady = false;
+
+	// What the other peers sent meanwhile, in order
+	TArray<FHeld> Held;
+};
+
 void UDFSimNetworkSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
@@ -213,6 +264,13 @@ void UDFSimNetworkSubsystem::Tick(float DeltaTime)
 		Relay->PruneBefore(Client->GetTick());
 	}
 	PumpTransfers();
+}
+
+void UDFSimNetworkSubsystem::SetContentTransfer(FDFSimMissingContent InMissing, FDFSimContentSupplier InSupplier, FDFSimContentReceiver InReceiver)
+{
+	MissingContent = MoveTemp(InMissing);
+	ContentSupplier = MoveTemp(InSupplier);
+	ContentReceiver = MoveTemp(InReceiver);
 }
 
 bool UDFSimNetworkSubsystem::HostSession(const FDFSimSessionParams& Params)
@@ -309,21 +367,203 @@ void UDFSimNetworkSubsystem::BeginClientSession(ADFSimLink& Link, uint16 LocalPl
 		return;
 	}
 	UE_LOG(LogDFSimNet, Log, TEXT("The host started the game: this peer is player %d of %d"), LocalPlayer, Params.PlayerCount);
+	if (!WaitForContent(Link, false, LocalPlayer, Params))
+	{
+		StartClient(Link, LocalPlayer, Params);
+	}
+}
+
+void UDFSimNetworkSubsystem::StartClient(ADFSimLink& Link, uint16 LocalPlayer, const FDFSimSessionParams& Params)
+{
 	TUniquePtr<DFSim::ISimulation> Simulation = Factory(Params);
 	if (!Simulation.IsValid())
 	{
 		UE_LOG(LogDFSimNet, Error, TEXT("This peer cannot build the host's game, so it does not play it (the factory said why above: for the factory game, a mod it lacks)"));
 		return;
 	}
-	if (!Sim->StartSession(Params.ToConfig(LocalPlayer), MoveTemp(Simulation), MakeShared<FLinkTransport>(Link)))
+	UDFSimSubsystem* Sim = UWorld::GetSubsystem<UDFSimSubsystem>(GetWorld());
+	if (Sim == nullptr || !Sim->StartSession(Params.ToConfig(LocalPlayer), MoveTemp(Simulation), MakeShared<FLinkTransport>(Link)))
 	{
 		UE_LOG(LogDFSimNet, Error, TEXT("Could not start the session: one is running already"));
+	}
+}
+
+bool UDFSimNetworkSubsystem::WaitForContent(ADFSimLink& Link, bool bLate, uint16 LocalPlayer, const FDFSimSessionParams& Params)
+{
+	Pending.Reset();
+	if (!MissingContent || !ContentReceiver)
+	{
+		return false;
+	}
+	TArray<int64> Missing = MissingContent(Params);
+	if (Missing.IsEmpty())
+	{
+		return false;
+	}
+	Pending = MakeUnique<FPendingJoin>();
+	Pending->bLate = bLate;
+	Pending->LocalPlayer = LocalPlayer;
+	Pending->Params = Params;
+	Pending->Missing = MoveTemp(Missing);
+	UE_LOG(LogDFSimNet, Log, TEXT("This peer lacks %d of the host's mods: asking the host for them"), Pending->Missing.Num());
+	for (const int64 ContentId : Pending->Missing)
+	{
+		Link.ServerRequestContent(ContentId);
+	}
+	return true;
+}
+
+void UDFSimNetworkSubsystem::TryFinishPending(ADFSimLink& Link)
+{
+	if (!Pending.IsValid() || !Pending->Missing.IsEmpty() || (Pending->bLate && !Pending->bBundleReady))
+	{
+		return;
+	}
+	// From here on what arrives goes to the game, so what was held goes first
+	const TUniquePtr<FPendingJoin> Done = MoveTemp(Pending);
+	UE_LOG(LogDFSimNet, Log, TEXT("The host's mods are here: the game starts on this peer (%d messages were held)"), Done->Held.Num());
+	if (Done->bLate)
+	{
+		CompleteLateJoin(Link, Done->Params, Done->Bundle);
+	}
+	else
+	{
+		StartClient(Link, Done->LocalPlayer, Done->Params);
+	}
+	if (UDFSimSubsystem* Sim = UWorld::GetSubsystem<UDFSimSubsystem>(GetWorld()))
+	{
+		for (const FPendingJoin::FHeld& Held : Done->Held)
+		{
+			if (Held.bControl)
+			{
+				Sim->SetPlayerActive(Held.From, Held.bActive, Held.FromTick);
+			}
+			else
+			{
+				(void)Sim->ReceiveMessage(Held.From, Held.Bytes);
+			}
+		}
+	}
+}
+
+void UDFSimNetworkSubsystem::ReceiveFromHost(ADFSimLink& Link, uint16 From, const TArray<uint8>& Message)
+{
+	if (Pending.IsValid())
+	{
+		FPendingJoin::FHeld& Held = Pending->Held.AddDefaulted_GetRef();
+		Held.From = From;
+		Held.Bytes = Message;
+	}
+	else if (UDFSimSubsystem* Sim = UWorld::GetSubsystem<UDFSimSubsystem>(GetWorld()))
+	{
+		(void)Sim->ReceiveMessage(From, Message);
+	}
+}
+
+void UDFSimNetworkSubsystem::SetActiveFromHost(ADFSimLink& Link, uint16 Seat, bool bActive, uint32 FromTick)
+{
+	if (Pending.IsValid())
+	{
+		FPendingJoin::FHeld& Held = Pending->Held.AddDefaulted_GetRef();
+		Held.bControl = true;
+		Held.From = Seat;
+		Held.bActive = bActive;
+		Held.FromTick = FromTick;
+	}
+	else if (UDFSimSubsystem* Sim = UWorld::GetSubsystem<UDFSimSubsystem>(GetWorld()))
+	{
+		Sim->SetPlayerActive(Seat, bActive, FromTick);
+	}
+}
+
+void UDFSimNetworkSubsystem::SendContent(ADFSimLink& Link, int64 ContentId)
+{
+	FRemotePort* Port = nullptr;
+	for (const TUniquePtr<FRemotePort>& Candidate : RemotePorts)
+	{
+		if (Candidate->Link.Get() == &Link)
+		{
+			Port = Candidate.Get();
+		}
+	}
+	if (Port == nullptr)
+	{
+		return;
+	}
+	if (Port->ContentOut.ContainsByPredicate([ContentId](const FRemotePort::FContentChunk& Chunk) { return Chunk.ContentId == ContentId; }))
+	{
+		return;
+	}
+	// Only what the host's own game names: a peer cannot make the host hand out whatever it has
+	TArray<uint8> Bytes;
+	if (!HostParams.ContentPacks.Contains(ContentId) || !ContentSupplier || !ContentSupplier(ContentId, Bytes) || Bytes.IsEmpty() || Bytes.Num() > MaxContentSize)
+	{
+		UE_LOG(LogDFSimNet, Warning, TEXT("Player %d asked for content %016llx, which the host cannot give: refused"), Port->Player, static_cast<uint64>(ContentId));
+		Link.ClientContentRefused(ContentId);
+		return;
+	}
+	TArray<TArray<uint8>> Chunks;
+	DFSim::SplitBlob(Bytes, ChunkSize, Chunks);
+	int32 Offset = 0;
+	for (TArray<uint8>& Chunk : Chunks)
+	{
+		FRemotePort::FContentChunk& Out = Port->ContentOut.AddDefaulted_GetRef();
+		Out.ContentId = ContentId;
+		Out.Total = Bytes.Num();
+		Out.Offset = Offset;
+		Offset += Chunk.Num();
+		Out.Bytes = MoveTemp(Chunk);
+	}
+	UE_LOG(LogDFSimNet, Log, TEXT("Sending content %016llx (%d bytes) to player %d"), static_cast<uint64>(ContentId), Bytes.Num(), Port->Player);
+}
+
+void UDFSimNetworkSubsystem::ReceiveContentChunk(ADFSimLink& Link, int64 ContentId, int32 TotalBytes, int32 Offset, const TArray<uint8>& Bytes)
+{
+	if (!Pending.IsValid() || !Pending->Missing.Contains(ContentId) || !ContentReceiver)
+	{
+		return;
+	}
+	TUniquePtr<DFSim::FBlobAssembler>& Assembler = Pending->Assemblers.FindOrAdd(ContentId);
+	if (!Assembler.IsValid())
+	{
+		Assembler = MakeUnique<DFSim::FBlobAssembler>(static_cast<uint32>(FMath::Max(TotalBytes, 0)), static_cast<uint32>(MaxContentSize));
+	}
+	if (Offset < 0 || !Assembler->Add(static_cast<uint32>(Offset), Bytes.GetData(), Bytes.Num()))
+	{
+		UE_LOG(LogDFSimNet, Error, TEXT("A piece of content %016llx is out of place or too big: this peer cannot play the host's game"), static_cast<uint64>(ContentId));
+		Pending.Reset();
+		return;
+	}
+	if (!Assembler->IsComplete())
+	{
+		return;
+	}
+	FString Error;
+	if (!ContentReceiver(ContentId, Assembler->GetBytes(), Error))
+	{
+		UE_LOG(LogDFSimNet, Error, TEXT("The content %016llx the host sent is not acceptable (%s): this peer cannot play the host's game"), static_cast<uint64>(ContentId), *Error);
+		Pending.Reset();
+		return;
+	}
+	UE_LOG(LogDFSimNet, Log, TEXT("Received content %016llx from the host (%d bytes)"), static_cast<uint64>(ContentId), TotalBytes);
+	Pending->Assemblers.Remove(ContentId);
+	Pending->Missing.Remove(ContentId);
+	TryFinishPending(Link);
+}
+
+void UDFSimNetworkSubsystem::ContentRefused(ADFSimLink& Link, int64 ContentId)
+{
+	if (Pending.IsValid() && Pending->Missing.Contains(ContentId))
+	{
+		UE_LOG(LogDFSimNet, Error, TEXT("The host cannot give the content %016llx: this peer cannot play its game"), static_cast<uint64>(ContentId));
+		Pending.Reset();
 	}
 }
 
 void UDFSimNetworkSubsystem::BeginLateJoin(ADFSimLink& Link, const FDFSimSessionParams& Params, int32 TotalBytes)
 {
 	Incoming.Reset();
+	Pending.Reset();
 	if (!Factory || !Params.IsValid() || TotalBytes <= 0)
 	{
 		UE_LOG(LogDFSimNet, Error, TEXT("The host is sending a game in progress but this peer cannot join it: no simulation factory, or a bad description"));
@@ -336,7 +576,10 @@ void UDFSimNetworkSubsystem::BeginLateJoin(ADFSimLink& Link, const FDFSimSession
 	{
 		UE_LOG(LogDFSimNet, Error, TEXT("The game in progress is too big to join (%d bytes)"), TotalBytes);
 		Incoming.Reset();
+		return;
 	}
+	// The bundle is on its way; so are the mods this peer lacks, if there are any
+	(void)WaitForContent(Link, true, 0, Params);
 }
 
 void UDFSimNetworkSubsystem::ReceiveLateJoinChunk(ADFSimLink& Link, int32 Offset, const TArray<uint8>& Bytes)
@@ -360,19 +603,33 @@ void UDFSimNetworkSubsystem::ReceiveLateJoinChunk(ADFSimLink& Link, int32 Offset
 
 void UDFSimNetworkSubsystem::FinishLateJoin(ADFSimLink& Link)
 {
-	DFSim::FByteReader Reader(Incoming->GetBytes());
+	const FDFSimSessionParams Params = IncomingParams;
+	const TArray<uint8> Bytes = Incoming->GetBytes();
+	Incoming.Reset();
+	if (Pending.IsValid() && Pending->bLate)
+	{
+		// The mods may still be on their way: the game joins when they are all here
+		Pending->Bundle = Bytes;
+		Pending->bBundleReady = true;
+		TryFinishPending(Link);
+		return;
+	}
+	CompleteLateJoin(Link, Params, Bytes);
+}
+
+void UDFSimNetworkSubsystem::CompleteLateJoin(ADFSimLink& Link, const FDFSimSessionParams& Params, const TArray<uint8>& Bytes)
+{
+	DFSim::FByteReader Reader(Bytes);
 	DFSim::FLateJoinBundle Bundle;
 	const bool bRead = DFSim::FLateJoinBundle::Read(Reader, Bundle);
-	const FDFSimSessionParams Params = IncomingParams;
-	Incoming.Reset();
 
-	UDFSimSubsystem* Sim = UWorld::GetSubsystem<UDFSimSubsystem>(GetWorld());
 	TUniquePtr<DFSim::ISimulation> Simulation = bRead ? Factory(Params) : nullptr;
 	if (bRead && !Simulation.IsValid())
 	{
 		UE_LOG(LogDFSimNet, Error, TEXT("This peer cannot build the host's game, so it does not join it (the factory said why above: for the factory game, a mod it lacks)"));
 		return;
 	}
+	UDFSimSubsystem* Sim = UWorld::GetSubsystem<UDFSimSubsystem>(GetWorld());
 	if (!bRead || Sim == nullptr || Bundle.Player >= Params.PlayerCount || !Sim->StartLateJoinedSession(Params.ToConfig(Bundle.Player), MoveTemp(Simulation), MakeShared<FLinkTransport>(Link), Bundle))
 	{
 		UE_LOG(LogDFSimNet, Error, TEXT("Could not join the game in progress: the bundle is damaged or does not match this peer's simulation"));
@@ -611,5 +868,6 @@ void UDFSimNetworkSubsystem::PumpTransfers()
 	for (const TUniquePtr<FRemotePort>& Port : RemotePorts)
 	{
 		Port->Pump(ChunksPerFrame);
+		Port->PumpContent(ChunksPerFrame);
 	}
 }
