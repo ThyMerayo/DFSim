@@ -123,7 +123,7 @@ The host chooses the mods of a game and the peers get them from it (`DFSimConten
 
 A snapshot (`FSnapshot`) and a replay (`FReplay`) list the pack ids of the mods of the game, ascending, besides the base game (`ContentPacks`; the simulation lists them: `ISimulation::GetContentPacks`, which the factory simulation answers from its content, and the lockstep client's recorder and `FSnapshot::Capture` copy). To load one, `DFSimContent::MakeSnapshotSimulation` and `MakeReplaySimulation` build the content from the list and make a simulation of it, or refuse: a mod the peer lacks is named in the log ("Cannot load this game: missing mods: ..."), and a snapshot whose state does not load into that content (another version of a mod) is refused by the same checks as before (the hash and the tick). `FSnapshot::Restore` also refuses a simulation of other packs than the snapshot lists, so a state cannot be loaded into the wrong content. The readers refuse pack id 0, ids that do not ascend and a count the bytes cannot hold. The format versions of both went to 2, and a file of version 1 is refused: nothing is released that wrote one, and there are no migrations (see Not built yet). A game with no mods writes an empty list.
 
-What is not there: saves and replays do not list their packs (a save names a pack by its position among the packs of the content, so it loads only into the same set: see Several packs), nothing checks a mod's version beyond the table it makes, there is no way to get a missing mod and the host's choice is a parameter and not a screen.
+What is not there: nothing checks a mod's version beyond the table it makes, there is no way to get a missing mod and the host's choice is a parameter and not a screen.
 
 ## Not built yet
 
