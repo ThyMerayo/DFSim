@@ -18,6 +18,8 @@ public class DFSimFactoryRuntime : ModuleRules
 				"CoreUObject",
 				"Engine",
 				"AssetRegistry",
+				"MeshDescription",
+				"StaticMeshDescription",
 				"DFSimCore",
 				"DFSimFactory",
 				"DFSimRuntime",

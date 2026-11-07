@@ -399,10 +399,27 @@ bool FDFSimContentFetchTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("And the mod's kind"), Content.Num(), 6);
 	TestTrue(TEXT("A simulation can be made"), DFSimContent::MakeSessionSimulation(Params).IsValid());
 
-	// Fetched, the pack can be sent on, and the bytes are the same
+	// The art that came with it: the foundry's mesh, of the same size as the host's, drawn with the base game's vertex color material
+	const UDFSimStructureDef* HostFoundry = Mod->Structures.Num() > 0 ? Mod->Structures[0].Get() : nullptr;
+	const UDFSimStructureDef* PeerFoundry = Fetched != nullptr && Fetched->Structures.Num() > 0 ? Fetched->Structures[0].Get() : nullptr;
+	const UStaticMesh* HostMesh = HostFoundry != nullptr ? HostFoundry->Mesh.LoadSynchronous() : nullptr;
+	const UStaticMesh* PeerMesh = PeerFoundry != nullptr ? PeerFoundry->Mesh.LoadSynchronous() : nullptr;
+	TestNotNull(TEXT("The host's foundry has a mesh"), HostMesh);
+	TestNotNull(TEXT("The peer's foundry has one too"), PeerMesh);
+	if (HostMesh != nullptr && PeerMesh != nullptr)
+	{
+		TestTrue(TEXT("It is not the installed one"), HostMesh != PeerMesh);
+		TestTrue(TEXT("Of the same size"), HostMesh->GetBounds().BoxExtent.Equals(PeerMesh->GetBounds().BoxExtent, 0.01) && HostMesh->GetBounds().Origin.Equals(PeerMesh->GetBounds().Origin, 0.01));
+		TestNotNull(TEXT("With the material that shows its colors"), PeerFoundry->Material.LoadSynchronous());
+	}
+
+	// Fetched, the pack can be sent on: what the peer sends is a bundle of the same pack that makes the same table. The bytes need not be the same, as the engine
+	// may have put the vertices of a mesh in another order
 	TArray<uint8> Again;
-	TestTrue(TEXT("A fetched pack makes a bundle"), Fetched != nullptr && DFSimContent::WriteModBundle(*Fetched, Again, Error));
-	TestTrue(TEXT("The same one"), Again == Bytes);
+	TestTrue(*FString::Printf(TEXT("A fetched pack makes a bundle (%s)"), *Error), Fetched != nullptr && DFSimContent::WriteModBundle(*Fetched, Again, Error));
+	DFSimContent::ForgetFetchedMods();
+	TestTrue(TEXT("A peer takes it"), DFSimContent::StoreFetchedMod(PackId, Again, Error));
+	TestTrue(TEXT("And builds the host's table"), DFSimContent::BuildSessionContent(Params, Content, Error) && Content.Hash() == static_cast<uint64>(Params.ContentHash));
 	return true;
 }
 

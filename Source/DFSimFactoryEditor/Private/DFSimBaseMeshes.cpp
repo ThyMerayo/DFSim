@@ -133,6 +133,9 @@ namespace
 		Mesh.GetStaticMaterials().Add(FStaticMaterial(Material, TEXT("Base")));
 		UStaticMesh::FBuildMeshDescriptionsParams Params;
 		Params.bBuildSimpleCollision = false;
+		// A host sends a mod's meshes to the peers that lack it, which it reads back from the engine's copy
+		Mesh.bAllowCPUAccess = true;
+		Params.bAllowCpuAccess = true;
 		return Mesh.BuildFromMeshDescriptions({ &Shape.Description }, Params);
 	}
 

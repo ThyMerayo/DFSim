@@ -6,9 +6,9 @@
 
 class UDFSimContentPack;
 
-// A mod a player lacks, sent by the host. What the simulation reads of a pack is small, a few numbers for each item, recipe and structure, and everything else is
-// art, which a peer without the mod can play without: its structures have the plain mesh of every kind that has none. So the host sends that data (the bundle)
-// and the peer makes a pack of it, which stands where the installed pack would for the rest of the session. The peer still checks the table it makes against
+// A mod a player lacks, sent by the host. What the simulation reads of a pack is small, a few numbers for each item, recipe and structure, and the art is what
+// a peer without the mod can play without. So the host sends that data (the bundle), with the shape and vertex colors of the meshes of its structures, and
+// nothing else of the art, and the peer makes a pack of it, which stands where the installed pack would for the rest of the session. The peer still checks the table it makes against
 // the hash the host gave (see BuildSessionContent), so a bundle that does not make the host's table is refused as an installed mod of another version is.
 //
 // The bundle holds data and nothing that runs: no assets are loaded from it and the numbers are checked as the compiler checks every pack, so a host can

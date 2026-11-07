@@ -2,7 +2,12 @@
 
 #include "DFSimModBundle.h"
 
+#include "Engine/StaticMesh.h"
 #include "Internationalization/Text.h"
+#include "Materials/MaterialInterface.h"
+#include "MeshDescription.h"
+#include "StaticMeshAttributes.h"
+#include "StaticMeshResources.h"
 #include "UObject/Package.h"
 #include "UObject/StrongObjectPtr.h"
 
@@ -18,7 +23,7 @@ namespace DFSimContent
 	namespace
 	{
 		constexpr uint32 Magic = 0x424d4644; // "DFMB" in the bytes
-		constexpr uint8 Version = 1;
+		constexpr uint8 Version = 2;
 
 		// The most a bundle may hold of anything, so that a count that is a lie is refused before anything is made of it
 		constexpr int32 MaxItems = 4096;
@@ -27,6 +32,12 @@ namespace DFSimContent
 		constexpr int32 MaxLines = 16;
 		constexpr int32 MaxNameChars = 128;
 		constexpr int32 MaxNameBytes = MaxNameChars * 4;
+		constexpr int32 MaxMeshVertices = 16384;
+		constexpr float MaxMeshExtent = 10000.0f;
+
+		// The material every fetched mesh is drawn with: the base game's, which shows the vertex colors. A mesh with any other material is drawn with this one
+		// by a peer that fetched it
+		const TCHAR* const MeshMaterialPath = TEXT("/DFSim/Base/Materials/M_BaseVertexColor.M_BaseVertexColor");
 
 		// What a bundle holds, as it is read, before any asset is made of it
 		struct FLine
@@ -50,6 +61,14 @@ namespace DFSimContent
 			FString Name;
 		};
 
+		// The shape of a structure: triangles of three vertices each, each with a color. Nothing else of a mesh is sent (no normals, no UVs, no materials)
+		struct FMeshData
+		{
+			TArray<FVector3f> Positions;
+			TArray<FColor> Colors;
+			TArray<uint16> Indices;
+		};
+
 		struct FStructureData
 		{
 			int32 Id = 0;
@@ -60,6 +79,7 @@ namespace DFSimContent
 			int32 OutputLimit = 0;
 			int32 HandOnInterval = 0;
 			FString Name;
+			FMeshData Mesh;
 		};
 
 		struct FBundleData
@@ -124,6 +144,113 @@ namespace DFSimContent
 				}
 			}
 			return false;
+		}
+
+		// What the shape of a mesh is, from its first level of detail. False, with the reason, when the engine has not kept it on the CPU (a mesh needs Allow CPU
+		// Access to be sent from a game that is packaged) or it is too big to send
+		bool GetShape(const UStaticMesh& Mesh, FMeshData& OutShape, FString& OutWhy)
+		{
+			const FStaticMeshRenderData* RenderData = Mesh.GetRenderData();
+			if (RenderData == nullptr || RenderData->LODResources.IsEmpty())
+			{
+				OutWhy = TEXT("it has no render data");
+				return false;
+			}
+			const FStaticMeshLODResources& Lod = RenderData->LODResources[0];
+			const FPositionVertexBuffer& Positions = Lod.VertexBuffers.PositionVertexBuffer;
+			const FColorVertexBuffer& Colors = Lod.VertexBuffers.ColorVertexBuffer;
+			const int32 NumVertices = static_cast<int32>(Positions.GetNumVertices());
+			if (!Positions.GetAllowCPUAccess() || !Lod.IndexBuffer.GetAllowCPUAccess())
+			{
+				OutWhy = TEXT("it does not allow CPU access");
+				return false;
+			}
+			if (NumVertices == 0 || NumVertices > MaxMeshVertices)
+			{
+				OutWhy = TEXT("it has no vertices or too many");
+				return false;
+			}
+			TArray<uint32> Indices;
+			Lod.IndexBuffer.GetCopy(Indices);
+			if (Indices.IsEmpty() || Indices.Num() % 3 != 0 || Indices.Num() > 3 * MaxMeshVertices)
+			{
+				OutWhy = TEXT("it has no triangles or too many");
+				return false;
+			}
+			const bool bColored = Colors.GetAllowCPUAccess() && static_cast<int32>(Colors.GetNumVertices()) == NumVertices;
+			for (int32 Vertex = 0; Vertex < NumVertices; ++Vertex)
+			{
+				OutShape.Positions.Add(Positions.VertexPosition(Vertex));
+				OutShape.Colors.Add(bColored ? Colors.VertexColor(Vertex) : FColor::White);
+			}
+			for (const uint32 Index : Indices)
+			{
+				OutShape.Indices.Add(static_cast<uint16>(Index));
+			}
+			return true;
+		}
+
+		void WriteShape(DFSim::FByteWriter& Writer, const FMeshData& Shape)
+		{
+			Writer.WriteU32(static_cast<uint32>(Shape.Positions.Num()));
+			for (int32 Vertex = 0; Vertex < Shape.Positions.Num(); ++Vertex)
+			{
+				uint32 Bits[3];
+				FMemory::Memcpy(Bits, &Shape.Positions[Vertex], sizeof(Bits));
+				Writer.WriteU32(Bits[0]);
+				Writer.WriteU32(Bits[1]);
+				Writer.WriteU32(Bits[2]);
+				Writer.WriteU8(Shape.Colors[Vertex].R);
+				Writer.WriteU8(Shape.Colors[Vertex].G);
+				Writer.WriteU8(Shape.Colors[Vertex].B);
+				Writer.WriteU8(Shape.Colors[Vertex].A);
+			}
+			Writer.WriteU32(static_cast<uint32>(Shape.Indices.Num()));
+			for (const uint16 Index : Shape.Indices)
+			{
+				Writer.WriteU16(Index);
+			}
+		}
+
+		// A shape that is not good is refused whole: the numbers are finite and not far, the triangles whole, and every index is of a vertex
+		bool ReadShape(DFSim::FByteReader& Reader, FMeshData& OutShape)
+		{
+			const uint32 NumVertices = Reader.ReadU32();
+			if (NumVertices == 0 || NumVertices > static_cast<uint32>(MaxMeshVertices) || NumVertices * 16 > static_cast<uint32>(Reader.Remaining()))
+			{
+				return false;
+			}
+			for (uint32 Vertex = 0; Vertex < NumVertices; ++Vertex)
+			{
+				FVector3f Position;
+				uint32 Bits[3] = { Reader.ReadU32(), Reader.ReadU32(), Reader.ReadU32() };
+				FMemory::Memcpy(&Position, Bits, sizeof(Bits));
+				if (!FMath::IsFinite(Position.X) || !FMath::IsFinite(Position.Y) || !FMath::IsFinite(Position.Z) || Position.GetAbsMax() > MaxMeshExtent)
+				{
+					return false;
+				}
+				OutShape.Positions.Add(Position);
+				FColor& Color = OutShape.Colors.AddDefaulted_GetRef();
+				Color.R = Reader.ReadU8();
+				Color.G = Reader.ReadU8();
+				Color.B = Reader.ReadU8();
+				Color.A = Reader.ReadU8();
+			}
+			const uint32 NumIndices = Reader.ReadU32();
+			if (NumIndices == 0 || NumIndices % 3 != 0 || NumIndices > static_cast<uint32>(3 * MaxMeshVertices) || NumIndices * 2 > static_cast<uint32>(Reader.Remaining()))
+			{
+				return false;
+			}
+			for (uint32 Index = 0; Index < NumIndices; ++Index)
+			{
+				const uint16 Value = Reader.ReadU16();
+				if (Value >= NumVertices)
+				{
+					return false;
+				}
+				OutShape.Indices.Add(Value);
+			}
+			return !Reader.bFailed;
 		}
 
 		bool WriteLines(DFSim::FByteWriter& Writer, const UDFSimContentPack& Pack, const UDFSimRecipeDef& Recipe, const TArray<FDFSimRecipeLine>& Lines, FString& OutError)
@@ -222,6 +349,10 @@ namespace DFSimContent
 				Structure.OutputLimit = Reader.ReadI32();
 				Structure.HandOnInterval = Reader.ReadI32();
 				Structure.Name = ReadText(Reader);
+				if (Reader.ReadU8() != 0 && !ReadShape(Reader, Structure.Mesh))
+				{
+					return Fail(TEXT("a mesh is damaged or out of bounds"));
+				}
 				if (Structure.Recipe < INDEX_NONE || Structure.Recipe >= OutData.Recipes.Num())
 				{
 					return Fail(TEXT("a structure works a recipe that is not in the bundle"));
@@ -240,6 +371,7 @@ namespace DFSimContent
 		{
 			TStrongObjectPtr<UDFSimContentPack> Pack;
 			TArray<TStrongObjectPtr<UDFSimRecipeDef>> Recipes;
+			TArray<TStrongObjectPtr<UStaticMesh>> Meshes;
 			FBundleData Data;
 			bool bComplete = false;
 			bool bCompleting = false;
@@ -297,6 +429,52 @@ namespace DFSimContent
 			return true;
 		}
 
+		// A static mesh of a shape, flat shaded: each triangle has its own vertices and the normal of its face
+		UStaticMesh* MakeMesh(UObject& Outer, const FMeshData& Shape, UMaterialInterface* Material)
+		{
+			FMeshDescription Description;
+			FStaticMeshAttributes Attributes(Description);
+			Attributes.Register();
+			const FPolygonGroupID Group = Description.CreatePolygonGroup();
+			Attributes.GetPolygonGroupMaterialSlotNames()[Group] = TEXT("Base");
+			for (int32 Corner = 0; Corner + 2 < Shape.Indices.Num(); Corner += 3)
+			{
+				const FVector3f P[3] = { Shape.Positions[Shape.Indices[Corner]], Shape.Positions[Shape.Indices[Corner + 1]], Shape.Positions[Shape.Indices[Corner + 2]] };
+				const FVector3f Normal = FVector3f::CrossProduct(P[1] - P[0], P[2] - P[0]).GetSafeNormal();
+				if (Normal.IsNearlyZero())
+				{
+					continue;
+				}
+				const FVector3f Tangent = FMath::Abs(Normal.Z) > 0.9f ? FVector3f(1, 0, 0) : FVector3f::CrossProduct(Normal, FVector3f(0, 0, 1)).GetSafeNormal();
+				TArray<FVertexInstanceID> Instances;
+				for (int32 Side = 0; Side < 3; ++Side)
+				{
+					const FVertexID Vertex = Description.CreateVertex();
+					Attributes.GetVertexPositions()[Vertex] = P[Side];
+					const FVertexInstanceID Instance = Description.CreateVertexInstance(Vertex);
+					Attributes.GetVertexInstanceNormals()[Instance] = Normal;
+					Attributes.GetVertexInstanceTangents()[Instance] = Tangent;
+					Attributes.GetVertexInstanceBinormalSigns()[Instance] = 1.0f;
+					Attributes.GetVertexInstanceColors()[Instance] = FLinearColor::FromSRGBColor(Shape.Colors[Shape.Indices[Corner + Side]]);
+					Attributes.GetVertexInstanceUVs().Set(Instance, 0, FVector2f::ZeroVector);
+					Instances.Add(Instance);
+				}
+				(void)Description.CreatePolygon(Group, Instances);
+			}
+			if (Description.Polygons().Num() == 0)
+			{
+				return nullptr;
+			}
+			UStaticMesh* Mesh = NewObject<UStaticMesh>(&Outer);
+			Mesh->bAllowCPUAccess = true; // so that this peer can send it on, as the host did
+			Mesh->GetStaticMaterials().Add(FStaticMaterial(Material, TEXT("Base")));
+			UStaticMesh::FBuildMeshDescriptionsParams Params;
+			Params.bMarkPackageDirty = false;
+			Params.bFastBuild = true;
+			Params.bAllowCpuAccess = true;
+			return Mesh->BuildFromMeshDescriptions({ &Description }, Params) ? Mesh : nullptr;
+		}
+
 		bool Complete(FFetched& Entry, FString& OutError)
 		{
 			UDFSimContentPack& Pack = *Entry.Pack;
@@ -307,6 +485,7 @@ namespace DFSimContent
 				if (!bOk)
 				{
 					Entry.Recipes.Reset();
+					Entry.Meshes.Reset();
 					Pack.Structures.Reset();
 				}
 				return bOk;
@@ -322,6 +501,7 @@ namespace DFSimContent
 				}
 				Entry.Recipes.Add(TStrongObjectPtr<UDFSimRecipeDef>(Recipe));
 			}
+			UMaterialInterface* Material = nullptr;
 			for (const FStructureData& Source : Entry.Data.Structures)
 			{
 				UDFSimStructureDef* Structure = NewObject<UDFSimStructureDef>(&Pack);
@@ -333,6 +513,22 @@ namespace DFSimContent
 				Structure->Machine.OutputLimit = Source.OutputLimit;
 				Structure->Machine.HandOnInterval = Source.HandOnInterval;
 				Structure->DisplayName = FText::FromString(Source.Name);
+				if (!Source.Mesh.Indices.IsEmpty())
+				{
+					// Art is not the game: a mesh that cannot be made leaves the structure as a block
+					Material = Material != nullptr ? Material : LoadObject<UMaterialInterface>(nullptr, MeshMaterialPath);
+					UStaticMesh* Mesh = MakeMesh(Pack, Source.Mesh, Material);
+					if (Mesh != nullptr)
+					{
+						Entry.Meshes.Add(TStrongObjectPtr<UStaticMesh>(Mesh));
+						Structure->Mesh = Mesh;
+						Structure->Material = Material;
+					}
+					else
+					{
+						UE_LOG(LogDFSim, Warning, TEXT("The mesh of structure %d of the fetched mod %s could not be made: it is drawn as a block"), Source.Id, *PackIdToString(Pack.PackId));
+					}
+				}
 				Pack.Structures.Add(Structure);
 			}
 			return Done(true);
@@ -396,6 +592,21 @@ namespace DFSimContent
 			Writer.WriteI32(Machine.OutputLimit);
 			Writer.WriteI32(Machine.HandOnInterval);
 			WriteText(Writer, Structure->DisplayName);
+
+			// The art is not what the game needs, so a mesh that cannot be sent is left out and the structure is drawn as a block
+			FMeshData Shape;
+			FString Why;
+			const UStaticMesh* Mesh = Structure->Mesh.IsNull() ? nullptr : Structure->Mesh.LoadSynchronous();
+			const bool bShape = Mesh != nullptr && GetShape(*Mesh, Shape, Why);
+			if (Mesh != nullptr && !bShape)
+			{
+				UE_LOG(LogDFSim, Warning, TEXT("%s: its mesh is not sent, %s"), *Structure->GetPathName(), *Why);
+			}
+			Writer.WriteU8(bShape ? 1 : 0);
+			if (bShape)
+			{
+				WriteShape(Writer, Shape);
+			}
 		}
 
 		if (Writer.Bytes.Num() > MaxModBundleBytes)
