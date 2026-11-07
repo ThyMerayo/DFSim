@@ -7,6 +7,11 @@
 #include "Factory/FactoryContent.h"
 #include "Lockstep/Simulation.h"
 
+namespace DFSim
+{
+	struct FReplay;
+	struct FSnapshot;
+} // namespace DFSim
 class UDFSimContentPack;
 struct FDFSimSessionParams;
 
@@ -41,4 +46,10 @@ namespace DFSimContent
 	// The simulation of a factory game from its parameters, the factory of the network subsystem (see UDFSimNetworkSubsystem). Null, with the reason logged,
 	// when the content cannot be built: the peer cannot play that game
 	[[nodiscard]] DFSIMFACTORYRUNTIME_API TUniquePtr<DFSim::ISimulation> MakeSessionSimulation(const FDFSimSessionParams& Params);
+
+	// A saved game and a recorded one list the mods they were made with (FSnapshot::ContentPacks, FReplay::ContentPacks), so they are loaded into a simulation
+	// of that content, or refused with the missing mods named. Null, with the reason logged, when the content cannot be built or the state does not load
+	// into it; a replay's simulation is at tick 0, a snapshot's at its tick, which is the same state that was saved
+	[[nodiscard]] DFSIMFACTORYRUNTIME_API TUniquePtr<DFSim::ISimulation> MakeReplaySimulation(const DFSim::FReplay& Replay);
+	[[nodiscard]] DFSIMFACTORYRUNTIME_API TUniquePtr<DFSim::ISimulation> MakeSnapshotSimulation(const DFSim::FSnapshot& Snapshot, uint64 Seed, uint32 SimVersion);
 } // namespace DFSimContent

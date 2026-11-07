@@ -33,7 +33,7 @@ The base content has the belt, miner, furnace, chest and assembler, and the test
 
 - the other components of the menu below;
 - one stack size per item in the base content;
-- the pack list in saves, and the bake to a binary table (one editor asset per item, recipe and structure, a pack, the pack ids and compiling several packs are built: see [Authoring content in Unreal](content-assets.md));
+- the bake to a binary table (one editor asset per item, recipe and structure, a pack, the pack ids and compiling several packs are built: see [Authoring content in Unreal](content-assets.md));
 - boxes, ports and sockets;
 - tombstones and migrations;
 - the art table and the effects component.
@@ -75,7 +75,7 @@ The loaded table (the whole content set) is immutable and is passed to the simul
 | --- | --- |
 | State (the header of a structure) | The runtime kind index, 16 bits |
 | A place command | The runtime kind index |
-| A save or a replay file | The pack id and local id, through a directory of the packs the file uses; mapped to runtime indices when it is loaded. A save today names the pack by its position among the packs of the content (one byte), which the content hash fixes, so it lists none of its own yet |
+| A save or a replay file | The pack id and local id, through a directory of the packs the file uses; mapped to runtime indices when it is loaded. A save names the pack by its position among the packs of the content (one byte), which the content hash fixes, and also lists the pack ids of its mods (see [Saves and replays](content-assets.md#saves-and-replays)), so the content is found before it is loaded |
 | The view | The art table, keyed by kind (pack and local id); a tool checks that every kind has art |
 | Code | Rarely by name: behaviors find what they need through the data (roles, tags). Tests and bots use constants generated from the registry |
 

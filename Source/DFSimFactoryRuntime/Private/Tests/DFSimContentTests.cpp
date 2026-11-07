@@ -13,6 +13,9 @@
 #include "DFSimContentSession.h"
 #include "DFSimSessionParams.h"
 #include "Factory/FactorySimulation.h"
+#include "Lockstep/Simulation.h"
+#include "Replay/Replay.h"
+#include "Snapshot/Snapshot.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -28,6 +31,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentBaseTest, "DFSim.FactoryRuntime.Co
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentCompileTest, "DFSim.FactoryRuntime.Content.Compile", DFSIM_CONTENT_TEST_FLAGS)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentSampleModTest, "DFSim.FactoryRuntime.Content.SampleMod", DFSIM_CONTENT_TEST_FLAGS)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentSessionTest, "DFSim.FactoryRuntime.Content.Session", DFSIM_CONTENT_TEST_FLAGS)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentSavesTest, "DFSim.FactoryRuntime.Content.Saves", DFSIM_CONTENT_TEST_FLAGS)
 #if WITH_EDITOR
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentRegistryTest, "DFSim.FactoryRuntime.Content.Registry", DFSIM_CONTENT_TEST_FLAGS)
 #endif
@@ -314,6 +318,76 @@ bool FDFSimContentSessionTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("The host of one sets the hash too"), DFSimContent::SetUpSession(Plain, {}, Error) && static_cast<uint64>(Plain.ContentHash) == FContent::MakeBase().Hash());
 		TestTrue(TEXT("And a peer builds it"), DFSimContent::BuildSessionContent(Plain, PeerContent, Error));
 	}
+	return true;
+}
+
+bool FDFSimContentSavesTest::RunTest(const FString& Parameters)
+{
+	using namespace DFSim;
+
+	const UDFSimContentPack* Mod = LoadObject<UDFSimContentPack>(nullptr, TEXT("/DFSim/SampleMod/DA_SampleModPack.DA_SampleModPack"));
+	TestNotNull(TEXT("The sample mod's pack loads"), Mod);
+	if (Mod == nullptr)
+	{
+		return false;
+	}
+	FString Error;
+	FContent Content;
+	const uint64 Mods[] = { Mod->PackId };
+	TestTrue(TEXT("The base game and the mod"), DFSimContent::BuildContent(Mods, Content, Error));
+	FFactorySimulation Sim(11, Content);
+
+	// A game of the base game lists no pack, and a game with the mod lists it
+	TArray<uint64> Packs;
+	FFactorySimulation(11).GetContentPacks(Packs);
+	TestEqual(TEXT("The base game lists none"), Packs.Num(), 0);
+	Sim.GetContentPacks(Packs);
+	TestTrue(TEXT("With the mod it lists the mod, and not the base game"), Packs.Num() == 1 && Packs[0] == Mod->PackId);
+
+	// A snapshot lists the mod and loads into a simulation made from its list alone
+	for (uint32 Tick = 0; Tick < 5; ++Tick)
+	{
+		Sim.Step(nullptr, 0);
+	}
+	const FSnapshot Snapshot = FSnapshot::Capture(Sim, FFactorySimulation::Version);
+	TestTrue(TEXT("The snapshot lists the mod"), Snapshot.ContentPacks == Packs);
+	FByteWriter Writer;
+	Snapshot.Write(Writer);
+	FByteReader Reader(Writer.Bytes);
+	FSnapshot Loaded;
+	TestTrue(TEXT("It reads back"), FSnapshot::Read(Reader, Loaded) && Loaded.ContentPacks == Packs);
+	TUniquePtr<ISimulation> Restored = DFSimContent::MakeSnapshotSimulation(Loaded, 11, FFactorySimulation::Version);
+	TestTrue(TEXT("A simulation is made from the list, at the snapshot's state"), Restored.IsValid() && Restored->Hash() == Sim.Hash() && Restored->GetTick() == 5);
+
+	// Loading it into the base game's simulation is refused: Restore checks that the packs are the ones listed
+	FFactorySimulation BaseOnly(11);
+	TestFalse(TEXT("Not into a simulation of other content"), Snapshot.Restore(BaseOnly, FFactorySimulation::Version));
+
+	// A snapshot that lists a mod this peer lacks is refused, naming it
+	FSnapshot Lacking = Snapshot;
+	Lacking.ContentPacks[0] = 0x1234567812345678ull;
+	AddExpectedError(TEXT("Cannot load this game"), EAutomationExpectedErrorFlags::Contains, 1);
+	TestFalse(TEXT("A save needing a mod this peer lacks is not loaded"), DFSimContent::MakeSnapshotSimulation(Lacking, 11, FFactorySimulation::Version).IsValid());
+
+	// A replay lists them too: a simulation made from its list plays it
+	FReplay Replay;
+	Replay.SimVersion = FFactorySimulation::Version;
+	Replay.Seed = 11;
+	Replay.ContentPacks = Packs;
+	TUniquePtr<ISimulation> Played = DFSimContent::MakeReplaySimulation(Replay);
+	TestTrue(TEXT("A replay with the mod gets a simulation with it"), Played.IsValid());
+	if (Played.IsValid())
+	{
+		TArray<uint64> PlayedPacks;
+		Played->GetContentPacks(PlayedPacks);
+		TestTrue(TEXT("Of the mod's content"), PlayedPacks == Packs);
+	}
+	Replay.ContentPacks.Reset();
+	TUniquePtr<ISimulation> Plain = DFSimContent::MakeReplaySimulation(Replay);
+	TestTrue(TEXT("And one with none gets the base game's"), Plain.IsValid());
+	Replay.ContentPacks = { 0x1234567812345678ull };
+	AddExpectedError(TEXT("Cannot load this game"), EAutomationExpectedErrorFlags::Contains, 1);
+	TestFalse(TEXT("A replay needing a mod this peer lacks is not played"), DFSimContent::MakeReplaySimulation(Replay).IsValid());
 	return true;
 }
 
