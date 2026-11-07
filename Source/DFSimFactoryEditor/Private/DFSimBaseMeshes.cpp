@@ -126,6 +126,23 @@ namespace
 		Shape.AddBox(FVector3f(0, 0, 48), FVector3f(8, 64, 6), FColor(40, 40, 46));
 		Shape.AddCylinder(FVector3f(0, 0, 52), 14.0f, 18.0f, FColor(230, 128, 26));
 	}
+
+	bool Build(UStaticMesh& Mesh, FShapeBuilder& Shape, UMaterialInterface* Material)
+	{
+		Mesh.GetStaticMaterials().Reset();
+		Mesh.GetStaticMaterials().Add(FStaticMaterial(Material, TEXT("Base")));
+		UStaticMesh::FBuildMeshDescriptionsParams Params;
+		Params.bBuildSimpleCollision = false;
+		return Mesh.BuildFromMeshDescriptions({ &Shape.Description }, Params);
+	}
+
+	void BuildFoundry(FShapeBuilder& Shape)
+	{
+		Shape.AddBox(FVector3f(0, 0, 8), FVector3f(88, 88, 16), FColor(58, 58, 64));
+		Shape.AddBox(FVector3f(0, 0, 30), FVector3f(64, 64, 28), FColor(176, 176, 186));
+		Shape.AddBox(FVector3f(0, 0, 46), FVector3f(48, 48, 4), FColor(255, 112, 32));
+		Shape.AddCylinder(FVector3f(-26, -26, 16), 8.0f, 50.0f, FColor(96, 96, 104));
+	}
 } // namespace
 
 namespace DFSimBaseMeshes
@@ -163,10 +180,13 @@ namespace DFSimBaseMeshes
 			default:
 				return false;
 		}
-		Mesh.GetStaticMaterials().Reset();
-		Mesh.GetStaticMaterials().Add(FStaticMaterial(Material, TEXT("Base")));
-		UStaticMesh::FBuildMeshDescriptionsParams Params;
-		Params.bBuildSimpleCollision = false;
-		return Mesh.BuildFromMeshDescriptions({ &Shape.Description }, Params);
+		return Build(Mesh, Shape, Material);
+	}
+
+	bool SetUpFoundryMesh(UStaticMesh& Mesh, UMaterialInterface* Material)
+	{
+		FShapeBuilder Shape;
+		BuildFoundry(Shape);
+		return Build(Mesh, Shape, Material);
 	}
 } // namespace DFSimBaseMeshes
