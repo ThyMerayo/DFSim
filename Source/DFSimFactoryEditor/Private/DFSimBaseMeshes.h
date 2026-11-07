@@ -19,4 +19,7 @@ namespace DFSimBaseMeshes
 	// Fills a static mesh with the shape of a base structure, by its permanent id (1 to 5: belt, miner, furnace, chest, assembler), and gives it the material.
 	// False when there is no such structure
 	[[nodiscard]] bool SetUpMesh(UStaticMesh& Mesh, int32 StructureId, UMaterialInterface* Material);
+
+	// The mesh of the sample mod's foundry, in the same style and with the same material
+	[[nodiscard]] bool SetUpFoundryMesh(UStaticMesh& Mesh, UMaterialInterface* Material);
 } // namespace DFSimBaseMeshes

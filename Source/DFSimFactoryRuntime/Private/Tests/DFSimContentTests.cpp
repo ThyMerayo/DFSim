@@ -171,6 +171,12 @@ bool FDFSimContentSampleModTest::RunTest(const FString& Parameters)
 	}
 	TestTrue(TEXT("It has a pack id of its own"), Mod->PackId != 0);
 	TestEqual(TEXT("One item and one structure"), Mod->Items.Num() + Mod->Structures.Num() * 10, 11);
+	if (Mod->Structures.Num() == 1 && Mod->Structures[0] != nullptr)
+	{
+		// The art of the mod's own: the view finds it by the kind's pack and id
+		TestNotNull(TEXT("The foundry has a mesh"), Mod->Structures[0]->Mesh.LoadSynchronous());
+		TestNotNull(TEXT("And a material"), Mod->Structures[0]->Material.LoadSynchronous());
+	}
 
 #if WITH_EDITOR
 	{

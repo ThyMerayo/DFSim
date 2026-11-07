@@ -18,6 +18,7 @@
 
 #include "DFSimContentAssets.h"
 #include "DFSimContentCompiler.h"
+#include "DFSimContentSession.h"
 #include "DFSimFactoryInput.h"
 #include "DFSimSubsystem.h"
 
@@ -118,18 +119,34 @@ void ADFSimFactoryView::SetUp(const DFSim::FFactorySimulation& Factory)
 		LayerMeshes.Add(MakeMeshComponent(*this, Cube, Colored(LayerColors[Index])));
 	}
 
-	// The art of each kind: the structure asset of the base pack with the kind's id, which gives a mesh and a material, or nothing, which leaves a colored block
+	// The art of each kind: the structure asset with the kind's id in the kind's own pack (the base game's or a mod's), which gives a mesh and a material, or
+	// nothing, which leaves a colored block. The packs are the ones the kinds come from, found as the session found them
 	const DFSim::FContent& Content = Factory.GetContent();
-	Pack = LoadObject<UDFSimContentPack>(nullptr, DFSimContent::BasePackPath);
-	TMap<int32, const UDFSimStructureDef*> Assets;
-	if (Pack != nullptr)
-	{
-		for (const UDFSimStructureDef* Structure : Pack->Structures)
+	TMap<TPair<uint64, int32>, const UDFSimStructureDef*> Assets;
+	const auto AddPack = [&](UDFSimContentPack* Found) {
+		if (Found == nullptr)
+		{
+			return;
+		}
+		Packs.Add(Found);
+		for (const UDFSimStructureDef* Structure : Found->Structures)
 		{
 			if (Structure != nullptr)
 			{
-				Assets.Add(Structure->Id, Structure);
+				Assets.Add(TPair<uint64, int32>(Found->PackId, Structure->Id), Structure);
 			}
+		}
+	};
+	AddPack(LoadObject<UDFSimContentPack>(nullptr, DFSimContent::BasePackPath));
+	TSet<uint64> Seen;
+	Seen.Add(0);
+	for (int32 Kind = 1; Kind <= Content.Num(); ++Kind)
+	{
+		const uint64 PackId = Content.GetDef(static_cast<uint32>(Kind)).Pack;
+		if (!Seen.Contains(PackId))
+		{
+			Seen.Add(PackId);
+			AddPack(const_cast<UDFSimContentPack*>(DFSimContent::FindModPack(PackId)));
 		}
 	}
 	Looks = DFSimView::MakeKindLooks(Content);
@@ -137,9 +154,8 @@ void ADFSimFactoryView::SetUp(const DFSim::FFactorySimulation& Factory)
 	KindNames.Add(TEXT("nothing"));
 	for (int32 Kind = 1; Kind <= Content.Num(); ++Kind)
 	{
-		// The assets are the base pack's, so a kind of a mod with the same number in its own pack has none
 		const DFSim::FStructureDef& Def = Content.GetDef(static_cast<uint32>(Kind));
-		const UDFSimStructureDef* const* Found = Pack != nullptr && Def.Pack == Pack->PackId ? Assets.Find(static_cast<int32>(Def.Id)) : nullptr;
+		const UDFSimStructureDef* const* Found = Assets.Find(TPair<uint64, int32>(Def.Pack, static_cast<int32>(Def.Id)));
 		const UDFSimStructureDef* Asset = Found != nullptr ? *Found : nullptr;
 		UStaticMesh* Mesh = Asset != nullptr ? Asset->Mesh.LoadSynchronous() : nullptr;
 		UMaterialInterface* Material = Asset != nullptr ? Asset->Material.LoadSynchronous() : nullptr;
