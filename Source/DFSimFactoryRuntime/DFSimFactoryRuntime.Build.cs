@@ -24,8 +24,15 @@ public class DFSimFactoryRuntime : ModuleRules
 			}
 			);
 
-		// The key names the view's mouse and keyboard input look for
-		PrivateDependencyModuleNames.Add("InputCore");
+		// The key names the view's mouse and keyboard input look for, and the host screen
+		PrivateDependencyModuleNames.AddRange(
+			new string[]
+			{
+				"InputCore",
+				"Slate",
+				"SlateCore",
+			}
+			);
 
 		// The registry of a pack's ids is read by the editor, which validates the assets with it; a game has the ids in the assets
 		if (Target.bBuildEditor)

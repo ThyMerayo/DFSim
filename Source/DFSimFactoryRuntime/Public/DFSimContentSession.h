@@ -30,6 +30,17 @@ namespace DFSimContent
 	// A list of pack ids separated by commas, as a command line gives them. False, with the reason, when one is not a pack id
 	[[nodiscard]] DFSIMFACTORYRUNTIME_API bool ParsePackIds(const FString& List, TArray<uint64>& OutPackIds, FString& OutError);
 
+	// A mod pack the asset registry knows, as a screen lists it
+	struct FModInfo
+	{
+		uint64 PackId = 0;
+		FString Name;
+	};
+
+	// Every mod pack the asset registry knows (the base game's is not one), by name. The registry is scanned to the end first, so a game that has just started
+	// lists them all. Nothing is loaded.
+	DFSIMFACTORYRUNTIME_API void ListModPacks(TArray<FModInfo>& OutMods);
+
 	// The pack of a mod by its pack id, loaded, or null when no pack with that pack id is known to the asset registry
 	[[nodiscard]] DFSIMFACTORYRUNTIME_API const UDFSimContentPack* FindModPack(uint64 PackId);
 
