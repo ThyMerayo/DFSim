@@ -375,13 +375,13 @@ void UDFSimNetworkSubsystem::BeginClientSession(ADFSimLink& Link, uint16 LocalPl
 
 void UDFSimNetworkSubsystem::StartClient(ADFSimLink& Link, uint16 LocalPlayer, const FDFSimSessionParams& Params)
 {
-	UDFSimSubsystem* Sim = UWorld::GetSubsystem<UDFSimSubsystem>(GetWorld());
 	TUniquePtr<DFSim::ISimulation> Simulation = Factory(Params);
 	if (!Simulation.IsValid())
 	{
 		UE_LOG(LogDFSimNet, Error, TEXT("This peer cannot build the host's game, so it does not play it (the factory said why above: for the factory game, a mod it lacks)"));
 		return;
 	}
+	UDFSimSubsystem* Sim = UWorld::GetSubsystem<UDFSimSubsystem>(GetWorld());
 	if (Sim == nullptr || !Sim->StartSession(Params.ToConfig(LocalPlayer), MoveTemp(Simulation), MakeShared<FLinkTransport>(Link)))
 	{
 		UE_LOG(LogDFSimNet, Error, TEXT("Could not start the session: one is running already"));
@@ -623,13 +623,13 @@ void UDFSimNetworkSubsystem::CompleteLateJoin(ADFSimLink& Link, const FDFSimSess
 	DFSim::FLateJoinBundle Bundle;
 	const bool bRead = DFSim::FLateJoinBundle::Read(Reader, Bundle);
 
-	UDFSimSubsystem* Sim = UWorld::GetSubsystem<UDFSimSubsystem>(GetWorld());
 	TUniquePtr<DFSim::ISimulation> Simulation = bRead ? Factory(Params) : nullptr;
 	if (bRead && !Simulation.IsValid())
 	{
 		UE_LOG(LogDFSimNet, Error, TEXT("This peer cannot build the host's game, so it does not join it (the factory said why above: for the factory game, a mod it lacks)"));
 		return;
 	}
+	UDFSimSubsystem* Sim = UWorld::GetSubsystem<UDFSimSubsystem>(GetWorld());
 	if (!bRead || Sim == nullptr || Bundle.Player >= Params.PlayerCount || !Sim->StartLateJoinedSession(Params.ToConfig(Bundle.Player), MoveTemp(Simulation), MakeShared<FLinkTransport>(Link), Bundle))
 	{
 		UE_LOG(LogDFSimNet, Error, TEXT("Could not join the game in progress: the bundle is damaged or does not match this peer's simulation"));

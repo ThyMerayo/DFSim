@@ -102,12 +102,12 @@ namespace DFSimContent
 
 	const UDFSimContentPack* FindModPack(uint64 PackId)
 	{
-		IAssetRegistry& Registry = IAssetRegistry::GetChecked();
-		const FString Wanted = PackIdToString(PackId);
 		if (Hidden().Contains(PackId))
 		{
 			return FindFetchedMod(PackId);
 		}
+		IAssetRegistry& Registry = IAssetRegistry::GetChecked();
+		const FString Wanted = PackIdToString(PackId);
 		const auto Find = [&]() -> const UDFSimContentPack* {
 			TArray<FAssetData> Assets;
 			Registry.GetAssetsByClass(UDFSimContentPack::StaticClass()->GetClassPathName(), Assets);
@@ -255,8 +255,8 @@ namespace DFSimContent
 				return Missing;
 			},
 			[](int64 PackId, TArray<uint8>& OutBytes) {
-				FString Error;
 				const UDFSimContentPack* Pack = FindModPack(static_cast<uint64>(PackId));
+				FString Error;
 				if (Pack == nullptr || !WriteModBundle(*Pack, OutBytes, Error))
 				{
 					UE_LOG(LogDFSim, Warning, TEXT("Cannot give the mod %s: %s"), *PackIdToString(static_cast<uint64>(PackId)), Pack == nullptr ? TEXT("it is not here") : *Error);
