@@ -10,6 +10,8 @@
 #include "DFSimLog.h"
 #include "DFSimSessionParams.h"
 #include "Factory/FactorySimulation.h"
+#include "Replay/Replay.h"
+#include "Snapshot/Snapshot.h"
 
 namespace DFSimContent
 {
@@ -168,5 +170,36 @@ namespace DFSimContent
 			return nullptr;
 		}
 		return MakeUnique<DFSim::FFactorySimulation>(static_cast<uint64>(Params.Seed), Content);
+	}
+
+	namespace
+	{
+		TUniquePtr<DFSim::FFactorySimulation> MakeForPacks(const TArray<uint64>& Packs, uint64 Seed)
+		{
+			DFSim::FContent Content;
+			FString Error;
+			if (!BuildContent(Packs, Content, Error))
+			{
+				UE_LOG(LogDFSim, Error, TEXT("Cannot load this game: %s"), *Error);
+				return nullptr;
+			}
+			return MakeUnique<DFSim::FFactorySimulation>(Seed, Content);
+		}
+	} // namespace
+
+	TUniquePtr<DFSim::ISimulation> MakeReplaySimulation(const DFSim::FReplay& Replay)
+	{
+		return MakeForPacks(Replay.ContentPacks, Replay.Seed);
+	}
+
+	TUniquePtr<DFSim::ISimulation> MakeSnapshotSimulation(const DFSim::FSnapshot& Snapshot, uint64 Seed, uint32 SimVersion)
+	{
+		TUniquePtr<DFSim::FFactorySimulation> Sim = MakeForPacks(Snapshot.ContentPacks, Seed);
+		if (Sim.IsValid() && !Snapshot.Restore(*Sim, SimVersion))
+		{
+			UE_LOG(LogDFSim, Error, TEXT("Cannot load this game: the saved state does not load into the content of its mods (another version of a mod?)"));
+			return nullptr;
+		}
+		return Sim;
 	}
 } // namespace DFSimContent
