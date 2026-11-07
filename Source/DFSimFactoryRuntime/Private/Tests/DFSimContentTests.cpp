@@ -10,6 +10,8 @@
 #include "DFSimContentAssets.h"
 #include "DFSimContentCompiler.h"
 #include "DFSimContentRegistry.h"
+#include "DFSimContentSession.h"
+#include "DFSimSessionParams.h"
 #include "Factory/FactorySimulation.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -25,6 +27,7 @@
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentBaseTest, "DFSim.FactoryRuntime.Content.Base", DFSIM_CONTENT_TEST_FLAGS)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentCompileTest, "DFSim.FactoryRuntime.Content.Compile", DFSIM_CONTENT_TEST_FLAGS)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentSampleModTest, "DFSim.FactoryRuntime.Content.SampleMod", DFSIM_CONTENT_TEST_FLAGS)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentSessionTest, "DFSim.FactoryRuntime.Content.Session", DFSIM_CONTENT_TEST_FLAGS)
 #if WITH_EDITOR
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentRegistryTest, "DFSim.FactoryRuntime.Content.Registry", DFSIM_CONTENT_TEST_FLAGS)
 #endif
@@ -219,6 +222,92 @@ bool FDFSimContentSampleModTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Two plates were fed"), Fed, 2);
 	TestEqual(TEXT("One steel came out and is in the chest"), static_cast<int32>(Sim.GetStored(12, 10, 4)), 1);
 	TestEqual(TEXT("The plates are used up"), static_cast<int32>(Sim.GetStored(12, 10, 2)), 0);
+	return true;
+}
+
+bool FDFSimContentSessionTest::RunTest(const FString& Parameters)
+{
+	using namespace DFSim;
+
+	const UDFSimContentPack* Mod = LoadObject<UDFSimContentPack>(nullptr, TEXT("/DFSim/SampleMod/DA_SampleModPack.DA_SampleModPack"));
+	TestNotNull(TEXT("The sample mod's pack loads"), Mod);
+	if (Mod == nullptr)
+	{
+		return false;
+	}
+	const uint64 ModId = Mod->PackId;
+	FString Error;
+
+	// A pack id is written as 16 hex digits and read back
+	{
+		uint64 Back = 0;
+		TestEqual(TEXT("Written as 16 digits"), DFSimContent::PackIdToString(0xabcdef0123456789ull), FString(TEXT("abcdef0123456789")));
+		TestTrue(TEXT("Read back"), DFSimContent::ParsePackId(TEXT("abcdef0123456789"), Back) && Back == 0xabcdef0123456789ull);
+		TestFalse(TEXT("Too short is refused"), DFSimContent::ParsePackId(TEXT("abcdef"), Back));
+		TestFalse(TEXT("Not hex is refused"), DFSimContent::ParsePackId(TEXT("abcdef012345678g"), Back));
+		TArray<uint64> List;
+		TestTrue(TEXT("A list of two"), DFSimContent::ParsePackIds(TEXT("0000000000000001, 0000000000000002"), List, Error) && List.Num() == 2 && List[1] == 2);
+		TestFalse(TEXT("A list with a bad one is refused"), DFSimContent::ParsePackIds(TEXT("0000000000000001,nope"), List, Error));
+		TestEqual(TEXT("And leaves nothing"), List.Num(), 0);
+	}
+
+	// A mod is found by its pack id, from the asset registry, and not otherwise
+	{
+		const UDFSimContentPack* Found = DFSimContent::FindModPack(ModId);
+		TestTrue(TEXT("The sample mod is found by its pack id"), Found == Mod);
+		TestNull(TEXT("An id nobody has is not"), DFSimContent::FindModPack(0x1234567812345678ull));
+	}
+
+	// The content of the base game and a mod, and what is refused
+	{
+		FContent Content;
+		const uint64 Mods[] = { ModId };
+		TestTrue(*FString::Printf(TEXT("The base game and the sample mod (%s)"), *Error), DFSimContent::BuildContent(Mods, Content, Error));
+		TestEqual(TEXT("Six kinds"), Content.Num(), 6);
+		TestTrue(TEXT("With no mods it is the base game's"), DFSimContent::BuildContent({}, Content, Error) && Content.Hash() == FContent::MakeBase().Hash());
+
+		const uint64 Missing[] = { ModId, 0x1234567812345678ull, 0x1111111111111111ull };
+		TestFalse(TEXT("A mod that is not there is refused"), DFSimContent::BuildContent(Missing, Content, Error));
+		TestTrue(TEXT("Naming each one that is missing"), Error.Contains(TEXT("1234567812345678")) && Error.Contains(TEXT("1111111111111111")) && !Error.Contains(DFSimContent::PackIdToString(ModId)));
+		const uint64 Base[] = { 0 };
+		TestFalse(TEXT("The base game's pack id is not a mod"), DFSimContent::BuildContent(Base, Content, Error));
+		const uint64 Twice[] = { ModId, ModId };
+		TestFalse(TEXT("A mod twice is refused"), DFSimContent::BuildContent(Twice, Content, Error));
+	}
+
+	// The host puts the mods and the hash in the parameters, and a peer builds the same table from them
+	{
+		FDFSimSessionParams Params;
+		const uint64 Mods[] = { ModId };
+		TestTrue(*FString::Printf(TEXT("The host sets the session up (%s)"), *Error), DFSimContent::SetUpSession(Params, Mods, Error));
+		TestEqual(TEXT("With the mod"), Params.ContentPacks.Num(), 1);
+		TestEqual(TEXT("Which is the pack id, bit for bit"), static_cast<uint64>(Params.ContentPacks[0]), ModId);
+		FContent HostContent;
+		TestTrue(TEXT("The host's table"), DFSimContent::BuildContent(Mods, HostContent, Error));
+		TestEqual(TEXT("And its hash is in the parameters"), static_cast<uint64>(Params.ContentHash), HostContent.Hash());
+
+		FContent PeerContent;
+		TestTrue(*FString::Printf(TEXT("A peer with the mod builds from them (%s)"), *Error), DFSimContent::BuildSessionContent(Params, PeerContent, Error));
+		TestEqual(TEXT("The same table"), PeerContent.Hash(), HostContent.Hash());
+		TestTrue(TEXT("A simulation from them has the mod's kinds"), DFSimContent::MakeSessionSimulation(Params).IsValid());
+
+		FDFSimSessionParams WrongHash = Params;
+		WrongHash.ContentHash ^= 1;
+		TestFalse(TEXT("Another table than the host's is refused"), DFSimContent::BuildSessionContent(WrongHash, PeerContent, Error));
+		TestTrue(TEXT("Saying so"), Error.Contains(TEXT("not the host's")));
+		AddExpectedError(TEXT("Cannot play this game"), EAutomationExpectedErrorFlags::Contains, 1);
+		TestFalse(TEXT("And no simulation is made"), DFSimContent::MakeSessionSimulation(WrongHash).IsValid());
+
+		FDFSimSessionParams Lacking = Params;
+		Lacking.ContentPacks[0] = 0x1234567812345678ll;
+		TestFalse(TEXT("A peer without the mod cannot build the game"), DFSimContent::BuildSessionContent(Lacking, PeerContent, Error));
+		TestTrue(TEXT("Saying which"), Error.Contains(TEXT("1234567812345678")));
+
+		FDFSimSessionParams Plain;
+		TestTrue(TEXT("A game with no mods is the base game's"), DFSimContent::MakeSessionSimulation(Plain).IsValid());
+		TestTrue(TEXT("The host of one sets the hash too"), DFSimContent::SetUpSession(Plain, {}, Error) && static_cast<uint64>(Plain.ContentHash) == FContent::MakeBase().Hash());
+		TestTrue(TEXT("And a peer builds it"), DFSimContent::BuildSessionContent(Plain, PeerContent, Error));
+	}
 	return true;
 }
 

@@ -192,6 +192,11 @@ class DFSIMFACTORYRUNTIME_API UDFSimContentPack : public UDataAsset
 	GENERATED_BODY()
 
 public:
+	// The asset registry tag that holds the pack id (16 hex digits), so that a pack is found by its pack id without loading every pack (see DFSimContentSession.h)
+	static const FName PackIdTag;
+
+	virtual void GetAssetRegistryTags(FAssetRegistryTagsContext Context) const override;
+
 	// The id of the pack, from the Registry.json of its folder: 0 for the base game, and for a mod a random 64-bit number made when its registry was. It is
 	// what the ids of the pack's items and kinds are under, so two mods never clash.
 	UPROPERTY(VisibleAnywhere, Category = "Content")

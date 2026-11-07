@@ -10,6 +10,7 @@ Source/DFSimFactoryRuntime/Private/DFSimSmoke.cpp). Build the editor target firs
 """
 
 import argparse
+import json
 import re
 import subprocess
 import sys
@@ -18,7 +19,7 @@ import time
 from pathlib import Path
 
 MAP = "/Engine/Maps/Entry"
-FACTORY = re.compile(r"FACTORY buildings=(\d+) mined=(\d+) delivered=(\d+) produced=(\d+) refused=(\d+)")
+FACTORY = re.compile(r"FACTORY buildings=(\d+) mined=(\d+) delivered=(\d+) produced=(\d+) refused=(\d+) kinds=(\d+) content=([0-9a-f]+)")
 RESULT = re.compile(r"RESULT player=(\d+) tick=(\d+) halted=(\d) verified=(\d+) checksum=([0-9a-f]+) commands=(\d+)")
 
 
@@ -43,7 +44,7 @@ def factory_of(log: Path):
     for line in log.read_text(errors="replace").splitlines():
         match = FACTORY.search(line)
         if match:
-            return tuple(int(value) for value in match.groups())
+            return tuple(int(value) for value in match.groups()[:6]) + (match.group(7),)
     return None
 
 
@@ -55,6 +56,7 @@ def main() -> int:
     parser.add_argument("--timeout", default=180, type=int, help="seconds to wait for the game to finish")
     parser.add_argument("--late", action="store_true", help="the host starts alone and the client joins the game in progress")
     parser.add_argument("--factory", action="store_true", help="play the factory simulation: both peers build a line that mines, smelts and stores")
+    parser.add_argument("--mods", action="store_true", help="with --factory: the host plays with the sample mod, which the client learns of from the host (it has it too)")
     parser.add_argument("--verbose", action="store_true", help="run both peers with LogDFSim and LogDFSimNet at Verbose")
     options = parser.parse_args()
 
@@ -68,7 +70,11 @@ def main() -> int:
     extra = (["-DFSimLate"] if options.late else []) + (["-DFSimFactory"] if options.factory else [])
     if options.verbose:
         extra.append("-LogCmds=LogDFSim Verbose, LogDFSimNet Verbose")
-    host = launch(exe, options.project, host_log, [f"{MAP}?listen", f"-port={options.port}", *extra])
+    host_extra = list(extra)
+    if options.mods:
+        registry = json.loads((Path(__file__).resolve().parent.parent / "Content" / "SampleMod" / "Registry.json").read_text())
+        host_extra.append(f"-DFSimMods={registry['pack']}")
+    host = launch(exe, options.project, host_log, [f"{MAP}?listen", f"-port={options.port}", *host_extra])
     time.sleep(25 if options.late else 15)
     client = launch(exe, options.project, client_log, [MAP, f"-ExecCmds=open 127.0.0.1:{options.port}", *extra])
 
@@ -114,9 +120,13 @@ def main() -> int:
             if made is None:
                 problems.append(f"{name} did not report its factory")
             else:
-                buildings, mined, delivered, produced, refused = made
+                buildings, mined, delivered, produced, refused, kinds, content = made
                 if buildings < 5 or mined == 0 or produced == 0 or delivered == 0:
                     problems.append(f"{name}'s factory did not work: {made}")
+                if kinds != (6 if options.mods else 5):
+                    problems.append(f"{name} has {kinds} kinds of structure: the mod was {'not ' if options.mods else ''}expected")
+        if factory_of(host_log) and factory_of(client_log) and factory_of(host_log)[6] != factory_of(client_log)[6]:
+            problems.append("the peers have different content")
     if host_result[0] == client_result[0]:
         problems.append("both peers are the same player")
     for problem in problems:

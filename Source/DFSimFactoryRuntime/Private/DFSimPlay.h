@@ -9,6 +9,7 @@
 //   -DFSimPlayers=N       seats the game has (default 4)
 //   -DFSimMinPlayers=M    players the host waits for before it starts (default 1: it starts alone, the others join in progress)
 //   -DFSimSeed=S          the world's seed
+//   -DFSimMods=P,Q        on the host: the game uses the mods with these pack ids (16 hex digits each) besides the base game; the others get them from the host
 //   -DFSimBot             this peer plays by itself, building and taking down buildings
 //   -DFSimPlayExit=T      report and exit T seconds after the game starts (for scripted runs)
 //   -DFSimPlayShot=F      with -DFSimPlayExit, save a screenshot to the file F three seconds before it
