@@ -100,14 +100,14 @@ The base structures have meshes, `SM_Belt`, `SM_Miner`, `SM_Furnace`, `SM_Chest`
 
 - **The folder.** `Registry.json` (the pack id, `DA_Steel` as item 1 and `DA_Foundry` as structure 1), `DA_SampleModPack`, and `Items`, `Recipes` and `Structures` with an asset each. The registry and its pack id are in source control and must not be made again: a new one would be another mod.
 - **Made with the tools of an author.** `DFSimCreateSampleMod` (`UnrealEditor-Cmd.exe <project>.uproject -run=DFSimCreateSampleMod -unattended -nullrhi -nosplash`) makes the assets the way the editor does: the pack takes the pack id of its folder's registry (a new random one when there is none, which is how the first run made it), and each item and structure takes the next id from it. It is safe to run again: assets are updated, the pack id and the ids stay, and it ends by checking that the mod compiles with the base game. It is for making the sample, not for maintaining it: edit the assets in the editor once they exist.
-- **Not in the game unless chosen.** Nothing references it and the cook setting names `/DFSim/Base` only, so a game does not cook it; a session uses it when the host names its pack id (see Mods in a session), and a packaged game that should offer it has to cook it like the base pack. The foundry has no mesh, so when it is drawn it is a colored block.
+- **Not in the game unless chosen.** Nothing references it and the cook setting names `/DFSim/Base` only, so a game does not cook it; a session uses it when the host names its pack id (see Mods in a session), and a packaged game that should offer it has to cook it like the base pack. The foundry has a mesh of its own (`Meshes/SM_Foundry`, made like the base game's, with the base game's vertex color material), so the view draws it as a model when the mod is in the game.
 - **Tested.** `DFSim.FactoryRuntime.Content.SampleMod`: the pack and its registry agree and are valid with the base game, it compiles with it to six kinds and four items with the mod's last, it is refused without the base game (no plate to cast), and in a world made from both, two plates on a belt into the foundry make one steel in a chest.
 
 ## Several packs
 
 `DFSimContent::Compile` takes one pack or a set of them (the base game and the mods of a session). The table is sorted by (pack id, number), so the runtime index of a kind does not depend on the order the packs are given in, and a pack may use the items of another in its recipes (a mod's furnace can take the base game's ore). Two packs with one pack id are refused. A save names a pack by its position among the packs of the content, which the content hash fixes (one byte), and the content hash includes the pack ids.
 
-The [sample mod](#the-sample-mod) is a pack that uses another's items. The view looks up art for the base pack only, so a mod's kinds are drawn as colored blocks.
+The [sample mod](#the-sample-mod) is a pack that uses another's items. The view draws each kind with the art of the structure asset in its own pack, the base game's or a mod's, and a kind whose asset has no mesh is a colored block.
 
 ## Mods in a session
 
@@ -119,12 +119,12 @@ The host chooses the mods of a game and the peers get them from it (`DFSimConten
 - **A mod is a set, in no order.** The table is sorted by (pack id, number), so listing the mods in another order makes the same game. A pack id twice, 0, or one nobody has is refused.
 - **Trying it.** `-DFSimMods=<pack id>,<pack id>` on the host of a playtest or a smoke run (`-DFSimPlay`, `-DFSimSmoke -DFSimFactory`) uses the mods, and the other peers are not told: `Scripts/RunListenServerSmoke.py --factory --mods` plays with the sample mod this way, with the client starting from the host's parameters alone, and `--late` joins a game in progress with it too. Both check that the peers have the same content hash and six kinds.
 
-What is not there: saves and replays do not list their packs (a save names a pack by its position among the packs of the content, so it loads only into the same set: see Several packs), nothing checks a mod's version beyond the table it makes, there is no way to get a missing mod, the host's choice is a parameter and not a screen, and the view draws a mod's kinds as blocks.
+What is not there: saves and replays do not list their packs (a save names a pack by its position among the packs of the content, so it loads only into the same set: see Several packs), nothing checks a mod's version beyond the table it makes, there is no way to get a missing mod and the host's choice is a parameter and not a screen.
 
 ## Not built yet
 
 - Editor tools beyond the above: a details panel that shows the stacks a recipe gives, a duplicate action that gives the copy a new id, a check of a pack's registry for entries no asset uses.
-- Mods: the pack list in a save and a replay, a screen for the host to choose them, getting a mod a player lacks, and art from a mod pack. A mod in a plugin of its own, with its own mount point: the engine does not find a plugin inside another plugin's folder, so the sample is a folder of the DFSim plugin for now.
+- Mods: the pack list in a save and a replay, a screen for the host to choose them, getting a mod a player lacks, and art for a mod's items (the structures have it). A mod in a plugin of its own, with its own mount point: the engine does not find a plugin inside another plugin's folder, so the sample is a folder of the DFSim plugin for now.
 - The art beyond the mesh and the material: the icons and display names are not used by anything but the on-screen help, there is no ghost preview of a structure, and a mesh that is not the size of a tile is not scaled to fit. Items are still drawn as colored blocks, as the base game has no art for them.
 - A binary bake of the table, and migrations for saves from an older release.
 - Packaging needs a project setting: the base pack is loaded by path, which nothing references, so the project that packages the game has to cook it. Its `Config/DefaultGame.ini` has

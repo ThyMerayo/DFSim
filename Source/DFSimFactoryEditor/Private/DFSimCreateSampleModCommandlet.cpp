@@ -2,9 +2,12 @@
 
 #include "DFSimCreateSampleModCommandlet.h"
 
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 #include "Misc/DataValidation.h"
 
 #include "DFSimAssetMaking.h"
+#include "DFSimBaseMeshes.h"
 #include "DFSimContentAssets.h"
 #include "DFSimContentCompiler.h"
 
@@ -57,6 +60,17 @@ int32 UDFSimCreateSampleModCommandlet::Main(const FString& Params)
 	Foundry->Machine.OutputLimit = 4;
 	Foundry->Machine.HandOnInterval = 4;
 
+	// Its art: a mesh of its own, drawn with the base game's vertex color material
+	UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr, TEXT("/DFSim/Base/Materials/M_BaseVertexColor.M_BaseVertexColor"));
+	UStaticMesh* Mesh = Make<UStaticMesh>(TEXT("/DFSim/SampleMod/Meshes/SM_Foundry"), TEXT("SM_Foundry"));
+	if (Material == nullptr || !DFSimBaseMeshes::SetUpFoundryMesh(*Mesh, Material))
+	{
+		UE_LOG(LogDFSimSampleMod, Error, TEXT("The foundry's mesh could not be made (the base game's material is needed)"));
+		return 1;
+	}
+	Foundry->Mesh = Mesh;
+	Foundry->Material = Material;
+
 	// The ids come from the registry of the mod, which keeps them for good
 	if (!Steel->AssignId(Error) || !Foundry->AssignId(Error))
 	{
@@ -68,7 +82,7 @@ int32 UDFSimCreateSampleModCommandlet::Main(const FString& Params)
 	Pack->Structures.Reset();
 	Pack->Structures.Add(Foundry);
 
-	for (UObject* Asset : TArray<UObject*>{ Steel, CastSteel, Foundry, Pack })
+	for (UObject* Asset : TArray<UObject*>{ Steel, CastSteel, Mesh, Foundry, Pack })
 	{
 		if (!Save(Asset, Error))
 		{

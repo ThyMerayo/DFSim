@@ -74,9 +74,9 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> ItemMeshes;
 
-	// Keeps the assets of the pack loaded
+	// Keeps the assets of the packs loaded: the base game's and those of the mods the kinds come from
 	UPROPERTY(Transient)
-	TObjectPtr<UDFSimContentPack> Pack;
+	TArray<TObjectPtr<UDFSimContentPack>> Packs;
 
 	// How each kind is drawn and what it is called, by runtime index
 	TArray<DFSimView::FKindLook> Looks;
