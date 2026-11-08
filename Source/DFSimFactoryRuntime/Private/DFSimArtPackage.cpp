@@ -7,6 +7,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "HAL/FileManager.h"
+#include "HAL/IPlatformFileModule.h"
 #include "HAL/PlatformFileManager.h"
 #include "Hash/Blake3.h"
 #include "Interfaces/IPluginManager.h"
@@ -16,6 +17,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
+#include "Modules/ModuleManager.h"
 #include "UObject/Package.h"
 
 #include "DFSimContentSession.h"
@@ -91,19 +93,20 @@ namespace DFSimContent
 			return IFileManager::Get().FileSize(*Path) <= MaxArtPackageBytes && FFileHelper::LoadFileToArray(OutBytes, *Path) && !OutBytes.IsEmpty();
 		}
 
-		// The pak file system of the engine: in a game it is there, and in the editor it is made when the first package is mounted
+		// The pak file system of the engine: in a game it is in the chain of file systems already, and in the editor it is put there when the first package is
+		// mounted. It is the one the PakFile module owns, so that the module takes it out of the chain again when it shuts down: a second one of our own is not
+		// the one it removes, and it asserts
 		FPakPlatformFile* PakFiles()
 		{
 			FPlatformFileManager& Manager = FPlatformFileManager::Get();
 			IPlatformFile* Found = Manager.FindPlatformFile(FPakPlatformFile::GetTypeName());
-			if (Found != nullptr)
+			if (Found == nullptr)
 			{
-				return static_cast<FPakPlatformFile*>(Found);
+				Found = FModuleManager::LoadModuleChecked<IPlatformFileModule>(TEXT("PakFile")).GetPlatformFile();
+				Found->Initialize(&Manager.GetPlatformFile(), TEXT(""));
+				Manager.SetPlatformFile(*Found);
 			}
-			FPakPlatformFile* Made = new FPakPlatformFile();
-			Made->Initialize(&Manager.GetPlatformFile(), TEXT(""));
-			Manager.SetPlatformFile(*Made);
-			return Made;
+			return static_cast<FPakPlatformFile*>(Found);
 		}
 
 		bool IsAllowedClass(const FTopLevelAssetPath& Class)
