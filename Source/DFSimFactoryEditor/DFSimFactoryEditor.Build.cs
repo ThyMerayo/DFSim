@@ -28,6 +28,9 @@ public class DFSimFactoryEditor : ModuleRules
 				"AssetRegistry",
 				"DFSimRuntime",
 				"MeshDescription",
+				"PropertyEditor",
+				"Slate",
+				"SlateCore",
 				"StaticMeshDescription",
 				"UnrealEd",
 			}

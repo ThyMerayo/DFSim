@@ -1,5 +1,6 @@
 // Copyright Diego Merayo Merayo. All Rights Reserved
 
+#include "AssetRegistry/AssetRegistryModule.h"
 #include "Engine/StaticMesh.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
@@ -17,6 +18,7 @@
 #include "DFSimContentCompiler.h"
 #include "DFSimContentRegistry.h"
 #include "DFSimContentSession.h"
+#include "DFSimContentSummary.h"
 #include "DFSimHostScreen.h"
 #include "DFSimModBundle.h"
 #include "DFSimSessionParams.h"
@@ -45,6 +47,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentHostModelTest, "DFSim.FactoryRunti
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentFetchTest, "DFSim.FactoryRuntime.Content.Fetch", DFSIM_CONTENT_TEST_FLAGS)
 #if WITH_EDITOR
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentRegistryTest, "DFSim.FactoryRuntime.Content.Registry", DFSIM_CONTENT_TEST_FLAGS)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentStacksTest, "DFSim.FactoryRuntime.Content.Stacks", DFSIM_CONTENT_TEST_FLAGS)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentUnusedTest, "DFSim.FactoryRuntime.Content.Unused", DFSIM_CONTENT_TEST_FLAGS)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentDuplicateTest, "DFSim.FactoryRuntime.Content.Duplicate", DFSIM_CONTENT_TEST_FLAGS)
 #endif
 
 namespace
@@ -455,6 +460,8 @@ bool FDFSimContentArtTest::RunTest(const FString& Parameters)
 		return false;
 	}
 	const uint64 PackId = Mod->PackId;
+	// What an earlier run fetched is kept on disk by hash and would be found: the test starts with none
+	IFileManager::Get().DeleteDirectory(*(FPaths::ProjectSavedDir() / TEXT("DFSimArt") / TEXT("Fetched")), false, true);
 	DFSimContent::ForgetArt();
 	ON_SCOPE_EXIT
 	{
@@ -1060,4 +1067,172 @@ bool FDFSimContentRegistryTest::RunTest(const FString& Parameters)
 }
 #endif
 
+#endif
+
+#if WITH_EDITOR
+bool FDFSimContentStacksTest::RunTest(const FString& Parameters)
+{
+	UDFSimItemDef* Ore = NewObject<UDFSimItemDef>(GetTransientPackage());
+	Ore->DisplayName = FText::FromString(TEXT("Iron Ore"));
+	Ore->StackSize = 100;
+	UDFSimItemDef* Plate = NewObject<UDFSimItemDef>(GetTransientPackage(), TEXT("DA_Plate"));
+	Plate->StackSize = 3;
+	UDFSimRecipeDef* Recipe = NewObject<UDFSimRecipeDef>(GetTransientPackage());
+	Recipe->Ticks = 20;
+	Recipe->Inputs.Add({ Ore, 2 });
+	Recipe->Outputs.Add({ Plate, 1 });
+	UDFSimStructureDef* Structure = NewObject<UDFSimStructureDef>(GetTransientPackage());
+	Structure->Machine.Recipe = Recipe;
+	Structure->Machine.HandOnInterval = 8;
+
+	// A stack for each line, each up to the stack size of its item, with the name the designer gave it or the asset's
+	FString Text = DFSimContent::DescribeStacks(*Structure);
+	TestTrue(TEXT("The input stack"), Text.Contains(TEXT("Input stack 1: Iron Ore, 2 a batch, holds up to 100")));
+	TestTrue(TEXT("The output stack, named by its asset"), Text.Contains(TEXT("Output stack 1: DA_Plate, 1 a batch, holds up to 3")));
+	TestTrue(TEXT("The batch"), Text.Contains(TEXT("A batch takes 20 ticks.")));
+	TestTrue(TEXT("The hand on"), Text.Contains(TEXT("Hands an item on every 8 ticks.")));
+
+	// A limit lowers the capacity but never raises it past the stack size
+	Structure->Machine.InputLimit = 40;
+	Structure->Machine.OutputLimit = 5;
+	Text = DFSimContent::DescribeStacks(*Structure);
+	TestTrue(TEXT("A limit under the stack size"), Text.Contains(TEXT("Input stack 1: Iron Ore, 2 a batch, holds up to 40")));
+	TestTrue(TEXT("A limit over it"), Text.Contains(TEXT("Output stack 1: DA_Plate, 1 a batch, holds up to 3")));
+
+	// The recipe alone has no limits to apply
+	Text = DFSimContent::DescribeStacks(*Recipe);
+	TestTrue(TEXT("The recipe's stacks"), Text.Contains(TEXT("Input stack 1: Iron Ore")) && Text.Contains(TEXT("Output stack 1: DA_Plate")));
+	TestTrue(TEXT("It hands nothing on"), Text.Contains(TEXT("Hands nothing on.")));
+
+	// No recipe: the slots, which hold any item
+	Structure->Machine.Recipe = nullptr;
+	Structure->Machine.InputSlots = 8;
+	Structure->Machine.InputLimit = 0;
+	Structure->Machine.HandOnInterval = 0;
+	Text = DFSimContent::DescribeStacks(*Structure);
+	TestTrue(TEXT("Eight input stacks of anything"), Text.Contains(TEXT("8 input stacks of any item, each holds up to the stack size of its item")));
+	TestTrue(TEXT("And no output"), Text.Contains(TEXT("No output stacks")));
+
+	// A line with no item says so rather than failing
+	Recipe->Inputs.Add({ nullptr, 1 });
+	TestTrue(TEXT("An empty line"), DFSimContent::DescribeStacks(*Recipe).Contains(TEXT("(no item)")));
+	return true;
+}
+
+bool FDFSimContentUnusedTest::RunTest(const FString& Parameters)
+{
+	FDFSimRegistry Registry;
+	Registry.Items.Add(TEXT("DA_Ore"), 1);
+	Registry.Items.Add(TEXT("DA_Gone"), 2);
+	Registry.Items.Add(TEXT("DA_Plate"), 3);
+	Registry.Structures.Add(TEXT("DA_Belt"), 1);
+	Registry.Structures.Add(TEXT("DA_Lost"), 2);
+
+	// The entries with no asset, in the order of their ids
+	const TArray<FName> Items = Registry.UnusedItems({ TEXT("DA_Ore"), TEXT("DA_Plate"), TEXT("DA_NotInTheRegistry") });
+	TestEqual(TEXT("One item has no asset"), Items.Num(), 1);
+	TestTrue(TEXT("The one that has none"), Items.Num() == 1 && Items[0] == TEXT("DA_Gone"));
+	const TArray<FName> Structures = Registry.UnusedStructures({});
+	TestEqual(TEXT("With no assets all structures are unused"), Structures.Num(), 2);
+	TestTrue(TEXT("In the order of their ids"), Structures.Num() == 2 && Structures[0] == TEXT("DA_Belt") && Structures[1] == TEXT("DA_Lost"));
+
+	// The registries of this plugin have none: every entry has its asset
+	for (const FString& Path : { FDFSimRegistry::GetBasePath(), FDFSimRegistry::GetBasePath().Replace(TEXT("/Base/"), TEXT("/SampleMod/")) })
+	{
+		TArray<FName> UnusedItems;
+		TArray<FName> UnusedStructures;
+		FString Error;
+		TestTrue(*FString::Printf(TEXT("%s is checked (%s)"), *Path, *Error), FDFSimRegistry::FindUnused(Path, UnusedItems, UnusedStructures, Error));
+		TestEqual(TEXT("No item without an asset"), UnusedItems.Num(), 0);
+		TestEqual(TEXT("No structure without an asset"), UnusedStructures.Num(), 0);
+	}
+	return true;
+}
+
+namespace
+{
+	UPackage* MakePackage(TArray<UPackage*>& Made, const TCHAR* Name)
+	{
+		UPackage* Package = CreatePackage(Name);
+		Made.Add(Package);
+		return Package;
+	}
+} // namespace
+
+bool FDFSimContentDuplicateTest::RunTest(const FString& Parameters)
+{
+	// A folder of its own is mounted, with a registry, so that assets made in memory under it have one to take their ids from
+	const FString Root = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("DFSimDuplicateTest")) + TEXT("/");
+	IFileManager::Get().DeleteDirectory(*Root, false, true);
+	IFileManager::Get().MakeDirectory(*(Root / TEXT("Mod")), true);
+	// The mount point stays for the rest of the session, as the folder does not: taking it away makes the asset registry look for the assets that were made in it,
+	// and log that it cannot
+	if (!FPackageName::MountPointExists(TEXT("/DFSimTmp/")))
+	{
+		FPackageName::RegisterMountPoint(TEXT("/DFSimTmp/"), Root);
+	}
+	TArray<UPackage*> Made;
+	TArray<UObject*> Assets;
+	ON_SCOPE_EXIT
+	{
+		// The assets made in memory go before the folder does
+		for (UObject* Asset : Assets)
+		{
+			if (Asset != nullptr)
+			{
+				FAssetRegistryModule::AssetDeleted(Asset);
+				Asset->ClearFlags(RF_Public | RF_Standalone);
+				Asset->MarkAsGarbage();
+			}
+		}
+		for (UPackage* Package : Made)
+		{
+			Package->MarkAsGarbage();
+		}
+		CollectGarbage(GARBAGE_COLLECTION_KEEPFLAGS, true);
+		IFileManager::Get().DeleteDirectory(*Root, false, true);
+	};
+	FString RegistryPath;
+	FString Error;
+	if (!FDFSimRegistry::CreateFor(TEXT("/DFSimTmp/Mod/DA_Ore"), RegistryPath, Error))
+	{
+		AddError(FString::Printf(TEXT("The registry could not be made: %s"), *Error));
+		return false;
+	}
+
+	UDFSimItemDef* Ore = NewObject<UDFSimItemDef>(MakePackage(Made, TEXT("/DFSimTmp/Mod/DA_Ore")), TEXT("DA_Ore"), RF_Public | RF_Standalone);
+	Ore->StackSize = 50;
+	TestTrue(*FString::Printf(TEXT("The item gets an id (%s)"), *Error), Ore->AssignId(Error));
+	UDFSimStructureDef* Belt = NewObject<UDFSimStructureDef>(MakePackage(Made, TEXT("/DFSimTmp/Mod/DA_Belt")), TEXT("DA_Belt"), RF_Public | RF_Standalone);
+	Belt->Machine.HandOnInterval = 4;
+	TestTrue(*FString::Printf(TEXT("The structure gets an id (%s)"), *Error), Belt->AssignId(Error));
+	Assets.Add(Ore);
+	Assets.Add(Belt);
+
+	// A copy has the original's numbers and an id of its own, which the registry gave its name
+	UDFSimItemDef* OreCopy = Cast<UDFSimItemDef>(StaticDuplicateObject(Ore, MakePackage(Made, TEXT("/DFSimTmp/Mod/DA_Ore2")), TEXT("DA_Ore2")));
+	UDFSimStructureDef* BeltCopy = Cast<UDFSimStructureDef>(StaticDuplicateObject(Belt, MakePackage(Made, TEXT("/DFSimTmp/Mod/DA_Belt2")), TEXT("DA_Belt2")));
+	Assets.Add(OreCopy);
+	Assets.Add(BeltCopy);
+	TestNotNull(TEXT("The item is copied"), OreCopy);
+	TestNotNull(TEXT("The structure is copied"), BeltCopy);
+	if (OreCopy != nullptr && BeltCopy != nullptr)
+	{
+		TestEqual(TEXT("The copy has the stack size"), OreCopy->StackSize, 50);
+		TestEqual(TEXT("And the original's id is kept by the original"), Ore->Id, 1);
+		TestEqual(TEXT("The copy has the next id"), OreCopy->Id, 2);
+		TestEqual(TEXT("The structure's copy has the machine"), BeltCopy->Machine.HandOnInterval, 4);
+		TestEqual(TEXT("And the next id"), BeltCopy->Id, 2);
+		FDFSimRegistry Registry;
+		TestTrue(*FString::Printf(TEXT("The registry reads (%s)"), *Error), Registry.Load(RegistryPath, Error));
+		TestEqual(TEXT("It has the copy's item"), Registry.Items.FindRef(TEXT("DA_Ore2")), 2);
+		TestEqual(TEXT("And its structure"), Registry.Structures.FindRef(TEXT("DA_Belt2")), 2);
+		TestTrue(TEXT("The copy is valid"), Registry.CheckItem(OreCopy->GetFName(), OreCopy->Id).IsEmpty());
+	}
+
+	// A copy that is not saved anywhere (a transient one, as other tests make) keeps what it was given
+	UDFSimItemDef* Loose = DuplicateObject(Ore, GetTransientPackage());
+	TestEqual(TEXT("A transient copy keeps the id"), Loose->Id, Ore->Id);
+	return true;
+}
 #endif

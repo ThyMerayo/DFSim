@@ -47,6 +47,9 @@ public:
 
 	virtual void PreSave(FObjectPreSaveContext SaveContext) override;
 
+	// A copy made in the content browser is a new item (structure): it takes the id the registry gives its name, not the original's
+	virtual void PostDuplicate(EDuplicateMode::Type DuplicateMode) override;
+
 	// Gives the asset its place in the registry of its folder (see FDFSimRegistry): if its name has an entry the asset takes that id, and if not the name gets the
 	// next id nobody has had, which is written to Registry.json. False, with the reason, when it cannot (the asset is not saved in a folder with a registry)
 	bool AssignId(FString& OutError);
@@ -166,6 +169,9 @@ public:
 	virtual EDataValidationResult IsDataValid(FDataValidationContext& Context) const override;
 
 	virtual void PreSave(FObjectPreSaveContext SaveContext) override;
+
+	// A copy made in the content browser is a new item (structure): it takes the id the registry gives its name, not the original's
+	virtual void PostDuplicate(EDuplicateMode::Type DuplicateMode) override;
 
 	// Gives the asset its place in the registry of its folder (see FDFSimRegistry): if its name has an entry the asset takes that id, and if not the name gets the
 	// next id nobody has had, which is written to Registry.json. False, with the reason, when it cannot (the asset is not saved in a folder with a registry)
