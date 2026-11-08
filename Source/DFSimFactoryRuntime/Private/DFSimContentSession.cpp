@@ -5,6 +5,7 @@
 #include "AssetRegistry/AssetData.h"
 #include "AssetRegistry/IAssetRegistry.h"
 
+#include "DFSimArtPackage.h"
 #include "DFSimContentAssets.h"
 #include "DFSimContentCompiler.h"
 #include "DFSimLog.h"
@@ -254,7 +255,14 @@ namespace DFSimContent
 				}
 				return Missing;
 			},
-			[](int64 PackId, TArray<uint8>& OutBytes) {
+			[](const FDFSimSessionParams& Params, int64 ContentId, TArray<uint8>& OutBytes) {
+				// What a peer may ask for is what this game names: the mods of the game, and the art packages of those mods
+				if (!Params.ContentPacks.Contains(ContentId))
+				{
+					const bool bArt = Params.ContentPacks.ContainsByPredicate([ContentId](int64 PackId) { return FindArtPackage(static_cast<uint64>(PackId)) == static_cast<uint64>(ContentId); });
+					return bArt && ReadArtPackage(static_cast<uint64>(ContentId), OutBytes);
+				}
+				const int64 PackId = ContentId;
 				const UDFSimContentPack* Pack = FindModPack(static_cast<uint64>(PackId));
 				FString Error;
 				if (Pack == nullptr || !WriteModBundle(*Pack, OutBytes, Error))
@@ -264,7 +272,24 @@ namespace DFSimContent
 				}
 				return true;
 			},
-			[](int64 PackId, TConstArrayView<uint8> Bytes, FString& OutError) { return StoreFetchedMod(static_cast<uint64>(PackId), Bytes, OutError); });
+			[](int64 ContentId, TConstArrayView<uint8> Bytes, TArray<int64>& OutMore, FString& OutError) {
+				const uint64 Id = static_cast<uint64>(ContentId);
+				if (IsArtExpected(Id))
+				{
+					return StoreArtPackage(Id, Bytes, OutError);
+				}
+				if (!StoreFetchedMod(Id, Bytes, OutError))
+				{
+					return false;
+				}
+				// The mod's art is a piece of content of its own, asked for if it is not here already. A package that cannot be had leaves the mod as blocks
+				const uint64 Art = ExpectedArtOf(Id);
+				if (Art != 0 && !HasArt(Art))
+				{
+					OutMore.Add(static_cast<int64>(Art));
+				}
+				return true;
+			});
 	}
 
 	namespace

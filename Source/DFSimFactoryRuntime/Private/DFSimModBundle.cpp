@@ -2,10 +2,13 @@
 
 #include "DFSimModBundle.h"
 
+#include "Engine/StaticMesh.h"
 #include "Internationalization/Text.h"
+#include "Materials/MaterialInterface.h"
 #include "UObject/Package.h"
 #include "UObject/StrongObjectPtr.h"
 
+#include "DFSimArtPackage.h"
 #include "DFSimContentAssets.h"
 #include "DFSimContentCompiler.h"
 #include "DFSimContentSession.h"
@@ -18,7 +21,7 @@ namespace DFSimContent
 	namespace
 	{
 		constexpr uint32 Magic = 0x424d4644; // "DFMB" in the bytes
-		constexpr uint8 Version = 1;
+		constexpr uint8 Version = 2;
 
 		// The most a bundle may hold of anything, so that a count that is a lie is refused before anything is made of it
 		constexpr int32 MaxItems = 4096;
@@ -27,6 +30,7 @@ namespace DFSimContent
 		constexpr int32 MaxLines = 16;
 		constexpr int32 MaxNameChars = 128;
 		constexpr int32 MaxNameBytes = MaxNameChars * 4;
+		constexpr int32 MaxPathChars = 256;
 
 		// What a bundle holds, as it is read, before any asset is made of it
 		struct FLine
@@ -60,11 +64,18 @@ namespace DFSimContent
 			int32 OutputLimit = 0;
 			int32 HandOnInterval = 0;
 			FString Name;
+
+			// The art, as the paths of the assets (empty for none): they are loaded from the art package, or from what is installed
+			FString MeshPath;
+			FString MaterialPath;
 		};
 
 		struct FBundleData
 		{
 			uint64 PackId = 0;
+
+			// The hash of the art package of the mod, 0 for none
+			uint64 ArtHash = 0;
 			TArray<FItemData> Items;
 			TArray<FRecipeData> Recipes;
 			TArray<FStructureData> Structures;
@@ -91,6 +102,30 @@ namespace DFSimContent
 			const FUTF8ToTCHAR Text(reinterpret_cast<const ANSICHAR*>(Reader.Data + Reader.Pos), Length);
 			Reader.Pos += Length;
 			return FString(Text.Length(), Text.Get());
+		}
+
+		void WritePath(DFSim::FByteWriter& Writer, const FString& Path)
+		{
+			const FTCHARToUTF8 Utf8(*Path);
+			Writer.WriteU16(static_cast<uint16>(Utf8.Length()));
+			for (int32 Index = 0; Index < Utf8.Length(); ++Index)
+			{
+				Writer.WriteU8(static_cast<uint8>(Utf8.Get()[Index]));
+			}
+		}
+
+		// A path that is not one a structure may name is read as a failure
+		bool ReadPath(DFSim::FByteReader& Reader, FString& OutPath)
+		{
+			const int32 Length = Reader.ReadU16();
+			if (Length > MaxPathChars || Length > Reader.Remaining())
+			{
+				return false;
+			}
+			const FUTF8ToTCHAR Text(reinterpret_cast<const ANSICHAR*>(Reader.Data + Reader.Pos), Length);
+			Reader.Pos += Length;
+			OutPath = FString(Text.Length(), Text.Get());
+			return OutPath.IsEmpty() || IsArtPathAllowed(OutPath);
 		}
 
 		bool Holds(const UDFSimContentPack& Pack, const UDFSimItemDef& Item)
@@ -222,11 +257,16 @@ namespace DFSimContent
 				Structure.OutputLimit = Reader.ReadI32();
 				Structure.HandOnInterval = Reader.ReadI32();
 				Structure.Name = ReadText(Reader);
+				if (!ReadPath(Reader, Structure.MeshPath) || !ReadPath(Reader, Structure.MaterialPath))
+				{
+					return Fail(TEXT("a structure names art that a structure may not"));
+				}
 				if (Structure.Recipe < INDEX_NONE || Structure.Recipe >= OutData.Recipes.Num())
 				{
 					return Fail(TEXT("a structure works a recipe that is not in the bundle"));
 				}
 			}
+			OutData.ArtHash = Reader.ReadU64();
 			if (Reader.bFailed || Reader.Remaining() != 0)
 			{
 				return Fail(TEXT("the bundle is cut short or has bytes after its end"));
@@ -333,6 +373,13 @@ namespace DFSimContent
 				Structure->Machine.OutputLimit = Source.OutputLimit;
 				Structure->Machine.HandOnInterval = Source.HandOnInterval;
 				Structure->DisplayName = FText::FromString(Source.Name);
+				// The art is named when it is to be had: the package that holds it is mounted, or the mod has none and names what is installed. If the package did not
+				// come the structure is drawn as a block
+				if (Entry.Data.ArtHash == 0 || HasArt(Entry.Data.ArtHash))
+				{
+					Structure->Mesh = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(Source.MeshPath));
+					Structure->Material = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(Source.MaterialPath));
+				}
 				Pack.Structures.Add(Structure);
 			}
 			return Done(true);
@@ -396,7 +443,10 @@ namespace DFSimContent
 			Writer.WriteI32(Machine.OutputLimit);
 			Writer.WriteI32(Machine.HandOnInterval);
 			WriteText(Writer, Structure->DisplayName);
+			WritePath(Writer, Structure->Mesh.IsNull() ? FString() : Structure->Mesh.ToString());
+			WritePath(Writer, Structure->Material.IsNull() ? FString() : Structure->Material.ToString());
 		}
+		Writer.WriteU64(FindArtPackage(Pack.PackId));
 
 		if (Writer.Bytes.Num() > MaxModBundleBytes)
 		{
@@ -425,6 +475,10 @@ namespace DFSimContent
 			Item->StackSize = Source.StackSize;
 			Item->DisplayName = FText::FromString(Source.Name);
 			Entry.Pack->Items.Add(Item);
+		}
+		if (Data.ArtHash != 0)
+		{
+			ExpectArt(PackId, Data.ArtHash);
 		}
 		Entry.Data = MoveTemp(Data);
 		Fetched().Add(PackId, MoveTemp(Entry));
@@ -458,5 +512,6 @@ namespace DFSimContent
 	void ForgetFetchedMods()
 	{
 		Fetched().Reset();
+		ForgetArt();
 	}
 } // namespace DFSimContent

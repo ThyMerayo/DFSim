@@ -4,7 +4,7 @@
 Each window is a game of its own on this machine (Unreal listen server and clients over localhost), tiled across the screen. Players build with the
 mouse; --bots makes some peers play by themselves. Close the host's window (or press Ctrl+C here) to end the session.
 
-    python Scripts/RunPlaytest.py --engine D:/dev/UnrealEngine --project D:/dev/AssetInspectorGit/AssetInspectorGit.uproject --players 3
+    python Scripts/RunPlaytest.py --engine <engine folder> --project <project>.uproject --players 3
 
 With --duration N the run ends by itself after N seconds and is checked: every peer must report, none halted by a desync, the peers must agree
 up to the last checkpoint, and every bot must have buildings standing. Build the editor target of the project first.
