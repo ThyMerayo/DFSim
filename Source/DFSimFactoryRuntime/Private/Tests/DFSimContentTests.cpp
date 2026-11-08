@@ -1,5 +1,6 @@
 // Copyright Diego Merayo Merayo. All Rights Reserved
 
+#include "AssetRegistry/AssetRegistryModule.h"
 #include "Engine/StaticMesh.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
@@ -1164,16 +1165,22 @@ bool FDFSimContentDuplicateTest::RunTest(const FString& Parameters)
 	const FString Root = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("DFSimDuplicateTest")) + TEXT("/");
 	IFileManager::Get().DeleteDirectory(*Root, false, true);
 	IFileManager::Get().MakeDirectory(*(Root / TEXT("Mod")), true);
-	FPackageName::RegisterMountPoint(TEXT("/DFSimTmp/"), Root);
+	// The mount point stays for the rest of the session, as the folder does not: taking it away makes the asset registry look for the assets that were made in it,
+	// and log that it cannot
+	if (!FPackageName::MountPointExists(TEXT("/DFSimTmp/")))
+	{
+		FPackageName::RegisterMountPoint(TEXT("/DFSimTmp/"), Root);
+	}
 	TArray<UPackage*> Made;
 	TArray<UObject*> Assets;
 	ON_SCOPE_EXIT
 	{
-		// The assets made in memory go before the folder does, so that nothing looks for them on a disk that is not there
+		// The assets made in memory go before the folder does
 		for (UObject* Asset : Assets)
 		{
 			if (Asset != nullptr)
 			{
+				FAssetRegistryModule::AssetDeleted(Asset);
 				Asset->ClearFlags(RF_Public | RF_Standalone);
 				Asset->MarkAsGarbage();
 			}
@@ -1183,7 +1190,6 @@ bool FDFSimContentDuplicateTest::RunTest(const FString& Parameters)
 			Package->MarkAsGarbage();
 		}
 		CollectGarbage(GARBAGE_COLLECTION_KEEPFLAGS, true);
-		FPackageName::UnRegisterMountPoint(TEXT("/DFSimTmp/"), Root);
 		IFileManager::Get().DeleteDirectory(*Root, false, true);
 	};
 	FString RegistryPath;
