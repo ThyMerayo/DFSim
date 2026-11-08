@@ -83,6 +83,10 @@ namespace DFSimView
 	// Which way a building faces, as a step on the grid: East is +X, North is up the screen (-Y)
 	[[nodiscard]] DFSIMFACTORYRUNTIME_API FVector2D Facing(uint8 Direction);
 
+	// Where the one structure of a kind that is about to be placed is drawn (the ghost), as it would be once built: the same place, size and turn as its
+	// transform in the scene, and a store drawn as a block at the height of an empty one
+	[[nodiscard]] DFSIMFACTORYRUNTIME_API FTransform GhostTransform(const FKindLook& Look, int32 X, int32 Y, DFSim::EDirection Direction, float TileSize);
+
 	// Builds the scene of a simulation with the given looks, one for each kind (see MakeKindLooks), or with the default looks of its content
 	DFSIMFACTORYRUNTIME_API void BuildFactoryScene(const DFSim::FFactorySimulation& Sim, float TileSize, TConstArrayView<FKindLook> Looks, FFactoryScene& Out);
 	DFSIMFACTORYRUNTIME_API void BuildFactoryScene(const DFSim::FFactorySimulation& Sim, float TileSize, FFactoryScene& Out);
