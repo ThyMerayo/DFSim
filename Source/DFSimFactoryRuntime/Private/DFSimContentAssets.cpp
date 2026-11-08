@@ -122,6 +122,26 @@ namespace
 		FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(FString::Printf(TEXT("%s: %s"), *Asset.GetName(), *Error)));
 	}
 
+	// A copy of an item or a structure is another one: it has no id of the original's, since the registry gives one to each name. A copy that is not saved
+	// anywhere (as the tests make) keeps what it was given
+	template <typename TAsset> void GiveCopyItsOwnId(TAsset& Copy, EDuplicateMode::Type DuplicateMode)
+	{
+		if (DuplicateMode != EDuplicateMode::Normal || Copy.GetOutermost() == GetTransientPackage())
+		{
+			return;
+		}
+		Copy.Id = 0;
+		FString Error;
+		if (Copy.AssignId(Error))
+		{
+			UE_LOG(LogDFSim, Display, TEXT("%s is a copy and has its own id, %d"), *Copy.GetName(), Copy.Id);
+		}
+		else
+		{
+			UE_LOG(LogDFSim, Error, TEXT("%s is a copy and has no id (%s): give it one with Give Id"), *Copy.GetName(), *Error);
+		}
+	}
+
 	// Cooking checks an asset as saving it in the editor does, and says what is wrong as an error in the log, once for each asset
 	template <typename TAsset> void CheckForCook(const TAsset& Asset, const FObjectPreSaveContext& SaveContext)
 	{
@@ -167,6 +187,12 @@ void UDFSimItemDef::PreSave(FObjectPreSaveContext SaveContext)
 {
 	Super::PreSave(SaveContext);
 	CheckForCook(*this, SaveContext);
+}
+
+void UDFSimItemDef::PostDuplicate(EDuplicateMode::Type DuplicateMode)
+{
+	Super::PostDuplicate(DuplicateMode);
+	GiveCopyItsOwnId(*this, DuplicateMode);
 }
 
 bool UDFSimItemDef::AssignId(FString& OutError)
@@ -218,6 +244,12 @@ void UDFSimStructureDef::PreSave(FObjectPreSaveContext SaveContext)
 {
 	Super::PreSave(SaveContext);
 	CheckForCook(*this, SaveContext);
+}
+
+void UDFSimStructureDef::PostDuplicate(EDuplicateMode::Type DuplicateMode)
+{
+	Super::PostDuplicate(DuplicateMode);
+	GiveCopyItsOwnId(*this, DuplicateMode);
 }
 
 bool UDFSimStructureDef::AssignId(FString& OutError)

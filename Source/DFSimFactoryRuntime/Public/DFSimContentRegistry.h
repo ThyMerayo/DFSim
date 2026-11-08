@@ -57,6 +57,15 @@ struct DFSIMFACTORYRUNTIME_API FDFSimRegistry
 	[[nodiscard]] int32 RetireItem(FName Name, FString& OutError);
 	[[nodiscard]] int32 RetireStructure(FName Name, FString& OutError);
 
+	// The names in the registry that no asset has, in the order of their ids: AssetNames are the names of the item (structure) assets in the registry's folder and
+	// below. An entry like that is an asset that was deleted without giving up its id: the name still has the id, so a new asset by the name would take it, and
+	// whatever refers to the old kind (a save, a replay, another mod) would find the new one
+	[[nodiscard]] TArray<FName> UnusedItems(const TSet<FName>& AssetNames) const;
+	[[nodiscard]] TArray<FName> UnusedStructures(const TSet<FName>& AssetNames) const;
+
+	// The same for the registry at Path, with the assets looked up in the asset registry. False, with the reason, when the registry cannot be read
+	[[nodiscard]] static bool FindUnused(const FString& Path, TArray<FName>& OutItems, TArray<FName>& OutStructures, FString& OutError);
+
 	// A new random pack id: not 0, which is the base game's
 	[[nodiscard]] static uint64 MakePackId();
 

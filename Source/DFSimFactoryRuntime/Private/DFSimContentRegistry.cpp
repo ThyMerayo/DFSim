@@ -4,6 +4,8 @@
 
 #if WITH_EDITOR
 
+#include "AssetRegistry/AssetData.h"
+#include "AssetRegistry/IAssetRegistry.h"
 #include "Dom/JsonObject.h"
 #include "Interfaces/IPluginManager.h"
 #include "Misc/FileHelper.h"
@@ -14,6 +16,8 @@
 #include "Serialization/JsonWriter.h"
 #include "UObject/Object.h"
 #include "UObject/Package.h"
+
+#include "DFSimContentAssets.h"
 
 namespace
 {
@@ -264,6 +268,67 @@ FString FDFSimRegistry::CheckItem(FName Name, int32 Id) const
 FString FDFSimRegistry::CheckStructure(FName Name, int32 Id) const
 {
 	return CheckKind(Structures, RetiredStructures, TEXT("structure"), Name, Id);
+}
+
+namespace
+{
+	TArray<FName> WithoutAsset(const TMap<FName, int32>& Entries, const TSet<FName>& AssetNames)
+	{
+		TArray<FName> Unused;
+		for (const TPair<FName, int32>& Entry : InIdOrder(Entries))
+		{
+			if (!AssetNames.Contains(Entry.Key))
+			{
+				Unused.Add(Entry.Key);
+			}
+		}
+		return Unused;
+	}
+} // namespace
+
+TArray<FName> FDFSimRegistry::UnusedItems(const TSet<FName>& AssetNames) const
+{
+	return WithoutAsset(Items, AssetNames);
+}
+
+TArray<FName> FDFSimRegistry::UnusedStructures(const TSet<FName>& AssetNames) const
+{
+	return WithoutAsset(Structures, AssetNames);
+}
+
+bool FDFSimRegistry::FindUnused(const FString& Path, TArray<FName>& OutItems, TArray<FName>& OutStructures, FString& OutError)
+{
+	FDFSimRegistry Registry;
+	FString Folder;
+	if (!Registry.Load(Path, OutError))
+	{
+		return false;
+	}
+	if (!FPackageName::TryConvertFilenameToLongPackageName(FPaths::GetPath(Path), Folder))
+	{
+		OutError = FString::Printf(TEXT("%s is not in a folder of the game's content"), *Path);
+		return false;
+	}
+	IAssetRegistry& Assets = IAssetRegistry::GetChecked();
+	Assets.SearchAllAssets(true);
+	TSet<FName> ItemNames;
+	TSet<FName> StructureNames;
+	TArray<FAssetData> Found;
+	Assets.GetAssetsByPath(FName(*Folder), Found, true);
+	for (const FAssetData& Data : Found)
+	{
+		if (Data.AssetClassPath == UDFSimItemDef::StaticClass()->GetClassPathName())
+		{
+			ItemNames.Add(Data.AssetName);
+		}
+		else if (Data.AssetClassPath == UDFSimStructureDef::StaticClass()->GetClassPathName())
+		{
+			StructureNames.Add(Data.AssetName);
+		}
+	}
+	OutItems = Registry.UnusedItems(ItemNames);
+	OutStructures = Registry.UnusedStructures(StructureNames);
+	return true;
 }
 
 int32 FDFSimRegistry::NextItemId() const
