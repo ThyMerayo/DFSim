@@ -9,7 +9,7 @@ What goes into the package is what is in the folder now, uncooked: that is a pac
 assets for its platform, which is a build step of its own (cook, then pak the cooked files of the mod with the same relative paths): this script takes them
 with --cooked <folder of the cooked content of the plugin>.
 
-    python Scripts/MakeArtPak.py --engine D:/dev/UnrealEngine [--mod SampleMod] [--cooked <folder>] [--out <folder>]
+    python Scripts/MakeArtPak.py --engine <engine folder> [--mod SampleMod] [--cooked <folder>] [--out <folder>]
 """
 
 import argparse

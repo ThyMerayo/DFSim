@@ -9,7 +9,7 @@ A listen server with four seats (the host and three others) plays the factory ga
     delta tries again                                             refused: the empty seat is not delta's
     alpha comes back                                              gets seat 1 again, and joins the game in progress
 
-    python Scripts/RunSeatSmoke.py --engine D:/dev/UnrealEngine --project D:/dev/AssetInspectorGit/AssetInspectorGit.uproject
+    python Scripts/RunSeatSmoke.py --engine <engine folder> --project <project>.uproject
 
 The processes run headless (-nullrhi) with -DFSimPlay (see Source/DFSimFactoryRuntime/Private/DFSimPlay.cpp); the checks read the host's log and what each peer
 reports when it ends. Build the editor target of the project first. Exits 0 when everything went as listed.
