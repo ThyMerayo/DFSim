@@ -12,6 +12,7 @@ Source/DFSimFactoryRuntime/Private/DFSimSmoke.cpp). Build the editor target firs
 import argparse
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -79,6 +80,8 @@ def main() -> int:
         pack = registry["pack"]
         host_extra.append(f"-DFSimMods={pack}")
     if options.fetch:
+        # What an earlier run fetched is kept by hash and used again, so it is cleared for the client to have to fetch
+        shutil.rmtree(Path(options.project).resolve().parent / "Saved" / "DFSimArt" / "Fetched", ignore_errors=True)
         client_extra.append(f"-DFSimHideMods={pack}")
     host = launch(exe, options.project, host_log, [f"{MAP}?listen", f"-port={options.port}", *host_extra])
     time.sleep(25 if options.late else 15)
@@ -138,6 +141,11 @@ def main() -> int:
         print(f"fetched: {fetched.group(0) if fetched else None}")
         if not fetched:
             problems.append("the client did not fetch the mod from the host")
+        # The mod has an art package (Art/<pack>.pak): the client asks for it as well, and either mounts it or finds that what it holds is installed already
+        art = re.findall(r"Received content ([0-9a-f]{16}) from the host", client_log.read_text(errors="replace"))
+        print(f"fetched content: {art}")
+        if len(art) < 2:
+            problems.append("the client did not fetch the art package of the mod")
     if host_result[0] == client_result[0]:
         problems.append("both peers are the same player")
     for problem in problems:

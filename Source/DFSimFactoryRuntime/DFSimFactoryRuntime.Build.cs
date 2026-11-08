@@ -29,10 +29,15 @@ public class DFSimFactoryRuntime : ModuleRules
 			new string[]
 			{
 				"InputCore",
+				"PakFile",
+				"Projects",
 				"Slate",
 				"SlateCore",
 			}
 			);
+
+		// The reader of a package's header, which the check of an art package uses, is an internal header of the asset registry
+		PrivateIncludePaths.Add(System.IO.Path.Combine(GetModuleDirectory("AssetRegistry"), "Internal"));
 
 		// The registry of a pack's ids is read by the editor, which validates the assets with it; a game has the ids in the assets
 		if (Target.bBuildEditor)
@@ -41,7 +46,6 @@ public class DFSimFactoryRuntime : ModuleRules
 				new string[]
 				{
 					"Json",
-					"Projects",
 				}
 				);
 		}

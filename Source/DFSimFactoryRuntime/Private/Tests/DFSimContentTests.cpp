@@ -1,13 +1,18 @@
 // Copyright Diego Merayo Merayo. All Rights Reserved
 
 #include "Engine/StaticMesh.h"
+#include "HAL/FileManager.h"
+#include "HAL/PlatformProcess.h"
 #include "Interfaces/IPluginManager.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
 #include "UObject/Package.h"
 #include "UObject/StrongObjectPtr.h"
 
+#include "DFSimArtPackage.h"
 #include "DFSimContentAssets.h"
 #include "DFSimContentCompiler.h"
 #include "DFSimContentRegistry.h"
@@ -35,6 +40,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentCompileTest, "DFSim.FactoryRuntime
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentSampleModTest, "DFSim.FactoryRuntime.Content.SampleMod", DFSIM_CONTENT_TEST_FLAGS)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentSessionTest, "DFSim.FactoryRuntime.Content.Session", DFSIM_CONTENT_TEST_FLAGS)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentSavesTest, "DFSim.FactoryRuntime.Content.Saves", DFSIM_CONTENT_TEST_FLAGS)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentArtTest, "DFSim.FactoryRuntime.Content.Art", DFSIM_CONTENT_TEST_FLAGS)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentHostModelTest, "DFSim.FactoryRuntime.Content.HostModel", DFSIM_CONTENT_TEST_FLAGS)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentFetchTest, "DFSim.FactoryRuntime.Content.Fetch", DFSIM_CONTENT_TEST_FLAGS)
 #if WITH_EDITOR
@@ -399,10 +405,152 @@ bool FDFSimContentFetchTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("And the mod's kind"), Content.Num(), 6);
 	TestTrue(TEXT("A simulation can be made"), DFSimContent::MakeSessionSimulation(Params).IsValid());
 
-	// Fetched, the pack can be sent on, and the bytes are the same
+	// Fetched, the pack can be sent on
 	TArray<uint8> Again;
 	TestTrue(TEXT("A fetched pack makes a bundle"), Fetched != nullptr && DFSimContent::WriteModBundle(*Fetched, Again, Error));
-	TestTrue(TEXT("The same one"), Again == Bytes);
+	// A peer that has no art package has no art to name or to give: what it sends on has the data and not the art, and makes the same table
+	DFSimContent::ForgetFetchedMods();
+	TestTrue(TEXT("A peer takes it"), DFSimContent::StoreFetchedMod(PackId, Again, Error));
+	TestTrue(TEXT("And builds the host's table"), DFSimContent::BuildSessionContent(Params, Content, Error) && Content.Hash() == static_cast<uint64>(Params.ContentHash));
+	return true;
+}
+
+namespace
+{
+	// A pak of the given files, as the script of the package does: each is a file on disk and its path in the pak, from the content of the plugin. False without
+	// UnrealPak (it is next to the editor)
+	bool MakePak(const FString& PakPath, const TArray<TPair<FString, FString>>& Files)
+	{
+		const FString UnrealPak = FPaths::ConvertRelativePathToFull(FPaths::EngineDir() / TEXT("Binaries/Win64/UnrealPak.exe"));
+		if (!IFileManager::Get().FileExists(*UnrealPak))
+		{
+			return false;
+		}
+		FString Response;
+		for (const TPair<FString, FString>& File : Files)
+		{
+			Response += FString::Printf(TEXT("\"%s\" \"%s\"\n"), *File.Key, *File.Value);
+		}
+		const FString ResponsePath = PakPath + TEXT(".txt");
+		IFileManager::Get().Delete(*PakPath);
+		int32 Code = -1;
+		FString Out, Err;
+		return FFileHelper::SaveStringToFile(Response, *ResponsePath)
+			&& FPlatformProcess::ExecProcess(*UnrealPak, *FString::Printf(TEXT("\"%s\" -Create=\"%s\""), *PakPath, *ResponsePath), &Code, &Out, &Err) && Code == 0
+			&& IFileManager::Get().FileExists(*PakPath);
+	}
+
+	bool PackFiles(const FString& PakPath, const TArray<TPair<FString, FString>>& Files, FString& OutError)
+	{
+		return MakePak(PakPath, Files) && DFSimContent::InstallArtPackage(PakPath, OutError);
+	}
+} // namespace
+
+bool FDFSimContentArtTest::RunTest(const FString& Parameters)
+{
+	const UDFSimContentPack* Mod = LoadObject<UDFSimContentPack>(nullptr, TEXT("/DFSim/SampleMod/DA_SampleModPack.DA_SampleModPack"));
+	TestNotNull(TEXT("The sample mod's pack loads"), Mod);
+	if (Mod == nullptr)
+	{
+		return false;
+	}
+	const uint64 PackId = Mod->PackId;
+	DFSimContent::ForgetArt();
+	ON_SCOPE_EXIT
+	{
+		DFSimContent::SetModHidden(PackId, false);
+		DFSimContent::ForgetFetchedMods();
+	};
+
+	// The host has the art package of the mod (the file in the plugin's Art folder), and its bundle says which
+	FString Error;
+	const uint64 Hash = DFSimContent::FindArtPackage(PackId);
+	TestTrue(TEXT("The sample mod has an art package"), Hash != 0);
+	TArray<uint8> Pak;
+	TestTrue(TEXT("The host reads it"), DFSimContent::ReadArtPackage(Hash, Pak));
+	TArray<uint8> Bundle;
+	TestTrue(*FString::Printf(TEXT("The bundle is made (%s)"), *Error), DFSimContent::WriteModBundle(*Mod, Bundle, Error));
+
+	// A peer without the mod: the bundle says there is art, and the package is checked against that
+	DFSimContent::SetModHidden(PackId, true);
+	DFSimContent::ForgetFetchedMods();
+	TestTrue(*FString::Printf(TEXT("The peer takes the bundle (%s)"), *Error), DFSimContent::StoreFetchedMod(PackId, Bundle, Error));
+	TestEqual(TEXT("It expects that art"), DFSimContent::ExpectedArtOf(PackId), Hash);
+	TestTrue(TEXT("And knows it by its hash"), DFSimContent::IsArtExpected(Hash));
+	TestFalse(TEXT("Without it yet"), DFSimContent::HasArt(Hash));
+	TArray<uint8> Wrong = Pak;
+	Wrong[Wrong.Num() / 2] ^= 0x01;
+	TestFalse(TEXT("Bytes that are not it are refused"), DFSimContent::StoreArtPackage(Hash, Wrong, Error));
+	TestFalse(TEXT("Nor are bytes of nothing"), DFSimContent::StoreArtPackage(Hash, TConstArrayView<uint8>(), Error));
+	TestFalse(TEXT("Still without it"), DFSimContent::HasArt(Hash));
+	TestTrue(*FString::Printf(TEXT("The package is accepted (%s)"), *Error), DFSimContent::StoreArtPackage(Hash, Pak, Error));
+	TestTrue(TEXT("And is in use"), DFSimContent::HasArt(Hash));
+
+	// The structure of the fetched pack names the mesh, which loads (it is what is installed here, as the package holds only what is)
+	const UDFSimContentPack* Fetched = DFSimContent::FindModPack(PackId);
+	TestNotNull(TEXT("The peer finds the pack"), Fetched);
+	const UDFSimStructureDef* Foundry = Fetched != nullptr && Fetched->Structures.Num() > 0 ? Fetched->Structures[0].Get() : nullptr;
+	TestTrue(TEXT("Its structure names the mesh"), Foundry != nullptr && Foundry->Mesh.ToString().EndsWith(TEXT("SM_Foundry")));
+	TestTrue(TEXT("That loads"), Foundry != nullptr && Foundry->Mesh.LoadSynchronous() != nullptr);
+
+	// The paths a bundle may name
+	TestTrue(TEXT("A path of the game"), DFSimContent::IsArtPathAllowed(TEXT("/DFSim/SampleMod/Meshes/SM_Foundry.SM_Foundry")));
+	TestTrue(TEXT("A path of the engine"), DFSimContent::IsArtPathAllowed(TEXT("/Engine/BasicShapes/Cube.Cube")));
+	TestFalse(TEXT("Not of a native class"), DFSimContent::IsArtPathAllowed(TEXT("/Script/Engine.StaticMesh")));
+	TestFalse(TEXT("Not of another root"), DFSimContent::IsArtPathAllowed(TEXT("/Game/Anything.Anything")));
+	TestFalse(TEXT("Not going up"), DFSimContent::IsArtPathAllowed(TEXT("/DFSim/../Game/Anything.Anything")));
+	TestFalse(TEXT("Not with odd characters"), DFSimContent::IsArtPathAllowed(TEXT("/DFSim/A B.A B")));
+
+#if WITH_EDITOR
+	// Packages that are mounted, with what a package may not do. They are made with the editor's UnrealPak, and what they hold is copies of the sample's assets
+	// under names that are not installed
+	const FString Content = FPackageName::LongPackageNameToFilename(TEXT("/DFSim/"));
+	const FString Meshes = Content / TEXT("SampleMod/Meshes");
+	const FString Source = Meshes / TEXT("SM_Foundry.uasset");
+	const FString Folder = FPaths::ProjectSavedDir() / TEXT("DFSimArtTest");
+	IFileManager::Get().MakeDirectory(*Folder, true);
+	ON_SCOPE_EXIT
+	{
+		DFSimContent::ForgetArt();
+		IFileManager::Get().DeleteDirectory(*Folder, false, true);
+	};
+	const FString Copy = Folder / TEXT("SM_ArtTestCopy.uasset");
+	TestTrue(TEXT("A copy of the mesh to pack"), IFileManager::Get().Copy(*Copy, *Source) == COPY_OK);
+	const FString CopyPath = Meshes / TEXT("SM_ArtTestCopy.uasset");
+
+	// A package of files that are not installed is mounted, and what is in it is there
+	const TPair<FString, FString> CopyEntry(Copy, TEXT("SampleMod/Meshes/SM_ArtTestCopy.uasset"));
+	if (PackFiles(Folder / TEXT("good.pak"), { CopyEntry }, Error))
+	{
+		TestTrue(TEXT("Its file is there"), IFileManager::Get().FileExists(*CopyPath));
+		DFSimContent::ForgetArt();
+		TestFalse(TEXT("And gone when it is unmounted"), IFileManager::Get().FileExists(*CopyPath));
+
+		// One that replaces an installed file is refused, though the rest of it is new
+		const TPair<FString, FString> InstalledEntry(Source, TEXT("SampleMod/Meshes/SM_Foundry.uasset"));
+		TestFalse(TEXT("A package that replaces what is installed is refused"), PackFiles(Folder / TEXT("replace.pak"), { CopyEntry, InstalledEntry }, Error));
+		TestFalse(TEXT("Nothing of it is there"), IFileManager::Get().FileExists(*CopyPath));
+
+		// One with a file that is not an asset
+		const FString Ini = Folder / TEXT("Evil.ini");
+		TestTrue(TEXT("A file to pack"), FFileHelper::SaveStringToFile(TEXT("[Core]"), *Ini));
+		const TPair<FString, FString> IniEntry(Ini, TEXT("SampleMod/Evil.ini"));
+		TestFalse(TEXT("A package with a file that is not an asset is refused"), PackFiles(Folder / TEXT("ini.pak"), { CopyEntry, IniEntry }, Error));
+		TestFalse(TEXT("Nothing of it is there either"), IFileManager::Get().FileExists(*CopyPath));
+
+		// One with an asset that is not art: a data asset of the simulation
+		const FString Data = Folder / TEXT("DA_SteelCopy.uasset");
+		TestTrue(TEXT("A data asset to pack"), IFileManager::Get().Copy(*Data, *(Content / TEXT("SampleMod/Items/DA_Steel.uasset"))) == COPY_OK);
+		const TPair<FString, FString> DataEntry(Data, TEXT("SampleMod/Items/DA_SteelCopy.uasset"));
+		TestFalse(TEXT("A package with an asset that is not art is refused"), PackFiles(Folder / TEXT("data.pak"), { DataEntry }, Error));
+		TestTrue(TEXT("The reason says what it held or what it refers to"), Error.Contains(TEXT("not a kind of art")) || Error.Contains(TEXT("an art package may not")));
+		TestFalse(TEXT("And it was unmounted"), IFileManager::Get().FileExists(*(Content / TEXT("SampleMod/Items/DA_SteelCopy.uasset"))));
+	}
+	else
+	{
+		AddWarning(FString::Printf(TEXT("UnrealPak is not here or the package could not be made or mounted (%s): the checks of the mounting are not run"), *Error));
+	}
+#endif
 	return true;
 }
 

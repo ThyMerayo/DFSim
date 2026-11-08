@@ -494,9 +494,9 @@ void UDFSimNetworkSubsystem::SendContent(ADFSimLink& Link, int64 ContentId)
 	{
 		return;
 	}
-	// Only what the host's own game names: a peer cannot make the host hand out whatever it has
+	// Only what the host's own game names, which the game decides: a peer cannot make the host hand out whatever it has
 	TArray<uint8> Bytes;
-	if (!HostParams.ContentPacks.Contains(ContentId) || !ContentSupplier || !ContentSupplier(ContentId, Bytes) || Bytes.IsEmpty() || Bytes.Num() > MaxContentSize)
+	if (!ContentSupplier || !ContentSupplier(HostParams, ContentId, Bytes) || Bytes.IsEmpty() || Bytes.Num() > MaxContentSize)
 	{
 		UE_LOG(LogDFSimNet, Warning, TEXT("Player %d asked for content %016llx, which the host cannot give: refused"), Port->Player, static_cast<uint64>(ContentId));
 		Link.ClientContentRefused(ContentId);
@@ -539,7 +539,8 @@ void UDFSimNetworkSubsystem::ReceiveContentChunk(ADFSimLink& Link, int64 Content
 		return;
 	}
 	FString Error;
-	if (!ContentReceiver(ContentId, Assembler->GetBytes(), Error))
+	TArray<int64> More;
+	if (!ContentReceiver(ContentId, Assembler->GetBytes(), More, Error))
 	{
 		UE_LOG(LogDFSimNet, Error, TEXT("The content %016llx the host sent is not acceptable (%s): this peer cannot play the host's game"), static_cast<uint64>(ContentId), *Error);
 		Pending.Reset();
@@ -548,6 +549,15 @@ void UDFSimNetworkSubsystem::ReceiveContentChunk(ADFSimLink& Link, int64 Content
 	UE_LOG(LogDFSimNet, Log, TEXT("Received content %016llx from the host (%d bytes)"), static_cast<uint64>(ContentId), TotalBytes);
 	Pending->Assemblers.Remove(ContentId);
 	Pending->Missing.Remove(ContentId);
+	// What this content showed is needed as well (a mod's data names its art): asked for before the game can start
+	for (const int64 MoreId : More)
+	{
+		if (!Pending->Missing.Contains(MoreId))
+		{
+			Pending->Missing.Add(MoreId);
+			Link.ServerRequestContent(MoreId);
+		}
+	}
 	TryFinishPending(Link);
 }
 

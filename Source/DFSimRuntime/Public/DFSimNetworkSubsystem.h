@@ -26,8 +26,8 @@ using FDFSimSimulationFactory = TFunction<TUniquePtr<DFSim::ISimulation>(const F
 // On a peer: which of the content ids a game names it lacks. On the host: the bytes of a content id, or false when it has none to give. On a peer: keeps the
 // bytes the host sent, or false, with the reason, when they are not acceptable.
 using FDFSimMissingContent = TFunction<TArray<int64>(const FDFSimSessionParams&)>;
-using FDFSimContentSupplier = TFunction<bool(int64 ContentId, TArray<uint8>& OutBytes)>;
-using FDFSimContentReceiver = TFunction<bool(int64 ContentId, TConstArrayView<uint8> Bytes, FString& OutError)>;
+using FDFSimContentSupplier = TFunction<bool(const FDFSimSessionParams& Params, int64 ContentId, TArray<uint8>& OutBytes)>;
+using FDFSimContentReceiver = TFunction<bool(int64 ContentId, TConstArrayView<uint8> Bytes, TArray<int64>& OutMore, FString& OutError)>;
 
 // Connects a UDFSimSubsystem to the other peers of a listen-server game through the engine's own networking, so it
 // works on whatever the engine connects over, on every platform. The host is player 0 and relays the messages of
@@ -70,7 +70,7 @@ public:
 	void SetContentTransfer(FDFSimMissingContent InMissing, FDFSimContentSupplier InSupplier, FDFSimContentReceiver InReceiver);
 
 	// The most bytes of one piece of content, sent or accepted
-	static constexpr int32 MaxContentSize = 1024 * 1024;
+	static constexpr int32 MaxContentSize = 64 * 1024 * 1024;
 
 	// Starts waiting for players. False when this is not a listen server, a game is being hosted already, there is no
 	// factory or the parameters cannot run a game.
