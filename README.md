@@ -31,6 +31,7 @@ Every peer runs the same simulation from the same inputs, so only inputs cross t
 | [Structure definitions](docs/structure-definitions.md) | How a kind of structure is defined (an editor asset baked to an integer table with permanent ids) and how kinds and placed structures are referred to. The tables of items and kinds and the machine component are built for the factory; the rest is design. |
 | [Budgets](docs/budgets.md) | What 1,000,000 structures cost in time and memory on a slow core, from a synthetic benchmark (`Scripts/BudgetBench.cpp`), and the targets that follow. |
 | [Requirements and scale](docs/requirements.md) | What the simulation has to become (100+ structure kinds, a 4 km world, 1,000,000 structures, a 1 m grid, stacking), what is decided and what is open. Design only. |
+| [Roadmap](docs/roadmap.md) | What is left to do, in one place: the next steps, the loose ends of what is built and what has not been verified yet. |
 
 ## Running things
 
@@ -63,4 +64,4 @@ Turn them up in the console with `Log LogDFSim Verbose`, or on the command line 
 
 Done: the deterministic core, lockstep with desync detection, the listen-server relay, snapshots, late join, seats that belong to players, the factory simulation (belts, miners, furnaces, assemblers, chests; every structure an entity with a stable id), a first-person view with a ghost preview of what is built, a view from above, building with the mouse and a multi-window playtest with bots.
 
-Still to come: more recipes and machines, art beyond basic shapes. The plan for a much larger world on a 1 m grid is in [Requirements and scale](docs/requirements.md); only first versions of its entities and its tables of kinds and items are built.
+Still to come: more recipes and machines, art beyond basic shapes; the rest is in the [Roadmap](docs/roadmap.md). The plan for a much larger world on a 1 m grid is in [Requirements and scale](docs/requirements.md); only first versions of its entities and its tables of kinds and items are built.
