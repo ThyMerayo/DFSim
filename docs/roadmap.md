@@ -36,13 +36,15 @@ The things the playtests showed or that block the next ones.
 - [ ] Art for items (they are colored blocks), icons and display names used by a menu rather than only the on-screen help.
 - [ ] A build menu in place of the digit keys, which pick the first nine kinds.
 - [ ] Placing more than one at a time (drag a line of belts), and picking a tile to take down with a preview of what goes.
-- [ ] The streamed view: chunks around the camera, instancing, picking by trace ([Requirements](requirements.md)).
+- [ ] The streamed view: the view draws a fixed 32 x 32 grid today; the plan is chunks around the camera, Nanite instancing, a streamed Landscape and picking by trace ([Requirements](requirements.md)).
+- [ ] Animations and effects: nothing draws them yet. The art package leaves room for them, and each kind has to be added to the allowlist on purpose (see Mods and art).
 
 ## Playtest and hosting
 
 - [ ] The host screen offers the checksum interval and the catch-up limit, and has a menu before it.
 - [ ] `-DFSimNoThrottle`: reword its page to say the simulation keeps its pace while the frame rate of a background window can still drop (what it was seen to do), and decide whether it should be the default for the playtest launcher ([Playtest](playtest.md)).
 - [ ] Widget tests for the host screen (the buttons were looked at in a screenshot, not clicked in a test).
+- [ ] A lobby and a platform session service (EOS, the consoles' own): a game is found and joined by address only, and nobody can see a list of games.
 - [ ] Fetching when a save or a replay is loaded (there is no host to ask now).
 
 ## Mods and art
