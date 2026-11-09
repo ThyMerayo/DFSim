@@ -15,7 +15,7 @@ Most of it is not built yet. The simulation in [The factory simulation](factory-
 - The simulation: [The world](#the-world), [Terrain](#terrain), [Structures](#structures), [Stacking](#stacking), [Logistics](#logistics), [Cost of a tick](#cost-of-a-tick), [Hash and snapshots](#hash-and-snapshots)
 - Players: [Avatars and interaction](#avatars-and-interaction), [Sessions](#sessions)
 - Around it: [The view](#the-view), [Platforms](#platforms)
-- Planning: [Adding a structure](#adding-a-structure), [Open questions](#open-questions), [Later: power and fluids](#later-power-and-fluids), [Order of work](#order-of-work)
+- Planning: [Adding a structure](#adding-a-structure), [Open questions](#open-questions), [Later: power and fluids](#later-power-and-fluids), [Later: bulk transport](#later-bulk-transport-rail), [Order of work](#order-of-work)
 
 ## Targets
 
@@ -211,6 +211,16 @@ A player who lacks a mod of a game gets its data from the host (see [Fetching a 
 ## Later: power and fluids
 
 Wanted, but not in the first steps. Ports already have a type, so power and fluid connections are links like the belt ones, made when building. What has to be decided when they come is how a network is kept: it must be updated incrementally (a connection joins or splits networks), never rebuilt by a scan, and its state goes into the hash and the snapshot like everything else.
+
+## Later: bulk transport (rail)
+
+Wanted, after the first steps: a rail system that moves large amounts of items and players between distant parts of the 4 km world, where belts are too slow and too many. Nothing is decided; these are the constraints that follow from the rest of the design and the questions to settle:
+
+- **A network, like power and fluids.** Track pieces are structures with ports of a rail type; building one links it to its neighbors, and the track graph (junctions, stations, signals) is updated incrementally when a piece is placed or removed, never rebuilt by a scan, and its state goes into the hash and the snapshot.
+- **Trains are simulation entities, not decoration.** Where a train is and what it carries decide what a station receives, so they are in the hash and the snapshot. A train moves along its track by an integer distance in whole units a tick (a piece's length is a whole number in the table, as a belt's is), so no square root or float is taken in the simulation; the view interpolates the picture between ticks.
+- **Cost follows the trains, not the track.** A long track with no train on it costs nothing a tick: only moving trains and stations that are loading or unloading are in the active set. Track crosses chunks, so a piece belongs to the chunks its box touches like any structure.
+- **Stations are where items and trains meet:** loading and unloading go through ports like a belt's, and a schedule (a list of stations, with what to wait for) is data on the train, so a mod can add trains and wagons without code.
+- **To decide:** whether trains can collide and block each other (signals and blocks) or pass through; whether players ride them (an avatar is local and not in the simulation, so riding is a view matter); the size of a wagon's cargo against a stack; how a train that loses its track is handled (a piece taken down under it); and the cap on trains in a world.
 
 ## Order of work
 

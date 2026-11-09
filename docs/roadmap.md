@@ -93,6 +93,7 @@ The factory simulation is still the prototype: a fixed 32 x 32 grid, one machine
 | 8. The streamed view | Not started (see View and building) |
 | 9. Terraforming structures (fill kinds with a top surface) | Not started |
 | 10. Power and fluid networks | Not started; after the steps above |
+| 10b. Bulk transport: a rail system (track network, trains, stations) | Not started; a network like power and fluids, with the trains as entities in the hash ([Later: bulk transport](requirements.md#later-bulk-transport-rail)) |
 | 11. Scale tests: 1,000,000 structures, a view test scene, an ARM64 build, a synthetic world of mod structures | Not started |
 
 Step 3 is the foundation and holds the most pieces. They can go one at a time, each tested on its own:
@@ -107,6 +108,7 @@ Step 3 is the foundation and holds the most pieces. They can go one at a time, e
 
 Loose ends of the prototype that belong with these:
 
+- [ ] **Bulk transport networks (rail)**, after the world rework and the active set: track pieces with rail ports and an incrementally kept graph, trains as entities that move by whole units a tick along it, stations that load and unload through ports, schedules as data, and the view interpolating the trains. The design constraints and the questions to settle (collisions and signals, riding, cargo size, a piece taken down under a train, a cap on trains) are in [Requirements](requirements.md#later-bulk-transport-rail).
 - [ ] Stacks packed so that only the structures that have many pay for them (every slot reserves as many as the machine with most has, 8, today; [The factory simulation](factory-simulation.md#entities)).
 - [ ] Tombstones for retired kinds and migrations for saves from an older release, with a binary bake of the table.
 - [ ] Open questions the steps depend on, to settle before the step that needs them: the world's exact side and the chunk and World Partition cell sizes, the removal search budget, whether the space under a slope must be buildable, how many of the 1,000,000 structures work at once and whether belts need a compressed lane model ([Open questions](requirements.md#open-questions)).
