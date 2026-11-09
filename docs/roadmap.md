@@ -79,4 +79,34 @@ Done, but only partly checked, and worth a look before they are built on:
 
 ## The simulation at scale
 
-The plan for 100+ kinds, a 4 km world and 1,000,000 structures is the [order of work](requirements.md#order-of-work) in Requirements and scale: the box-based world and the spatial index, the active set and scheduling, avatar interaction (inventories and interact commands), the incremental per-chunk hash and streamed snapshots, the effects component, terraforming, power and fluids, and the scale tests. They are listed there with their reasons and are not repeated here. The first measurements are in [Budgets](budgets.md), and the checks on a console dev kit are not done.
+The factory simulation is still the prototype: a fixed 32 x 32 grid, one machine component, every entity scanned every tick. The plan to reach 100+ kinds, a 4 km world of 1 m cells and 1,000,000 structures is the [order of work](requirements.md#order-of-work) in Requirements and scale, which has the reasons and the open questions; the steps are listed here with where each stands. Each is its own change and keeps the existing tests and the cross-compiler check green.
+
+| Step | State |
+| --- | --- |
+| 1. Budgets: tick rate, memory and CPU per tick | First pass done ([Budgets](budgets.md)); to be confirmed on a console dev kit |
+| 2. The definitions table and component dispatch | First version done: items, kinds and one machine component read from a table ([Structure definitions](structure-definitions.md#what-is-built)) |
+| 3. Units, the chunked world, entities, the spatial index, boxes, the support rule, baked terrain | Entities are in (dense slots, generations, free list, links) on the 32 x 32 grid; the rest is not |
+| 4. The active set, scheduling and staggering | Not started |
+| 5. Avatar interaction: per-seat inventories and interact commands | Not started |
+| 6. The incremental, per-chunk hash, then chunked and streamed snapshots | Not started |
+| 7. The effects component and mod behaviors (attributes, tags, effects, validation, per-mod cost readout) | Not started; after 6, as its state must be in the hash and snapshots |
+| 8. The streamed view | Not started (see View and building) |
+| 9. Terraforming structures (fill kinds with a top surface) | Not started |
+| 10. Power and fluid networks | Not started; after the steps above |
+| 11. Scale tests: 1,000,000 structures, a view test scene, an ARM64 build, a synthetic world of mod structures | Not started |
+
+Step 3 is the foundation and holds the most pieces. They can go one at a time, each tested on its own:
+
+- [ ] **Units and coordinates**: positions as cells with a level (x and y in 16 bits, a height of 1 m per level), areas and distances in 64 bits, and one tested floor-division function for chunk lookup ([Units and coordinates](requirements.md#units-and-coordinates)).
+- [ ] **The chunked world**: a dense array of chunks (proposed 16 m) holding a sorted list of the structures whose box touches them, replacing the one fixed grid ([The world](requirements.md#the-world)).
+- [ ] **Boxes, rotation and placement by box**: a kind has a box of whole cells, quarter turns turn it, and an overlap test compares integer ranges ([Structures](requirements.md#structures)).
+- [ ] **Ports and sockets**, so that what hands items on connects by ports and not only by facing the next cell ([Structure definitions](structure-definitions.md)).
+- [ ] **The support rule and stacking**: most kinds stand on the ground or a floor built for them; belts, vertical conveyors and tubes connect to a supported structure, recursively, and inclines connect different heights ([Stacking](requirements.md#stacking)).
+- [ ] **Baked terrain data** and the editor step that bakes it from the Landscape ([Terrain](requirements.md#terrain)).
+- [ ] The spatial index over chunks for lookups by position and box.
+
+Loose ends of the prototype that belong with these:
+
+- [ ] Stacks packed so that only the structures that have many pay for them (every slot reserves as many as the machine with most has, 8, today; [The factory simulation](factory-simulation.md#entities)).
+- [ ] Tombstones for retired kinds and migrations for saves from an older release, with a binary bake of the table.
+- [ ] Open questions the steps depend on, to settle before the step that needs them: the world's exact side and the chunk and World Partition cell sizes, the removal search budget, whether the space under a slope must be buildable, how many of the 1,000,000 structures work at once and whether belts need a compressed lane model ([Open questions](requirements.md#open-questions)).
