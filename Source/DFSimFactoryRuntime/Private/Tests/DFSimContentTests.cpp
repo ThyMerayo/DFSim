@@ -614,6 +614,35 @@ bool FDFSimContentHostModelTest::RunTest(const FString& Parameters)
 	FDFSimHostModel Started(WithMod);
 	TestTrue(TEXT("A mod of the template is chosen to begin with"), Started.IsChosen(Mod->PackId));
 
+	// The settings: the template's to begin with, kept between limits, and in the parameters
+	FDFSimSessionParams Settings;
+	Settings.PlayerCount = 3;
+	Settings.MinPlayers = 0;
+	Settings.Seed = 9;
+	Settings.InputDelay = 6;
+	Settings.TickRate = 20;
+	FDFSimHostModel Configured(Settings);
+	TestEqual(TEXT("A template that waits for every seat starts with every seat"), Configured.GetStart(), 3);
+	TestTrue(TEXT("The other settings are the template's"), Configured.GetSeed() == 9 && Configured.GetInputDelay() == 6 && Configured.GetTickRate() == 20);
+	Configured.SetPlayers(5);
+	TestEqual(TEXT("Waiting for every seat goes on as the seats change"), Configured.GetStart(), 5);
+	Configured.SetStart(2);
+	Configured.SetPlayers(4);
+	TestEqual(TEXT("Waiting for fewer stays the same"), Configured.GetStart(), 2);
+	Configured.SetPlayers(1);
+	TestEqual(TEXT("But never for more than the seats"), Configured.GetStart(), 1);
+	TestEqual(TEXT("The start is at least one"), (Configured.SetStart(0), Configured.GetStart()), 1);
+	Configured.SetPlayers(4);
+	Configured.SetStart(3);
+	Configured.SetSeed(1234);
+	Configured.SetInputDelay(2);
+	Configured.SetTickRate(60);
+	TestTrue(*FString::Printf(TEXT("Hosting with the settings (%s)"), *Error), Configured.BuildParams(Params, Error));
+	TestTrue(TEXT("They are in the parameters"), Params.PlayerCount == 4 && Params.MinPlayers == 3 && Params.Seed == 1234 && Params.InputDelay == 2 && Params.TickRate == 60);
+	TestTrue(TEXT("The parameters can run a game"), Params.IsValid());
+	TestEqual(TEXT("The input delay stays between 0 and 30"), (Configured.SetInputDelay(99), Configured.GetInputDelay()), 30);
+	TestEqual(TEXT("The tick rate stays between 1 and 120"), (Configured.SetTickRate(0), Configured.GetTickRate()), 1);
+
 	// A chosen mod that is not there cannot host, and the reason names it
 	Model.SetChosen(0x1234567812345678ull, true);
 	TestFalse(TEXT("A mod that is not there cannot host"), Model.BuildParams(Params, Error));

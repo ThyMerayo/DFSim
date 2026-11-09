@@ -18,8 +18,14 @@
 
 #include "DFSimLog.h"
 
-FDFSimHostModel::FDFSimHostModel(const FDFSimSessionParams& InTemplate) : Template(InTemplate), Players(FMath::Clamp(InTemplate.PlayerCount, 1, 16))
+FDFSimHostModel::FDFSimHostModel(const FDFSimSessionParams& InTemplate)
+	: Template(InTemplate)
+	, Players(FMath::Clamp(InTemplate.PlayerCount, 1, 16))
+	, Seed(InTemplate.Seed)
+	, InputDelay(FMath::Clamp(InTemplate.InputDelay, 0, 30))
+	, TickRate(FMath::Clamp(InTemplate.TickRate, 1, 120))
 {
+	Start = FMath::Clamp(InTemplate.PlayersToStart(), 1, Players);
 	for (const int64 PackId : InTemplate.ContentPacks)
 	{
 		Chosen.Add(static_cast<uint64>(PackId));
@@ -61,19 +67,70 @@ int32 FDFSimHostModel::GetPlayers() const
 
 void FDFSimHostModel::SetPlayers(int32 InPlayers)
 {
+	// A game that waits for every seat goes on waiting for every seat
+	const bool bAll = Start == Players;
 	Players = FMath::Clamp(InPlayers, 1, 16);
+	Start = bAll ? Players : FMath::Min(Start, Players);
+}
+
+int32 FDFSimHostModel::GetStart() const
+{
+	return Start;
+}
+
+void FDFSimHostModel::SetStart(int32 InStart)
+{
+	Start = FMath::Clamp(InStart, 1, Players);
+}
+
+int64 FDFSimHostModel::GetSeed() const
+{
+	return Seed;
+}
+
+void FDFSimHostModel::SetSeed(int64 InSeed)
+{
+	Seed = InSeed;
+}
+
+int32 FDFSimHostModel::GetInputDelay() const
+{
+	return InputDelay;
+}
+
+void FDFSimHostModel::SetInputDelay(int32 InInputDelay)
+{
+	InputDelay = FMath::Clamp(InInputDelay, 0, 30);
+}
+
+int32 FDFSimHostModel::GetTickRate() const
+{
+	return TickRate;
+}
+
+void FDFSimHostModel::SetTickRate(int32 InTickRate)
+{
+	TickRate = FMath::Clamp(InTickRate, 1, 120);
 }
 
 bool FDFSimHostModel::BuildParams(FDFSimSessionParams& OutParams, FString& OutError) const
 {
 	FDFSimSessionParams Params = Template;
 	Params.PlayerCount = Players;
-	Params.MinPlayers = FMath::Clamp(Template.MinPlayers, 1, Players);
+	Params.MinPlayers = Start;
+	Params.Seed = Seed;
+	Params.InputDelay = InputDelay;
+	Params.TickRate = TickRate;
 	// In ascending order of pack id, so that the list does not depend on the order of the choices
 	TArray<uint64> PackIds = Chosen.Array();
 	PackIds.Sort();
 	if (!DFSimContent::SetUpSession(Params, PackIds, OutError))
 	{
+		return false;
+	}
+	if (!Params.IsValid())
+	{
+		OutError = TEXT("The settings cannot run a game");
 		return false;
 	}
 	OutParams = Params;
@@ -117,6 +174,35 @@ namespace
 				Mods->AddSlot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(TEXT("No mods are installed")))];
 			}
 
+			// A labelled number box for each setting
+			const auto Setting = [](const TCHAR* Label, TSharedRef<SWidget> Value) {
+				// clang-format off
+				return SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
+					[
+						SNew(SBox).WidthOverride(150.0f)
+						[
+							SNew(STextBlock).Text(FText::FromString(Label))
+						]
+					]
+					+ SHorizontalBox::Slot().AutoWidth()
+					[
+						Value
+					];
+				// clang-format on
+			};
+			const auto Number = [](int32 Min, int32 Max, TFunction<int32()> Get, TFunction<void(int32)> Set) -> TSharedRef<SWidget> {
+				// clang-format off
+				return SNew(SSpinBox<int32>)
+					.MinValue(Min)
+					.MaxValue(Max)
+					.MinDesiredWidth(80.0f)
+					.Value_Lambda([Get]() { return Get(); })
+					.OnValueChanged_Lambda([Set](int32 Value) { Set(Value); });
+				// clang-format on
+			};
+			FDFSimHostModel* M = Model;
+
 			// clang-format off
 			ChildSlot
 			[
@@ -140,23 +226,42 @@ namespace
 						[
 							Mods
 						]
-						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)
-						[
-							SNew(SHorizontalBox)
-							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
+							+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
 							[
-								SNew(STextBlock).Text(FText::FromString(TEXT("Seats")))
+								Setting(TEXT("Seats"), Number(1, 16, [M]() { return M->GetPlayers(); }, [M](int32 Value) { M->SetPlayers(Value); }))
 							]
-							+ SHorizontalBox::Slot().AutoWidth()
+							+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
 							[
-								SNew(SSpinBox<int32>)
-								.MinValue(1)
-								.MaxValue(16)
-								.MinDesiredWidth(60.0f)
-								.Value_Lambda([this]() { return Model->GetPlayers(); })
-								.OnValueChanged_Lambda([this](int32 Value) { Model->SetPlayers(Value); })
+								Setting(TEXT("Players to start"), Number(1, 16, [M]() { return M->GetStart(); }, [M](int32 Value) { M->SetStart(Value); }))
 							]
-						]
+							+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+							[
+								Setting(TEXT("Input delay (ticks)"), Number(0, 30, [M]() { return M->GetInputDelay(); }, [M](int32 Value) { M->SetInputDelay(Value); }))
+							]
+							+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+							[
+								Setting(TEXT("Tick rate (a second)"), Number(1, 120, [M]() { return M->GetTickRate(); }, [M](int32 Value) { M->SetTickRate(Value); }))
+							]
+							+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)
+							[
+								Setting(TEXT("Seed"),
+									SNew(SHorizontalBox)
+									+ SHorizontalBox::Slot().AutoWidth()
+									[
+										SNew(SSpinBox<int32>)
+										.MinValue(0)
+										.MaxValue(MAX_int32)
+										.MinDesiredWidth(110.0f)
+										.Value_Lambda([M]() { return static_cast<int32>(M->GetSeed()); })
+										.OnValueChanged_Lambda([M](int32 Value) { M->SetSeed(Value); })
+									]
+									+ SHorizontalBox::Slot().AutoWidth().Padding(8, 0, 0, 0)
+									[
+										SNew(SButton)
+										.Text(FText::FromString(TEXT("Random")))
+										.OnClicked_Lambda([M]() { M->SetSeed(FMath::RandRange(0, MAX_int32)); return FReply::Handled(); })
+									])
+							]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)
 						[
 							SNew(STextBlock)
