@@ -85,7 +85,7 @@ The factory simulation is still the prototype: a fixed 32 x 32 grid, one machine
 | --- | --- |
 | 1. Budgets: tick rate, memory and CPU per tick | First pass done ([Budgets](budgets.md)); to be confirmed on a console dev kit |
 | 2. The definitions table and component dispatch | First version done: items, kinds and one machine component read from a table ([Structure definitions](structure-definitions.md#what-is-built)) |
-| 3. Units, the chunked world, entities, the spatial index, boxes, the support rule, baked terrain | Entities are in (dense slots, generations, free list, links) on the 32 x 32 grid; the rest is not |
+| 3. Units, the chunked world, entities, the spatial index, boxes, the support rule, baked terrain | Entities are in (dense slots, generations, free list, links) on the 32 x 32 grid, and so are the units (cells, boxes, floor division; [Units and cells](factory-simulation.md#units-and-cells)); the rest is not |
 | 4. The active set, scheduling and staggering | Not started |
 | 5. Avatar interaction: per-seat inventories and interact commands | Not started |
 | 6. The incremental, per-chunk hash, then chunked and streamed snapshots | Not started |
@@ -96,9 +96,8 @@ The factory simulation is still the prototype: a fixed 32 x 32 grid, one machine
 | 10b. Bulk transport: a rail system (track network, trains, stations) | Not started; a network like power and fluids, with the trains as entities in the hash ([Later: bulk transport](requirements.md#later-bulk-transport-rail)) |
 | 11. Scale tests: 1,000,000 structures, a view test scene, an ARM64 build, a synthetic world of mod structures | Not started |
 
-Step 3 is the foundation and holds the most pieces. They can go one at a time, each tested on its own:
+Step 3 is the foundation and holds the most pieces. They go one at a time, each tested on its own (units and coordinates are done):
 
-- [ ] **Units and coordinates**: positions as cells with a level (x and y in 16 bits, a height of 1 m per level), areas and distances in 64 bits, and one tested floor-division function for chunk lookup ([Units and coordinates](requirements.md#units-and-coordinates)).
 - [ ] **The chunked world**: a dense array of chunks (proposed 16 m) holding a sorted list of the structures whose box touches them, replacing the one fixed grid ([The world](requirements.md#the-world)).
 - [ ] **Boxes, rotation and placement by box**: a kind has a box of whole cells, quarter turns turn it, and an overlap test compares integer ranges ([Structures](requirements.md#structures)).
 - [ ] **Ports and sockets**, so that what hands items on connects by ports and not only by facing the next cell ([Structure definitions](structure-definitions.md)).
