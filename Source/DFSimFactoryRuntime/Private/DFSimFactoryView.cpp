@@ -76,7 +76,7 @@ namespace
 	constexpr float EyeTiles = 1.7f;
 
 	// Degrees of turn for each count the mouse moves
-	constexpr float LookSensitivity = 0.12f;
+	constexpr float LookSensitivity = 0.5f;
 
 	// The color of each player's marks, bright against every layer above
 	const FLinearColor OwnerColors[DFSimView::MaxOwners] = {
