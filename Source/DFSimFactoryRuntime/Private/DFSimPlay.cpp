@@ -7,10 +7,19 @@
 #include "Containers/Ticker.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
 #include "Math/RandomStream.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "UnrealClient.h"
+
+// clang-format off
+#if PLATFORM_WINDOWS
+#include "Windows/AllowWindowsPlatformTypes.h"
+#include <processthreadsapi.h>
+#include "Windows/HideWindowsPlatformTypes.h"
+#endif
+// clang-format on
 
 #include "DFSimContentSession.h"
 #include "DFSimFactoryBot.h"
@@ -217,11 +226,38 @@ namespace DFSimPlay
 		return true;
 	}
 
+	// With -DFSimNoThrottle a window that is not the one in front keeps running at full speed: several windows of a playtest share a machine, and a lockstep game
+	// goes at the pace of its slowest peer, so a window that is slowed down for being in the background slows the others down too
+	void ApplyNoThrottle()
+	{
+		if (IConsoleVariable* Idle = IConsoleManager::Get().FindConsoleVariable(TEXT("t.IdleWhenNotForeground")))
+		{
+			Idle->Set(0, ECVF_SetByCommandline);
+		}
+#if PLATFORM_WINDOWS
+		// Windows slows a process that is in the background (power throttling, and a timer that ignores the resolution it asked for): this process opts out of both
+		PROCESS_POWER_THROTTLING_STATE State = {};
+		State.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
+		State.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED | PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION;
+		State.StateMask = 0;
+		const bool bThrottling = SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &State, sizeof(State)) != 0;
+		const bool bPriority = SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS) != 0;
+		UE_LOG(LogDFSim, Display, TEXT("Play: no throttling in the background (power throttling %s, priority %s)"), bThrottling ? TEXT("off") : TEXT("could not be turned off"),
+			bPriority ? TEXT("above normal") : TEXT("unchanged"));
+#else
+		UE_LOG(LogDFSim, Display, TEXT("Play: no throttling in the background (only the engine's own idling is turned off on this platform)"));
+#endif
+	}
+
 	void Register()
 	{
 		if (!FParse::Param(FCommandLine::Get(), TEXT("DFSimPlay")))
 		{
 			return;
+		}
+		if (FParse::Param(FCommandLine::Get(), TEXT("DFSimNoThrottle")))
+		{
+			ApplyNoThrottle();
 		}
 		InitHandle = FWorldDelegates::OnPostWorldInitialization.AddStatic(&OnWorldInitialized);
 		TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateStatic(&OnTick), 0.0f);
