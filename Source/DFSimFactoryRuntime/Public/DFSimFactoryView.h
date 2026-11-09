@@ -74,6 +74,10 @@ private:
 	// Shows who the local player is, how far the game has got and whether the peers still agree
 	void ShowStatus(const DFSim::FFactorySimulation& Factory) const;
 
+	// Measures what the player feels of the lockstep: the frames and the ticks of the simulation a second, and how long a placement takes from the click to the
+	// structure standing in this window
+	void Measure(const DFSim::FFactorySimulation& Factory, float DeltaSeconds);
+
 	// The factory simulation of the running session, or null while there is none or it is another game
 	const DFSim::FFactorySimulation* FindFactory() const;
 
@@ -138,6 +142,18 @@ private:
 	bool bSetUp = false;
 	bool bDrawn = false;
 	bool bHelpShown = false;
+
+	// What Measure found: the frames and the simulation's ticks a second, and the last placement's time from click to built in milliseconds (-1 for none yet)
+	float Fps = 0.0f;
+	float TicksPerSecond = 0.0f;
+	float LastBuildMs = -1.0f;
+	double RateSince = 0.0;
+	uint32 RateTick = 0;
+	double ClickAt = 0.0;
+	int32 ClickX = 0;
+	int32 ClickY = 0;
+	uint32 ClickKind = 0;
+	bool bClickPending = false;
 	uint32 DrawnTick = 0;
 	uint64 DrawnHash = 0;
 };
