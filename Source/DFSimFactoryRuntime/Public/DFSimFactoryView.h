@@ -14,16 +14,19 @@ class UCanvas;
 class UDFSimContentPack;
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
+class UStaticMeshComponent;
 class UDFSimSubsystem;
 
-// Draws the factory of the world's running session from above: one instanced mesh for the ground, the ore and the arrows, one for each kind of structure and one
-// for each kind of item of the session's content, rebuilt whenever the simulation has run a tick. A kind is drawn with the mesh and the material of its structure
+// Draws the factory of the world's running session as a player standing in it (first person; Tab looks down on it from above instead): one instanced mesh for the ground, the ore and the arrows, one
+// for each kind of structure and one for each kind of item of the session's content, rebuilt whenever the simulation has run a tick. A kind is drawn with the mesh and the material of its structure
 // asset in the base pack (matched by id), and as a colored block of the engine's basic cube when the asset has none. It only reads the simulation, so what it
 // shows can never change what is simulated. Place one in the level, or spawn it; it makes itself the local player's view.
 //
-// It is also where the local player builds: the mouse picks a tile, the left button places the selected structure (1 to 9 pick the first nine kinds, which are
-// belt, miner, furnace, chest and assembler in the base game; R turns it), the right button takes down what stands there. Each click is only queued as a command
-// for the session, so it happens on every peer at the same tick, or not at all.
+// It is also where the local player builds: the crosshair (from above, the mouse) picks a tile and the selected structure is shown there as a ghost, green where
+// the simulation would let it be built and red where it would refuse; the left button places it (1 to 9 pick the first nine kinds, which are belt, miner,
+// furnace, chest and assembler in the base game; R turns it), the right button takes down what stands there. W, A, S and D walk and the mouse looks around. Each
+// click is only queued as a command for the session, so it happens on every peer at the same tick, or not at all. Where the player stands and looks is local and
+// nowhere in the simulation.
 UCLASS()
 class DFSIMFACTORYRUNTIME_API ADFSimFactoryView : public AActor
 {
@@ -45,11 +48,25 @@ public:
 private:
 	void SetUp(const DFSim::FFactorySimulation& Factory);
 
-	// Frames the grid in the window as it is now
+	// Frames the grid in the window as it is now (from above)
 	void Fit();
 
+	// Looking down on the whole grid, or standing in it: the camera, the mouse and what the cursor is drawn as follow
+	enum class EViewMode : uint8
+	{
+		FirstPerson,
+		TopDown
+	};
+	void ApplyMode(APlayerController& Controller);
+
+	// Turns the view with the mouse and walks with the keys, then puts the camera at the eye
+	void Walk(APlayerController& Controller, float DeltaSeconds);
+
+	// Shows the selected structure on the aimed tile, green or red by what the simulation would say to placing it there
+	void ShowGhost(const DFSim::FFactorySimulation& Factory);
+
 	// Reads the mouse and keys of the local player and queues what they ask for
-	void HandleInput(APlayerController& Controller);
+	void HandleInput(APlayerController& Controller, float DeltaSeconds);
 
 	// Shows the selection on the screen
 	void ShowHelp() const;
@@ -82,6 +99,16 @@ private:
 	TArray<DFSimView::FKindLook> Looks;
 	TArray<FString> KindNames;
 
+	// The ghost: one mesh swapped for the selected kind's, with a material that shows whether it can be built
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> Ghost;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> GhostCan;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> GhostCannot;
+
 	// The marks that show who built what, one mesh per player color
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> OwnerMeshes;
@@ -91,6 +118,14 @@ private:
 	void DrawCursor(UCanvas* Canvas, APlayerController* Controller);
 
 	FDelegateHandle CursorDrawHandle;
+	EViewMode Mode = EViewMode::FirstPerson;
+	bool bModeApplied = false;
+
+	// Where the player's eye is, and where it looks: the way it faces in degrees (0 along +X) and how far up. They are local to this peer
+	FVector Eye = FVector::ZeroVector;
+	float Yaw = 0.0f;
+	float Pitch = -25.0f;
+
 	bool bHover = false;
 	bool bHoverForced = false;
 	int32 HoverX = 0;

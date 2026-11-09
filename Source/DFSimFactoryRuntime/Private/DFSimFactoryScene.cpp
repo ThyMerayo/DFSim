@@ -32,6 +32,13 @@ namespace DFSimView
 			bool bFills;
 		};
 		constexpr FBlock BaseBlocks[] = { { 0.9f, 0.1f, 10.0f, false }, { 0.8f, 0.6f, 30.0f, false }, { 0.9f, 0.8f, 40.0f, false }, { 0.7f, 0.8f, 40.0f, true }, { 0.9f, 0.8f, 40.0f, false } };
+
+		// A mesh is turned to face the way its structure faces
+		FRotator Turn(uint8 Direction)
+		{
+			const FVector2D Way = Facing(Direction);
+			return FRotator(0.0f, FMath::RadiansToDegrees(FMath::Atan2(Way.Y, Way.X)), 0.0f);
+		}
 	} // namespace
 
 	const TArray<FTransform>& FFactoryScene::GetKind(uint32 Kind) const
@@ -68,6 +75,16 @@ namespace DFSimView
 			Look.bShowsItem = Machine.HandOnInterval > 0 && Content.GetRecipe(Machine) == nullptr;
 		}
 		return Looks;
+	}
+
+	FTransform GhostTransform(const FKindLook& Look, int32 X, int32 Y, DFSim::EDirection Direction, float TileSize)
+	{
+		const float Unit = TileSize / 100.0f;
+		if (Look.bBlock)
+		{
+			return FTransform(FRotator::ZeroRotator, TileCenter(X, Y, TileSize, Look.Center * Unit), FVector(Look.Width * Unit, Look.Width * Unit, Look.Thickness * Unit));
+		}
+		return FTransform(Turn(static_cast<uint8>(Direction)), TileCenter(X, Y, TileSize), FVector(Unit));
 	}
 
 	void BuildFactoryScene(const DFSim::FFactorySimulation& Sim, float TileSize, FFactoryScene& Out)
@@ -157,9 +174,7 @@ namespace DFSimView
 							Layer(ELayer::Gauge, X, Y, Top + 3.0f * Unit, 0.1f + 0.4f * Fill, 0.05f);
 						}
 					}
-					const FVector2D Way = Facing(Tile.Direction);
-					const FRotator Turn(0.0f, FMath::RadiansToDegrees(FMath::Atan2(Way.Y, Way.X)), 0.0f);
-					Kind.Add(FTransform(Turn, TileCenter(X, Y, TileSize), FVector(Unit)));
+					Kind.Add(FTransform(Turn(Tile.Direction), TileCenter(X, Y, TileSize), FVector(Unit)));
 				}
 				if (Look.bArrow)
 				{

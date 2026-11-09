@@ -73,6 +73,30 @@ bool FDFSimFactoryInputTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("The tile is empty"), Sim.GetTile(OreX, OreY).Building == static_cast<KindIndex>(EBuilding::None));
 	TestTrue(TEXT("Removing nothing is refused"), Sim.Apply(RemoveCommand(OreX, OreY)) == EFactoryResult::Empty);
 
+	// Aiming from a standing player's eye: the crosshair's tile, within reach
+	TestTrue(TEXT("Aims at the tile ahead and below"), AimTile(FVector(250, 250, 170), FVector(1, 0, -1).GetSafeNormal(), 100.0f, 1000.0f, X, Y));
+	TestTrue(TEXT("Which is 4, 2 (170 ahead of 250)"), X == 4 && Y == 2);
+	TestFalse(TEXT("Too far to reach"), AimTile(FVector(250, 250, 170), FVector(1, 0, -0.05).GetSafeNormal(), 100.0f, 1000.0f, X, Y));
+	TestFalse(TEXT("The sky is no tile"), AimTile(FVector(250, 250, 170), FVector(1, 0, 0.2).GetSafeNormal(), 100.0f, 1000.0f, X, Y));
+	TestFalse(TEXT("Off the grid is no tile"), AimTile(FVector(50, 50, 170), FVector(-1, 0, -1).GetSafeNormal(), 100.0f, 1000.0f, X, Y));
+
+	// Walking: along the way faced, at the same speed in any way, and stopped by the edge
+	FVector2D Walk = Walked(FVector2D(1000, 1000), 0.0f, 1.0f, 0.0f, 600.0f, 0.5f, 100.0f);
+	TestTrue(TEXT("Forward at yaw 0 is +X"), Walk.Equals(FVector2D(1300, 1000), 0.01));
+	Walk = Walked(FVector2D(1000, 1000), 90.0f, 1.0f, 0.0f, 600.0f, 0.5f, 100.0f);
+	TestTrue(TEXT("Forward at yaw 90 is +Y"), Walk.Equals(FVector2D(1000, 1300), 0.01));
+	Walk = Walked(FVector2D(1000, 1000), 0.0f, 0.0f, 1.0f, 600.0f, 0.5f, 100.0f);
+	TestTrue(TEXT("Right of +X is +Y"), Walk.Equals(FVector2D(1000, 1300), 0.01));
+	Walk = Walked(FVector2D(1000, 1000), 0.0f, 1.0f, 1.0f, 600.0f, 1.0f, 100.0f);
+	TestTrue(TEXT("Two ways at once is no faster"), FMath::IsNearlyEqual(FVector2D::Distance(Walk, FVector2D(1000, 1000)), 600.0, 0.01));
+	Walk = Walked(FVector2D(1000, 1000), 0.0f, 0.0f, 0.0f, 600.0f, 1.0f, 100.0f);
+	TestTrue(TEXT("No keys, no walking"), Walk.Equals(FVector2D(1000, 1000), 0.01));
+	Walk = Walked(FVector2D(3100, 50), 0.0f, 1.0f, -1.0f, 600.0f, 1.0f, 100.0f);
+	TestTrue(TEXT("The edge stops the player"), Walk.X <= 3200.0 && Walk.Y >= 0.0);
+	TestEqual(TEXT("Looking up stops short of straight up"), ClampedPitch(120.0f), 89.0f);
+	TestEqual(TEXT("And short of straight down"), ClampedPitch(-120.0f), -89.0f);
+	TestEqual(TEXT("A pitch in between stays"), ClampedPitch(-20.0f), -20.0f);
+
 	// The cursor: the tile's corners going round it, and a line from its middle toward the facing side
 	FVector Corners[4];
 	TileCorners(4, 7, 100.0f, Corners, 100.0f);

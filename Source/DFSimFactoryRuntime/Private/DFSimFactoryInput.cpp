@@ -28,6 +28,32 @@ namespace DFSimView
 		return true;
 	}
 
+	bool AimTile(const FVector& Eye, const FVector& Direction, float TileSize, float Reach, int32& OutX, int32& OutY)
+	{
+		FVector Ground;
+		return RayToGround(Eye, Direction, Ground) && FVector::Dist(Eye, Ground) <= Reach && TileAt(Ground, TileSize, OutX, OutY);
+	}
+
+	FVector2D Walked(const FVector2D& From, float Yaw, float Forward, float Right, float Speed, float DeltaSeconds, float TileSize)
+	{
+		FVector2D Wish(Forward, Right);
+		if (Wish.SizeSquared() > 1.0)
+		{
+			Wish.Normalize();
+		}
+		const double Turn = FMath::DegreesToRadians(Yaw);
+		const FVector2D Ahead(FMath::Cos(Turn), FMath::Sin(Turn));
+		const FVector2D Aside(-Ahead.Y, Ahead.X);
+		const FVector2D To = From + (Ahead * Wish.X + Aside * Wish.Y) * (Speed * DeltaSeconds);
+		return FVector2D(
+			FMath::Clamp(To.X, 0.0, static_cast<double>(DFSim::FFactorySimulation::Width) * TileSize), FMath::Clamp(To.Y, 0.0, static_cast<double>(DFSim::FFactorySimulation::Height) * TileSize));
+	}
+
+	float ClampedPitch(float Pitch)
+	{
+		return FMath::Clamp(Pitch, -89.0f, 89.0f);
+	}
+
 	DFSim::EDirection Rotated(DFSim::EDirection Direction)
 	{
 		switch (Direction)

@@ -5,13 +5,13 @@ Drawing the running factory and letting the local player build in it. Everything
 ## Contents
 
 - [Viewing the factory](#viewing-the-factory)
-- [Building with the mouse](#building-with-the-mouse)
+- [Building](#building)
 
 ## Viewing the factory
 
 ### The view actor
 
-`ADFSimFactoryView` (`DFSimFactoryView.h`) draws the running session's factory from above, with one instanced mesh for each of these:
+`ADFSimFactoryView` (`DFSimFactoryView.h`) draws the running session's factory as a player standing in it sees it (first person), or from above (**Tab** switches), with one instanced mesh for each of these:
 
 - the ground, the ore, the arrows that show which way what hands items on faces, and the gauges that show how full a store is;
 - each **kind of structure** of the session's content, whatever kinds it has;
@@ -19,7 +19,7 @@ Drawing the running factory and letting the local player build in it. Everything
 
 A kind is drawn with the mesh and the material of its structure asset in the base pack (matched by id, see [Authoring content](content-assets.md)). A structure asset without a mesh is drawn as a colored block of the engine's cube, (the base game's structures have meshes, see [Authoring content](content-assets.md#the-base-game-and-its-meshes)). A mesh is made to the size of a tile (100 units, with its origin on the floor at the middle of the tile) and is turned to face the way the structure faces; its arrow and its items go on top, at its highest point. A store drawn as a block grows as it fills.
 
-It spawns or sits in a level and makes itself the local player's view with an orthographic top-down camera. It brings its own lights and fixed exposure for levels that have none, and redraws whenever the simulation has run a tick. It only reads the simulation (`GetSimulation()`), never writes it, so what is on screen can never change what is simulated.
+It spawns or sits in a level and makes itself the local player's view: a perspective camera at the height of an eye (1.7 tiles) in the middle of the grid, or, from above, an orthographic camera looking straight down at the whole grid. It brings its own lights and fixed exposure for levels that have none, and redraws whenever the simulation has run a tick. It only reads the simulation (`GetSimulation()`), never writes it, so what is on screen can never change what is simulated.
 
 ### The scene
 
@@ -39,27 +39,29 @@ Run a listen server with a rendering editor or game, for example:
 UnrealEditor.exe <project> /Engine/Maps/Entry?listen -game -DFSimSmoke -DFSimFactory -DFSimLate -DFSimView
 ```
 
-That hosts the factory smoke game alone and draws it. Add `-DFSimShot=<file.png>` to save a screenshot after 250 ticks.
+That hosts the factory smoke game alone and draws it in first person, with the ghost on the tile the player faces. Add `-DFSimShot=<file.png>` to save a screenshot after 250 ticks.
 
-## Building with the mouse
+## Building
 
 The same actor is where the local player builds.
 
-- **Picking.** The mouse picks a tile: a yellow frame with a block on the side the building would face follows it.
+- **Walking and looking.** In first person **W**, **A**, **S** and **D** walk (6 tiles a second, two keys at once no faster, the edge of the grid stops the player) and the mouse turns the view. Where the player stands and looks is local to the peer: it is not in the simulation, the hash or a snapshot, and no peer sees it. **Tab** looks down on the grid from above instead and back, with the mouse free to pick.
+- **Picking.** The crosshair in the middle of the screen picks the tile it points at, up to 14 tiles away (from above, the mouse picks): a yellow frame with a line on the side the building would face marks it.
+- **The ghost.** The selected structure is drawn on the picked tile as a see-through copy, turned the way it would face, **green** where the simulation would let it be built and **red** where it would refuse (a tile that is taken, a miner off the ore). It asks `FFactorySimulation::CheckPlace`, the same check `Place` makes before it builds, so the ghost shows what the command will be allowed to do; the state can still change before the command runs, as others' commands run first, and then the click is refused alike on every peer. A kind with no mesh gets a block of its size.
 - **Choosing.** **1** to **9** select the first nine kinds of the content (belt, miner, furnace, chest and assembler in the base game, named after their assets), and **R** turns the selection a quarter clockwise. The selection is shown at the top of the screen.
 - **Acting.** The left button places the selection and the right button takes down what stands on the tile.
 - **Nothing changes at once.** A click is only queued with `UDFSimSubsystem::QueueCommand` as a `Place` or `Remove` command. Nothing changes until the lockstep layer runs it on every peer at the same tick, so a click on a tile someone else just built is refused alike everywhere.
 
 ### Input as plain functions
 
-What the devices mean is plain functions in `DFSimFactoryInput.h`, tested without a window (`DFSim.FactoryRuntime.View.Input`: rays to the ground, the tile under a point and its edges, the quarter turns, the commands run through a simulation including who owns the result, the cursor's corners and facing line):
+What the devices mean is plain functions in `DFSimFactoryInput.h`, tested without a window (`DFSim.FactoryRuntime.View.Input`: rays to the ground, the tile under a point and its edges, the tile the crosshair aims at and its reach, walking, the quarter turns, the commands run through a simulation including who owns the result, the cursor's corners and facing line); where the ghost goes is `DFSimView::GhostTransform` (`DFSimFactoryScene.h`), made from the same place, size and turn as the built structure's transform:
 
-- `RayToGround`, `TileAt`, `Rotated`;
+- `RayToGround`, `TileAt`, `AimTile`, `Walked`, `ClampedPitch`, `Rotated`;
 - `PlaceCommand`, `RemoveCommand`;
 - `TileCorners`, `FacingLine`.
 
 ### The cursor
 
-The cursor is drawn on the screen's canvas, after the scene, not as meshes: the temporal anti-aliasing smears anything that jumps between frames, which would leave a ghost behind a cursor following the mouse.
+The frame and the crosshair are drawn on the screen's canvas, after the scene, not as meshes: the temporal anti-aliasing smears anything that jumps between frames, which would leave a ghost behind a cursor following the mouse. (The ghost of the structure is a mesh and moves a tile at a time, as the structures do.)
 
-`-DFSimPick` with the view checks the picking without a mouse: the middle of four tiles, as the window frames them, must pick those tiles, and the cursor sits on tile 16, 16 for the screenshot.
+`-DFSimPick` starts the view from above and checks the picking without a mouse: the middle of four tiles, as the window frames them, must pick those tiles, and the cursor sits on tile 16, 16 for the screenshot.

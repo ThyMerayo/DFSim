@@ -4,12 +4,13 @@
 
 #include "Camera/CameraComponent.h"
 #include "CanvasItem.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Debug/DebugDrawService.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
-#include "Components/DirectionalLightComponent.h"
-#include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
@@ -28,8 +29,8 @@ namespace
 	const FLinearColor LayerColors[static_cast<int32>(DFSimView::ELayer::Count)] = {
 		FLinearColor(0.04f, 0.05f, 0.05f), // ground
 		FLinearColor(0.35f, 0.15f, 0.04f), // ore
-		FLinearColor(0.9f, 0.9f, 0.3f), // arrow
-		FLinearColor(0.1f, 0.8f, 0.2f), // gauge
+		FLinearColor(0.9f, 0.9f, 0.3f),	   // arrow
+		FLinearColor(0.1f, 0.8f, 0.2f),	   // gauge
 	};
 
 	// The color of a kind of structure that has no art, by runtime index from 1: the base game's belt, miner, furnace, chest and assembler, then others that go round
@@ -37,8 +38,8 @@ namespace
 		FLinearColor(0.18f, 0.2f, 0.25f), // belt
 		FLinearColor(0.7f, 0.25f, 0.05f), // miner
 		FLinearColor(0.8f, 0.08f, 0.04f), // furnace
-		FLinearColor(0.1f, 0.4f, 0.7f), // chest
-		FLinearColor(0.45f, 0.2f, 0.7f), // assembler
+		FLinearColor(0.1f, 0.4f, 0.7f),	  // chest
+		FLinearColor(0.45f, 0.2f, 0.7f),  // assembler
 		FLinearColor(0.1f, 0.5f, 0.2f),
 		FLinearColor(0.6f, 0.5f, 0.1f),
 		FLinearColor(0.5f, 0.15f, 0.35f),
@@ -46,9 +47,9 @@ namespace
 
 	// The color of a kind of item, by runtime index from 1: the base game's ore, plate and gear, then others that go round
 	const FLinearColor ItemColors[] = {
-		FLinearColor(0.8f, 0.4f, 0.1f), // ore
+		FLinearColor(0.8f, 0.4f, 0.1f),	 // ore
 		FLinearColor(0.7f, 0.75f, 0.8f), // plate
-		FLinearColor(0.9f, 0.8f, 0.2f), // gear
+		FLinearColor(0.9f, 0.8f, 0.2f),	 // gear
 		FLinearColor(0.3f, 0.8f, 0.4f),
 		FLinearColor(0.4f, 0.6f, 0.9f),
 		FLinearColor(0.9f, 0.5f, 0.7f),
@@ -69,16 +70,24 @@ namespace
 		return Component;
 	}
 
+	// How far the player's crosshair reaches, in tiles, how fast they walk and how high their eye is, in tiles a second and tiles
+	constexpr float ReachTiles = 14.0f;
+	constexpr float WalkTilesPerSecond = 6.0f;
+	constexpr float EyeTiles = 1.7f;
+
+	// Degrees of turn for each count the mouse moves
+	constexpr float LookSensitivity = 0.5f;
+
 	// The color of each player's marks, bright against every layer above
 	const FLinearColor OwnerColors[DFSimView::MaxOwners] = {
 		FLinearColor(1.0f, 0.15f, 0.15f), // red
-		FLinearColor(0.15f, 1.0f, 0.2f), // green
-		FLinearColor(0.2f, 0.4f, 1.0f), // blue
-		FLinearColor(1.0f, 0.9f, 0.1f), // yellow
-		FLinearColor(1.0f, 0.2f, 1.0f), // magenta
-		FLinearColor(0.1f, 1.0f, 1.0f), // cyan
-		FLinearColor(1.0f, 0.5f, 0.0f), // orange
-		FLinearColor(1.0f, 1.0f, 1.0f), // white
+		FLinearColor(0.15f, 1.0f, 0.2f),  // green
+		FLinearColor(0.2f, 0.4f, 1.0f),	  // blue
+		FLinearColor(1.0f, 0.9f, 0.1f),	  // yellow
+		FLinearColor(1.0f, 0.2f, 1.0f),	  // magenta
+		FLinearColor(0.1f, 1.0f, 1.0f),	  // cyan
+		FLinearColor(1.0f, 0.5f, 0.0f),	  // orange
+		FLinearColor(1.0f, 1.0f, 1.0f),	  // white
 	};
 } // namespace
 
@@ -89,15 +98,16 @@ ADFSimFactoryView::ADFSimFactoryView()
 	SetRootComponent(Root);
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(Root);
-	Camera->SetProjectionMode(ECameraProjectionMode::Orthographic);
-	Camera->bConstrainAspectRatio = true;
+	Camera->SetProjectionMode(ECameraProjectionMode::Perspective);
+	Camera->SetFieldOfView(90.0f);
 
 	// A dark level would have the eye adaptation turn the colors to white: hold the exposure steady
 	Camera->PostProcessBlendWeight = 1.0f;
 	Camera->PostProcessSettings.bOverride_AutoExposureMinBrightness = true;
 	Camera->PostProcessSettings.bOverride_AutoExposureMaxBrightness = true;
 	Camera->PostProcessSettings.AutoExposureMinBrightness = 1.0f;
-	Camera->PostProcessSettings.AutoExposureMaxBrightness = 1.0f;}
+	Camera->PostProcessSettings.AutoExposureMaxBrightness = 1.0f;
+}
 
 void ADFSimFactoryView::SetUp(const DFSim::FFactorySimulation& Factory)
 {
@@ -183,6 +193,29 @@ void ADFSimFactoryView::SetUp(const DFSim::FFactorySimulation& Factory)
 		OwnerMeshes.Add(MakeMeshComponent(*this, Cube, Colored(OwnerColors[Index])));
 	}
 
+	// The ghost is see-through where the engine has a material for it (a plain tint where it has not), green for a place that takes the structure and red for one
+	// that refuses it
+	UMaterialInterface* Clear = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineDebugMaterials/M_SimpleUnlitTranslucent.M_SimpleUnlitTranslucent"));
+	const auto Tinted = [&](const FLinearColor& Color) -> UMaterialInterface* {
+		UMaterialInterface* Parent = Clear != nullptr ? Clear : Base;
+		if (Parent == nullptr)
+		{
+			return nullptr;
+		}
+		UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(Parent, this);
+		Material->SetVectorParameterValue(TEXT("Color"), Color);
+		return Material;
+	};
+	GhostCan = Tinted(FLinearColor(0.1f, 1.0f, 0.3f, 0.45f));
+	GhostCannot = Tinted(FLinearColor(1.0f, 0.1f, 0.1f, 0.45f));
+	Ghost = NewObject<UStaticMeshComponent>(this);
+	Ghost->SetStaticMesh(Cube);
+	Ghost->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Ghost->SetCastShadow(false);
+	Ghost->SetupAttachment(GetRootComponent());
+	Ghost->SetVisibility(false);
+	Ghost->RegisterComponent();
+
 	// The levels a game starts on may have no light at all: a key light and a weaker one from the other side
 	const float Intensities[2] = { 2.5f, 1.0f };
 	const FRotator Directions[2] = { FRotator(-60.0f, 30.0f, 0.0f), FRotator(-50.0f, 210.0f, 0.0f) };
@@ -225,9 +258,7 @@ void ADFSimFactoryView::SetUp(const DFSim::FFactorySimulation& Factory)
 	{
 		Marks->SetRelativeLocation(-Middle);
 	}
-	Camera->SetRelativeLocation(FVector(0.0f, 0.0f, 3000.0f));
-	Camera->SetRelativeRotation(FRotator(-90.0f, -90.0f, 0.0f));
-	Fit();
+	Eye = FVector(Middle.X, Middle.Y, EyeTiles * TileSize);
 	CursorDrawHandle = UDebugDrawService::Register(TEXT("Game"), FDebugDrawDelegate::CreateUObject(this, &ADFSimFactoryView::DrawCursor));
 }
 
@@ -243,6 +274,8 @@ void ADFSimFactoryView::EndPlay(const EEndPlayReason::Type Reason)
 
 void ADFSimFactoryView::HoverAt(int32 X, int32 Y)
 {
+	// A forced cursor is a mouse over the grid, so the view is the one the mouse picks in
+	Mode = EViewMode::TopDown;
 	bHover = true;
 	bHoverForced = true;
 	HoverX = X;
@@ -251,7 +284,7 @@ void ADFSimFactoryView::HoverAt(int32 X, int32 Y)
 
 void ADFSimFactoryView::DrawCursor(UCanvas* Canvas, APlayerController* Controller)
 {
-	if (!bHover || Canvas == nullptr || Controller == nullptr || Controller != UGameplayStatics::GetPlayerController(this, 0))
+	if (Canvas == nullptr || Controller == nullptr || Controller != UGameplayStatics::GetPlayerController(this, 0))
 	{
 		return;
 	}
@@ -262,6 +295,24 @@ void ADFSimFactoryView::DrawCursor(UCanvas* Canvas, APlayerController* Controlle
 	FVector From;
 	FVector To;
 	DFSimView::FacingLine(HoverX, HoverY, Heading, TileSize, From, To, Height);
+
+	if (Mode == EViewMode::FirstPerson)
+	{
+		// The crosshair, in the middle of the screen
+		const FVector2D Middle(Canvas->SizeX * 0.5f, Canvas->SizeY * 0.5f);
+		const float Arm = 8.0f;
+		for (const FVector2D& Way : { FVector2D(1.0f, 0.0f), FVector2D(0.0f, 1.0f) })
+		{
+			FCanvasLineItem Cross(Middle - Way * Arm, Middle + Way * Arm);
+			Cross.SetColor(FLinearColor::White);
+			Cross.LineThickness = 2.0f;
+			Canvas->DrawItem(Cross);
+		}
+	}
+	if (!bHover)
+	{
+		return;
+	}
 
 	auto Line = [&](const FVector& A, const FVector& B) {
 		FVector2D ScreenA;
@@ -281,6 +332,67 @@ void ADFSimFactoryView::DrawCursor(UCanvas* Canvas, APlayerController* Controlle
 	Line(From, To);
 }
 
+void ADFSimFactoryView::ApplyMode(APlayerController& Controller)
+{
+	bModeApplied = true;
+	if (Mode == EViewMode::TopDown)
+	{
+		// Looking straight down from right above the actor, which sits in the middle of the grid, with the mouse free to pick
+		Camera->SetProjectionMode(ECameraProjectionMode::Orthographic);
+		Camera->bConstrainAspectRatio = true;
+		Camera->SetRelativeLocation(FVector(0.0f, 0.0f, 3000.0f));
+		Camera->SetRelativeRotation(FRotator(-90.0f, -90.0f, 0.0f));
+		Fit();
+		Controller.bShowMouseCursor = true;
+		Controller.SetInputMode(FInputModeGameAndUI());
+	}
+	else
+	{
+		Camera->SetProjectionMode(ECameraProjectionMode::Perspective);
+		Camera->bConstrainAspectRatio = false;
+		Controller.bShowMouseCursor = false;
+		Controller.SetInputMode(FInputModeGameOnly());
+	}
+	bHelpShown = false;
+}
+
+void ADFSimFactoryView::Walk(APlayerController& Controller, float DeltaSeconds)
+{
+	float Right = 0.0f;
+	float Up = 0.0f;
+	Controller.GetInputMouseDelta(Right, Up);
+	Yaw = FMath::UnwindDegrees(Yaw + Right * LookSensitivity);
+	Pitch = DFSimView::ClampedPitch(Pitch + Up * LookSensitivity);
+
+	const auto Held = [&](const FKey& Key) { return Controller.IsInputKeyDown(Key) ? 1.0f : 0.0f; };
+	const FVector2D Walked = DFSimView::Walked(FVector2D(Eye.X, Eye.Y), Yaw, Held(EKeys::W) - Held(EKeys::S), Held(EKeys::D) - Held(EKeys::A), WalkTilesPerSecond * TileSize, DeltaSeconds, TileSize);
+	Eye = FVector(Walked.X, Walked.Y, EyeTiles * TileSize);
+	Camera->SetWorldLocationAndRotation(Eye, FRotator(Pitch, Yaw, 0.0f));
+}
+
+void ADFSimFactoryView::ShowGhost(const DFSim::FFactorySimulation& Factory)
+{
+	const bool bShown = bHover && KindMeshes.IsValidIndex(Selected) && KindMeshes[Selected] != nullptr && Looks.IsValidIndex(Selected);
+	Ghost->SetVisibility(bShown);
+	if (!bShown)
+	{
+		return;
+	}
+	UStaticMesh* Mesh = KindMeshes[Selected]->GetStaticMesh();
+	if (Ghost->GetStaticMesh() != Mesh)
+	{
+		Ghost->SetStaticMesh(Mesh);
+	}
+	// What the simulation would say to the command that a click would send now
+	const bool bCan = Factory.CheckPlace(HoverX, HoverY, static_cast<int32>(Selected), static_cast<int32>(Heading)) == DFSim::EFactoryResult::Done;
+	UMaterialInterface* Material = bCan ? GhostCan.Get() : GhostCannot.Get();
+	for (int32 Slot = 0; Slot < Ghost->GetNumMaterials(); ++Slot)
+	{
+		Ghost->SetMaterial(Slot, Material);
+	}
+	Ghost->SetWorldTransform(DFSimView::GhostTransform(Looks[Selected], HoverX, HoverY, Heading, TileSize));
+}
+
 void ADFSimFactoryView::Fit()
 {
 	// The whole grid, with a margin, in the shorter side of the window: an orthographic width is the horizontal extent, so a window wider than
@@ -296,9 +408,19 @@ void ADFSimFactoryView::Fit()
 	Camera->SetOrthoWidth(Extent * 1.05f * FMath::Max(1.0f, Aspect));
 }
 
-void ADFSimFactoryView::HandleInput(APlayerController& Controller)
+void ADFSimFactoryView::HandleInput(APlayerController& Controller, float DeltaSeconds)
 {
-	Controller.bShowMouseCursor = true;
+	if (Controller.WasInputKeyJustPressed(EKeys::Tab))
+	{
+		Mode = Mode == EViewMode::FirstPerson ? EViewMode::TopDown : EViewMode::FirstPerson;
+		bModeApplied = false;
+		bHover = false;
+		bHoverForced = false;
+	}
+	if (!bModeApplied)
+	{
+		ApplyMode(Controller);
+	}
 
 	const FKey Digits[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine };
 	bool bChanged = false;
@@ -317,16 +439,24 @@ void ADFSimFactoryView::HandleInput(APlayerController& Controller)
 		bChanged = true;
 	}
 
-	// The tile under the mouse, if the mouse is over the grid; a forced cursor stays until the mouse is over a tile of its own
+	// The tile under the crosshair, or under the mouse from above, if it is over the grid; a forced cursor stays until the mouse is over a tile of its own
 	int32 X = 0;
 	int32 Y = 0;
 	bool bOver = false;
-	FVector Origin;
-	FVector Direction;
-	FVector Ground;
-	if (Controller.DeprojectMousePositionToWorld(Origin, Direction) && DFSimView::RayToGround(Origin, Direction, Ground))
+	if (Mode == EViewMode::FirstPerson)
 	{
-		bOver = DFSimView::TileAt(Ground, TileSize, X, Y);
+		Walk(Controller, DeltaSeconds);
+		bOver = DFSimView::AimTile(Camera->GetComponentLocation(), Camera->GetForwardVector(), TileSize, ReachTiles * TileSize, X, Y);
+	}
+	else
+	{
+		FVector Origin;
+		FVector Direction;
+		FVector Ground;
+		if (Controller.DeprojectMousePositionToWorld(Origin, Direction) && DFSimView::RayToGround(Origin, Direction, Ground))
+		{
+			bOver = DFSimView::TileAt(Ground, TileSize, X, Y);
+		}
 	}
 	if (bOver)
 	{
@@ -370,7 +500,8 @@ void ADFSimFactoryView::ShowHelp() const
 			Keys += FString::Printf(TEXT("%s%s"), Kind > 1 ? TEXT(", ") : TEXT(""), *KindNames[Kind]);
 		}
 		GEngine->AddOnScreenDebugMessage(7731, 3600.0f, FColor::Yellow,
-			FString::Printf(TEXT("Building: %s facing %s   [1-%d] %s   [R] turn   [left click] place   [right click] remove"), *KindNames[Selected], Ways[static_cast<int32>(Heading)], FMath::Min(9, KindNames.Num() - 1), *Keys));
+			FString::Printf(TEXT("Building: %s facing %s   [1-%d] %s   [R] turn   [left click] place   [right click] remove   [Tab] %s"), *KindNames[Selected], Ways[static_cast<int32>(Heading)],
+				FMath::Min(9, KindNames.Num() - 1), *Keys, Mode == EViewMode::FirstPerson ? TEXT("look from above (WASD walk, mouse looks)") : TEXT("walk around")));
 	}
 }
 
@@ -385,13 +516,13 @@ void ADFSimFactoryView::ShowStatus(const DFSim::FFactorySimulation& Factory) con
 	const uint16 Local = Client.GetConfig().LocalPlayer;
 	if (Client.IsHalted())
 	{
-		GEngine->AddOnScreenDebugMessage(7732, 1.0f, FColor::Red,
-			FString::Printf(TEXT("Player %d: DESYNC at tick %u, the peers no longer agree and the game is halted (see the log)"), Local, Client.GetTick()));
+		GEngine->AddOnScreenDebugMessage(
+			7732, 1.0f, FColor::Red, FString::Printf(TEXT("Player %d: DESYNC at tick %u, the peers no longer agree and the game is halted (see the log)"), Local, Client.GetTick()));
 		return;
 	}
 	GEngine->AddOnScreenDebugMessage(7732, 1.0f, OwnerColors[Local % DFSimView::MaxOwners].ToFColor(true),
-		FString::Printf(TEXT("Player %d of %d   tick %u   peers agree through tick %u   %d buildings"), Local, Client.GetConfig().PlayerCount, Client.GetTick(), Client.GetDesyncDetector().VerifiedTick(),
-			Factory.CountBuildings()));
+		FString::Printf(TEXT("Player %d of %d   tick %u   peers agree through tick %u   %d buildings"), Local, Client.GetConfig().PlayerCount, Client.GetTick(),
+			Client.GetDesyncDetector().VerifiedTick(), Factory.CountBuildings()));
 }
 
 const DFSim::FFactorySimulation* ADFSimFactoryView::FindFactory() const
@@ -417,7 +548,10 @@ void ADFSimFactoryView::Tick(float DeltaSeconds)
 	{
 		SetUp(*Factory);
 	}
-	Fit();
+	if (Mode == EViewMode::TopDown)
+	{
+		Fit();
+	}
 	ShowStatus(*Factory);
 	if (APlayerController* Controller = UGameplayStatics::GetPlayerController(this, 0))
 	{
@@ -427,8 +561,9 @@ void ADFSimFactoryView::Tick(float DeltaSeconds)
 		{
 			Controller->SetViewTarget(this);
 		}
-		HandleInput(*Controller);
+		HandleInput(*Controller, DeltaSeconds);
 	}
+	ShowGhost(*Factory);
 
 	// Redraw when the simulation moved on; a restored snapshot can land on the tick drawn last, so the hash counts too
 	const uint64 Hash = Factory->Hash();

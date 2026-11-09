@@ -152,7 +152,7 @@ What is not there: nothing checks a mod's version beyond the table it makes, and
 ## Not built yet
 
 - Mods: art for a mod's items (the structures have it), art packages for the platforms a host is not on, and the isolation of what a package loads, keeping the data of fetched mods between sessions, giving a peer the host's version of a mod it has another version of, and fetching when a save or a replay is loaded. A mod in a plugin of its own, with its own mount point: the engine does not find a plugin inside another plugin's folder, so the sample is a folder of the DFSim plugin for now.
-- The art beyond the mesh and the material: the icons and display names are not used by anything but the on-screen help, there is no ghost preview of a structure, and a mesh that is not the size of a tile is not scaled to fit. Items are still drawn as colored blocks, as the base game has no art for them.
+- The art beyond the mesh and the material: the icons and display names are not used by anything but the on-screen help, the ghost of a structure is its mesh with a green or red see-through material and not yet its own art, and a mesh that is not the size of a tile is not scaled to fit. Items are still drawn as colored blocks, as the base game has no art for them.
 - A binary bake of the table, and migrations for saves from an older release.
 - Packaging needs a project setting: the base pack is loaded by path, which nothing references, so the project that packages the game has to cook it. Its `Config/DefaultGame.ini` has
   ```ini
