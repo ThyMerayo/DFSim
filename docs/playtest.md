@@ -53,6 +53,7 @@ Other options of `-DFSimPlay`, all optional:
 - Art packages: `Scripts/MakeArtPak.py` makes the pak of a mod's art, which the host sends with the mod (see Fetching a mod in [Content assets](content-assets.md#fetching-a-mod)); `Scripts/RunListenServerSmoke.py --fetch` clears what a client kept of them first;
 - `-DFSimHideMods=P,Q`: on a peer, hide these installed mods (not listed, not found), as if they were not installed, so that the peer gets them from the host;
 - `-DFSimHostScreen`: on the host, show the [host screen](content-assets.md#the-host-screen) to choose the mods and the seats, and host when Host is pressed, instead of hosting at once;
+- `-DFSimNoThrottle`: keep a window that is not the one in front running at full speed. Windows of a playtest share a machine, and a lockstep game goes at the pace of its slowest peer, so a window slowed down for being in the background slows the others (a placement shows late until the other window is brought to the front). It turns off the engine's idling when not in front (`t.IdleWhenNotForeground`) and, on Windows, the process's power throttling and its timer-resolution throttling, and raises its priority to above normal; the log says what it managed. Whether it cures a given slowdown is seen on the status line, where the ticks a second of a background window should stay at the set rate (see [Viewing and building](factory-view.md));
 - `-DFSimBot`;
 - `-DFSimPlayExit=T`: report and exit after T seconds;
 - `-DFSimPlayShot=<file.png>`: a screenshot three seconds before that.
