@@ -475,7 +475,16 @@ void ADFSimFactoryView::HandleInput(APlayerController& Controller, float DeltaSe
 		UDFSimSubsystem* Session = GetWorld()->GetSubsystem<UDFSimSubsystem>();
 		if (Controller.WasInputKeyJustPressed(EKeys::LeftMouseButton))
 		{
-			(void)Session->QueueCommand(DFSimView::PlaceCommand(X, Y, static_cast<DFSim::EBuilding>(Selected), Heading));
+			if (Session->QueueCommand(DFSimView::PlaceCommand(X, Y, static_cast<DFSim::EBuilding>(Selected), Heading)) && !bClickPending)
+			{
+				// The first placement not yet seen standing is timed
+				const DFSim::FFactorySimulation* Factory = FindFactory();
+				bClickPending = Factory != nullptr;
+				ClickAt = FPlatformTime::Seconds();
+				ClickX = X;
+				ClickY = Y;
+				ClickKind = Factory != nullptr ? Factory->GetTile(X, Y).Building : 0;
+			}
 		}
 		if (Controller.WasInputKeyJustPressed(EKeys::RightMouseButton))
 		{
@@ -521,8 +530,34 @@ void ADFSimFactoryView::ShowStatus(const DFSim::FFactorySimulation& Factory) con
 		return;
 	}
 	GEngine->AddOnScreenDebugMessage(7732, 1.0f, OwnerColors[Local % DFSimView::MaxOwners].ToFColor(true),
-		FString::Printf(TEXT("Player %d of %d   tick %u   peers agree through tick %u   %d buildings"), Local, Client.GetConfig().PlayerCount, Client.GetTick(),
-			Client.GetDesyncDetector().VerifiedTick(), Factory.CountBuildings()));
+		FString::Printf(TEXT("Player %d of %d   tick %u   peers agree through tick %u   %d buildings   %.0f fps   %.0f of %d ticks/s   last build %s"), Local, Client.GetConfig().PlayerCount,
+			Client.GetTick(), Client.GetDesyncDetector().VerifiedTick(), Factory.CountBuildings(), Fps, TicksPerSecond, static_cast<int32>(Client.GetConfig().TickRate),
+			LastBuildMs < 0.0f ? *FString(TEXT("-")) : *FString::Printf(TEXT("%.0f ms"), LastBuildMs)));
+}
+
+void ADFSimFactoryView::Measure(const DFSim::FFactorySimulation& Factory, float DeltaSeconds)
+{
+	const double Now = FPlatformTime::Seconds();
+	Fps = FMath::Lerp(Fps, DeltaSeconds > 0.0f ? 1.0f / DeltaSeconds : Fps, Fps > 0.0f ? 0.05f : 1.0f);
+	if (Now - RateSince >= 1.0)
+	{
+		TicksPerSecond = RateSince > 0.0 && Factory.GetTick() >= RateTick ? static_cast<float>((Factory.GetTick() - RateTick) / (Now - RateSince)) : 0.0f;
+		RateSince = Now;
+		RateTick = Factory.GetTick();
+	}
+	if (bClickPending)
+	{
+		if (Factory.GetTile(ClickX, ClickY).Building != ClickKind)
+		{
+			LastBuildMs = static_cast<float>((Now - ClickAt) * 1000.0);
+			bClickPending = false;
+		}
+		else if (Now - ClickAt > 5.0)
+		{
+			// Refused (taken, no ore), or lost: not a time
+			bClickPending = false;
+		}
+	}
 }
 
 const DFSim::FFactorySimulation* ADFSimFactoryView::FindFactory() const
@@ -552,6 +587,7 @@ void ADFSimFactoryView::Tick(float DeltaSeconds)
 	{
 		Fit();
 	}
+	Measure(*Factory, DeltaSeconds);
 	ShowStatus(*Factory);
 	if (APlayerController* Controller = UGameplayStatics::GetPlayerController(this, 0))
 	{

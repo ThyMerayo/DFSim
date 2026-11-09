@@ -30,6 +30,7 @@ What is drawn is worked out separately from drawing. `DFSimView::BuildFactorySce
 - A store drawn as a mesh shows how full it is with a **gauge**: a green square on its top that grows with what it holds (a store drawn as a block grows itself). An empty one has none.
 - Each building carries a small colored mark in its top left corner, the color of the player who built it (`FFactoryScene::Owners`, one list of marks per player, repeating after eight).
 - A line of text shows who the local player is, the tick, how far the peers are known to agree and the number of buildings, in red if they stopped agreeing. See [Playtest](playtest.md).
+- The same line says how the game feels: the frames a second, the ticks of the simulation a second against what the game is set to (a lockstep game runs at the pace of its slowest peer, so fewer than set means a peer is stalling the rest), and how long the last placement took from the click to the structure standing in this window (not counting a click that was refused). A long time there with the ticks at the set rate is the input delay; with fewer ticks than set, it is a peer that is slow.
 
 ### Trying it
 
