@@ -106,6 +106,23 @@ namespace DFSimContent
 		{
 			return FString::Printf(TEXT("%s: the id is %d, not 1 to 65535"), *Describe(Structure), Structure.Id);
 		}
+		if (Structure.Width < 1 || Structure.Width > DFSim::CellsPerChunk || Structure.Depth < 1 || Structure.Depth > DFSim::CellsPerChunk || Structure.Height < 1
+			|| Structure.Height > DFSim::MaxBoxHeight)
+		{
+			return FString::Printf(TEXT("%s: the box is %d x %d x %d cells, not 1 to %d wide and deep and 1 to %d tall"), *Describe(Structure), Structure.Width, Structure.Depth,
+				Structure.Height, DFSim::CellsPerChunk, DFSim::MaxBoxHeight);
+		}
+		if (Structure.Ports.Num() > DFSim::MaxPorts)
+		{
+			return FString::Printf(TEXT("%s: it has %d ports, at most %d"), *Describe(Structure), Structure.Ports.Num(), DFSim::MaxPorts);
+		}
+		for (const FDFSimPort& Port : Structure.Ports)
+		{
+			if (Port.X < 0 || Port.X > 255 || Port.Y < 0 || Port.Y > 255 || Port.Level < 0 || Port.Level > 255)
+			{
+				return FString::Printf(TEXT("%s: a port is outside the box"), *Describe(Structure));
+			}
+		}
 		const FDFSimMachine& Machine = Structure.Machine;
 		if (Machine.InputSlots < 0 || Machine.InputSlots > 255 || Machine.InputLimit < 0 || Machine.InputLimit > 255 || Machine.OutputLimit < 0 || Machine.OutputLimit > 255
 			|| Machine.HandOnInterval < 0 || Machine.HandOnInterval > 255)
@@ -270,6 +287,20 @@ namespace DFSimContent
 			Def.Pack = Structures[Index].Pack;
 			Def.Id = static_cast<KindId>(Structure.Id);
 			Def.bRequiresOre = Structure.bRequiresOre;
+			Def.Width = static_cast<uint8>(Structure.Width);
+			Def.Depth = static_cast<uint8>(Structure.Depth);
+			Def.Height = static_cast<uint8>(Structure.Height);
+			Def.NumPorts = static_cast<uint8>(Structure.Ports.Num());
+			for (int32 Port = 0; Port < Structure.Ports.Num(); ++Port)
+			{
+				const FDFSimPort& PortSource = Structure.Ports[Port];
+				FPortDef& Made = Def.Ports[Port];
+				Made.X = static_cast<uint8>(PortSource.X);
+				Made.Y = static_cast<uint8>(PortSource.Y);
+				Made.Level = static_cast<uint8>(PortSource.Level);
+				Made.Direction = static_cast<uint8>(PortSource.Direction);
+				Made.bOutput = PortSource.bOutput;
+			}
 			Def.Machine = static_cast<ParamRow>(OutContent.AddMachine(Machine));
 			(void)OutContent.AddKind(Def);
 		}

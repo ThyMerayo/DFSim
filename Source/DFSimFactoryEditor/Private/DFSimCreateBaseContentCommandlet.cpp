@@ -108,6 +108,18 @@ int32 UDFSimCreateBaseContentCommandlet::Main(const FString& Params)
 		UDFSimStructureDef* Structure = Make<UDFSimStructureDef>(Asset(TEXT("Structures"), StructureNames[Index]), *AssetName(StructureNames[Index]));
 		Structure->Id = Def.Id;
 		Structure->bRequiresOre = Def.bRequiresOre;
+		Structure->Width = Def.Width;
+		Structure->Depth = Def.Depth;
+		Structure->Height = Def.Height;
+		for (int32 Port = 0; Port < Def.NumPorts; ++Port)
+		{
+			FDFSimPort& Made = Structure->Ports.AddDefaulted_GetRef();
+			Made.X = Def.Ports[Port].X;
+			Made.Y = Def.Ports[Port].Y;
+			Made.Level = Def.Ports[Port].Level;
+			Made.Direction = static_cast<EDFSimPortDirection>(Def.Ports[Port].Direction);
+			Made.bOutput = Def.Ports[Port].bOutput;
+		}
 		Structure->DisplayName = FText::FromString(StructureNames[Index]);
 		Structure->Mesh = Meshes[Index];
 		Structure->Material = Material;
