@@ -67,6 +67,8 @@ namespace DFSimContent
 					return TEXT("a recipe takes less than two ticks, makes nothing, or repeats an item");
 				case DFSim::EContentError::TooManyPacks:
 					return TEXT("there are more than 255 packs");
+				case DFSim::EContentError::BadSize:
+					return TEXT("a structure's box is smaller than a cell or larger than a chunk");
 				default:
 					return TEXT("unknown");
 			}
