@@ -69,6 +69,8 @@ namespace DFSimContent
 					return TEXT("there are more than 255 packs");
 				case DFSim::EContentError::BadSize:
 					return TEXT("a structure's box is smaller than a cell or larger than a chunk");
+				case DFSim::EContentError::BadPort:
+					return TEXT("a port is not on a face of the box, is repeated, or a kind has more than one output port");
 				default:
 					return TEXT("unknown");
 			}

@@ -85,7 +85,7 @@ The factory simulation is still the prototype: a fixed 32 x 32 grid, one machine
 | --- | --- |
 | 1. Budgets: tick rate, memory and CPU per tick | First pass done ([Budgets](budgets.md)); to be confirmed on a console dev kit |
 | 2. The definitions table and component dispatch | First version done: items, kinds and one machine component read from a table ([Structure definitions](structure-definitions.md#what-is-built)) |
-| 3. Units, the chunked world, entities, the spatial index, boxes, the support rule, baked terrain | Entities are in (dense slots, generations, free list, links) on the 32 x 32 grid, and so are the units (cells, boxes, floor division; [Units and cells](factory-simulation.md#units-and-cells)) and the chunk index (dense chunks sorted by height, with placement, lookup and range queries; [The chunk index](factory-simulation.md#the-chunk-index)), and the simulation places by box through the index ([Boxes](factory-simulation.md#boxes)); the rest is not |
+| 3. Units, the chunked world, entities, the spatial index, boxes, the support rule, baked terrain | Entities are in (dense slots, generations, free list, links) on the 32 x 32 grid, and so are the units (cells, boxes, floor division; [Units and cells](factory-simulation.md#units-and-cells)) and the chunk index (dense chunks sorted by height, with placement, lookup and range queries; [The chunk index](factory-simulation.md#the-chunk-index)), the simulation places by box through the index, and kinds have ports that decide what hands on to what ([Boxes and ports](factory-simulation.md#boxes-and-ports)); the rest is not |
 | 4. The active set, scheduling and staggering | Not started |
 | 5. Avatar interaction: per-seat inventories and interact commands | Not started |
 | 6. The incremental, per-chunk hash, then chunked and streamed snapshots | Not started |
@@ -96,10 +96,10 @@ The factory simulation is still the prototype: a fixed 32 x 32 grid, one machine
 | 10b. Bulk transport: a rail system (track network, trains, stations) | Not started; a network like power and fluids, with the trains as entities in the hash ([Later: bulk transport](requirements.md#later-bulk-transport-rail)) |
 | 11. Scale tests: 1,000,000 structures, a view test scene, an ARM64 build, a synthetic world of mod structures | Not started |
 
-Step 3 is the foundation and holds the most pieces. They go one at a time, each tested on its own (units and coordinates, the chunked world and its index, and boxes with rotation and placement by box are done):
+Step 3 is the foundation and holds the most pieces. They go one at a time, each tested on its own (units and coordinates, the chunked world and its index, and boxes with rotation and placement by box, and item ports, are done):
 
-- [ ] **Boxes in the assets of mods and in the view**: a structure's size is in the table but not yet in the Data Assets, the compiler or the mod bundle (every mod structure is one cell), and the view draws a large structure on each of its cells and the ghost shows one cell ([Authoring content](content-assets.md#not-built-yet)).
-- [ ] **Ports and sockets**, so that what hands items on connects by ports and not only by facing the next cell ([Structure definitions](structure-definitions.md)).
+- [ ] **Boxes and ports in the assets of mods and in the view**: a structure's size and ports are in the table but not yet in the Data Assets, the compiler or the mod bundle (every mod structure is one cell with no ports), the base content has no ports, and the view draws a large structure on each of its cells with a ghost of one cell ([Authoring content](content-assets.md#not-built-yet)).
+- [ ] **More of ports and sockets**: sockets (the surfaces others stand on, with tags, for the support rule), more than one output port (needs the state of which it gave to last, hashed), port types for power, fluids and rail, and up and down ports once there are levels ([Structure definitions](structure-definitions.md)).
 - [ ] **The support rule and stacking**: most kinds stand on the ground or a floor built for them; belts, vertical conveyors and tubes connect to a supported structure, recursively, and inclines connect different heights ([Stacking](requirements.md#stacking)).
 - [ ] **Baked terrain data** and the editor step that bakes it from the Landscape ([Terrain](requirements.md#terrain)).
 
