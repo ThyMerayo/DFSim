@@ -34,7 +34,7 @@ The base content has the belt, miner, furnace, chest and assembler, and the test
 - the other components of the menu below;
 - one stack size per item in the base content;
 - the bake to a binary table (one editor asset per item, recipe and structure, a pack, the pack ids and compiling several packs are built: see [Authoring content in Unreal](content-assets.md));
-- boxes, ports and sockets;
+- sockets, and boxes and ports in the Data Assets, the compiler and the mod bundle (the table has boxes and item ports, see [The factory simulation](factory-simulation.md#boxes-and-ports));
 - tombstones and migrations;
 - the art table and the effects component.
 
