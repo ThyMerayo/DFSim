@@ -27,6 +27,7 @@ public class DFSimFactoryEditor : ModuleRules
 			{
 				"AssetRegistry",
 				"Landscape",
+				"Foliage",
 				"DFSimRuntime",
 				"MeshDescription",
 				"PropertyEditor",
