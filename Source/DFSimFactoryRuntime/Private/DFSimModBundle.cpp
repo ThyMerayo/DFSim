@@ -21,7 +21,7 @@ namespace DFSimContent
 	namespace
 	{
 		constexpr uint32 Magic = 0x424d4644; // "DFMB" in the bytes
-		constexpr uint8 Version = 2;
+		constexpr uint8 Version = 3;
 
 		// The most a bundle may hold of anything, so that a count that is a lie is refused before anything is made of it
 		constexpr int32 MaxItems = 4096;
@@ -54,10 +54,23 @@ namespace DFSimContent
 			FString Name;
 		};
 
+		struct FPortData
+		{
+			uint8 X = 0;
+			uint8 Y = 0;
+			uint8 Level = 0;
+			uint8 Direction = 0;
+			bool bOutput = false;
+		};
+
 		struct FStructureData
 		{
 			int32 Id = 0;
 			bool bRequiresOre = false;
+			int32 Width = 1;
+			int32 Depth = 1;
+			int32 Height = 1;
+			TArray<FPortData> Ports;
 			int32 Recipe = INDEX_NONE;
 			int32 InputSlots = 0;
 			int32 InputLimit = 0;
@@ -251,6 +264,23 @@ namespace DFSimContent
 				FStructureData& Structure = OutData.Structures.AddDefaulted_GetRef();
 				Structure.Id = Reader.ReadI32();
 				Structure.bRequiresOre = Reader.ReadU8() != 0;
+				Structure.Width = Reader.ReadU8();
+				Structure.Depth = Reader.ReadU8();
+				Structure.Height = Reader.ReadU8();
+				const int32 NumPorts = Reader.ReadU8();
+				if (NumPorts > DFSim::MaxPorts)
+				{
+					return Fail(TEXT("a structure has more ports than a structure may"));
+				}
+				for (int32 Port = 0; Port < NumPorts && !Reader.bFailed; ++Port)
+				{
+					FPortData& Made = Structure.Ports.AddDefaulted_GetRef();
+					Made.X = Reader.ReadU8();
+					Made.Y = Reader.ReadU8();
+					Made.Level = Reader.ReadU8();
+					Made.Direction = Reader.ReadU8();
+					Made.bOutput = Reader.ReadU8() != 0;
+				}
 				Structure.Recipe = Reader.ReadI32();
 				Structure.InputSlots = Reader.ReadI32();
 				Structure.InputLimit = Reader.ReadI32();
@@ -367,6 +397,19 @@ namespace DFSimContent
 				UDFSimStructureDef* Structure = NewObject<UDFSimStructureDef>(&Pack);
 				Structure->Id = Source.Id;
 				Structure->bRequiresOre = Source.bRequiresOre;
+				Structure->Width = Source.Width;
+				Structure->Depth = Source.Depth;
+				Structure->Height = Source.Height;
+				for (const FPortData& Port : Source.Ports)
+				{
+					FDFSimPort& Made = Structure->Ports.AddDefaulted_GetRef();
+					Made.X = Port.X;
+					Made.Y = Port.Y;
+					Made.Level = Port.Level;
+					// A direction that is none is the validation's to refuse, as a number of the box is: it is kept as it came, however the enum is spelled
+					Made.Direction = static_cast<EDFSimPortDirection>(Port.Direction);
+					Made.bOutput = Port.bOutput;
+				}
 				Structure->Machine.Recipe = Source.Recipe == INDEX_NONE ? nullptr : Entry.Recipes[Source.Recipe].Get();
 				Structure->Machine.InputSlots = Source.InputSlots;
 				Structure->Machine.InputLimit = Source.InputLimit;
@@ -437,6 +480,19 @@ namespace DFSimContent
 			const FDFSimMachine& Machine = Structure->Machine;
 			Writer.WriteI32(Structure->Id);
 			Writer.WriteU8(Structure->bRequiresOre ? 1 : 0);
+			Writer.WriteU8(static_cast<uint8>(FMath::Clamp(Structure->Width, 0, 255)));
+			Writer.WriteU8(static_cast<uint8>(FMath::Clamp(Structure->Depth, 0, 255)));
+			Writer.WriteU8(static_cast<uint8>(FMath::Clamp(Structure->Height, 0, 255)));
+			Writer.WriteU8(static_cast<uint8>(FMath::Min(Structure->Ports.Num(), DFSim::MaxPorts)));
+			for (int32 Port = 0; Port < Structure->Ports.Num() && Port < DFSim::MaxPorts; ++Port)
+			{
+				const FDFSimPort& Source = Structure->Ports[Port];
+				Writer.WriteU8(static_cast<uint8>(FMath::Clamp(Source.X, 0, 255)));
+				Writer.WriteU8(static_cast<uint8>(FMath::Clamp(Source.Y, 0, 255)));
+				Writer.WriteU8(static_cast<uint8>(FMath::Clamp(Source.Level, 0, 255)));
+				Writer.WriteU8(static_cast<uint8>(Source.Direction));
+				Writer.WriteU8(Source.bOutput ? 1 : 0);
+			}
 			Writer.WriteI32(Machine.Recipe != nullptr ? Recipes.IndexOfByKey(Machine.Recipe.Get()) : INDEX_NONE);
 			Writer.WriteI32(Machine.InputSlots);
 			Writer.WriteI32(Machine.InputLimit);

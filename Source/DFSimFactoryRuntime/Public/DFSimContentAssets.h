@@ -135,6 +135,42 @@ struct DFSIMFACTORYRUNTIME_API FDFSimMachine
 	int32 HandOnInterval = 0;
 };
 
+// The way a port faces out of the box of a structure facing east: the four horizontal directions (as for facing) and up and down
+UENUM()
+enum class EDFSimPortDirection : uint8
+{
+	East,
+	North,
+	West,
+	South,
+	Up,
+	Down
+};
+
+// A place where a structure hands items on or takes them in, on a face of its box. It is given for a structure facing east, as a cell of the box counted from the
+// lowest column, row and level, and the face it is on; the validation of the pack refuses one that is not on that face of the box.
+USTRUCT()
+struct DFSIMFACTORYRUNTIME_API FDFSimPort
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Simulation", meta = (ClampMin = "0", ClampMax = "31"))
+	int32 X = 0;
+
+	UPROPERTY(EditAnywhere, Category = "Simulation", meta = (ClampMin = "0", ClampMax = "31"))
+	int32 Y = 0;
+
+	UPROPERTY(EditAnywhere, Category = "Simulation", meta = (ClampMin = "0", ClampMax = "31"))
+	int32 Level = 0;
+
+	UPROPERTY(EditAnywhere, Category = "Simulation")
+	EDFSimPortDirection Direction = EDFSimPortDirection::East;
+
+	// Hands items on (at most one port of a structure does) rather than taking them in
+	UPROPERTY(EditAnywhere, Category = "Simulation")
+	bool bOutput = false;
+};
+
 // One kind of structure
 UCLASS(NotBlueprintable)
 class DFSIMFACTORYRUNTIME_API UDFSimStructureDef : public UDataAsset
@@ -149,6 +185,21 @@ public:
 	// Whether it can only be placed where there is ore
 	UPROPERTY(EditAnywhere, Category = "Simulation")
 	bool bRequiresOre = false;
+
+	// The box it fills, in cells, facing east: a quarter turn swaps the width and the depth. At most a chunk (16) wide and deep and 32 tall.
+	UPROPERTY(EditAnywhere, Category = "Simulation", meta = (ClampMin = "1", ClampMax = "16"))
+	int32 Width = 1;
+
+	UPROPERTY(EditAnywhere, Category = "Simulation", meta = (ClampMin = "1", ClampMax = "16"))
+	int32 Depth = 1;
+
+	UPROPERTY(EditAnywhere, Category = "Simulation", meta = (ClampMin = "1", ClampMax = "32"))
+	int32 Height = 1;
+
+	// Its ports, at most eight, at most one that hands on. With no input port it takes items from any side; with no output port it hands on to the cell past the
+	// front of its box.
+	UPROPERTY(EditAnywhere, Category = "Simulation")
+	TArray<FDFSimPort> Ports;
 
 	UPROPERTY(EditAnywhere, Category = "Simulation")
 	FDFSimMachine Machine;

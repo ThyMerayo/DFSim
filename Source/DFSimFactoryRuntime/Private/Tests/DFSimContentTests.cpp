@@ -45,6 +45,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentSavesTest, "DFSim.FactoryRuntime.C
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentArtTest, "DFSim.FactoryRuntime.Content.Art", DFSIM_CONTENT_TEST_FLAGS)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentHostModelTest, "DFSim.FactoryRuntime.Content.HostModel", DFSIM_CONTENT_TEST_FLAGS)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentFetchTest, "DFSim.FactoryRuntime.Content.Fetch", DFSIM_CONTENT_TEST_FLAGS)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentBoxesTest, "DFSim.FactoryRuntime.Content.Boxes", DFSIM_CONTENT_TEST_FLAGS)
 #if WITH_EDITOR
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentRegistryTest, "DFSim.FactoryRuntime.Content.Registry", DFSIM_CONTENT_TEST_FLAGS)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimContentStacksTest, "DFSim.FactoryRuntime.Content.Stacks", DFSIM_CONTENT_TEST_FLAGS)
@@ -417,6 +418,105 @@ bool FDFSimContentFetchTest::RunTest(const FString& Parameters)
 	DFSimContent::ForgetFetchedMods();
 	TestTrue(TEXT("A peer takes it"), DFSimContent::StoreFetchedMod(PackId, Again, Error));
 	TestTrue(TEXT("And builds the host's table"), DFSimContent::BuildSessionContent(Params, Content, Error) && Content.Hash() == static_cast<uint64>(Params.ContentHash));
+	return true;
+}
+
+namespace
+{
+	FDFSimPort MakeAssetPort(int32 X, int32 Y, EDFSimPortDirection Direction, bool bOutput)
+	{
+		FDFSimPort Port;
+		Port.X = X;
+		Port.Y = Y;
+		Port.Direction = Direction;
+		Port.bOutput = bOutput;
+		return Port;
+	}
+} // namespace
+
+bool FDFSimContentBoxesTest::RunTest(const FString& Parameters)
+{
+	using namespace DFSim;
+
+	// A 3 x 2 x 2 structure that takes in at its west end and hands on at its east end, next to a plain one
+	FAssetMaker Maker;
+	UDFSimStructureDef* Big = Maker.Structure(1, nullptr);
+	Big->Width = 3;
+	Big->Depth = 2;
+	Big->Height = 2;
+	Big->Ports.Add(MakeAssetPort(0, 0, EDFSimPortDirection::West, false));
+	Big->Ports.Add(MakeAssetPort(2, 1, EDFSimPortDirection::East, true));
+	UDFSimStructureDef* Plain = Maker.Structure(2, nullptr);
+	UDFSimContentPack* Pack = Maker.Pack({}, { Big, Plain });
+	Pack->PackId = 0x0badc0de12345678ull;
+
+	// The assets compile to the box and the ports of the table
+	FContent Content;
+	FString Error;
+	TestTrue(*FString::Printf(TEXT("The pack compiles (%s)"), *Error), DFSimContent::Compile(*Pack, Content, Error));
+	const FStructureDef& Compiled = Content.GetDef(1);
+	TestTrue(TEXT("It has the box"), Compiled.Width == 3 && Compiled.Depth == 2 && Compiled.Height == 2);
+	TestEqual(TEXT("And two ports"), static_cast<int32>(Compiled.NumPorts), 2);
+	TestTrue(TEXT("The first takes in at the west"), !Compiled.Ports[0].bOutput && Compiled.Ports[0].X == 0 && Compiled.Ports[0].Y == 0 && Compiled.Ports[0].Direction == 2);
+	TestTrue(TEXT("The second hands on at the east"), Compiled.Ports[1].bOutput && Compiled.Ports[1].X == 2 && Compiled.Ports[1].Y == 1 && Compiled.Ports[1].Direction == 0);
+	TestTrue(TEXT("The plain one is one cell with no ports"), Content.GetDef(2).Width == 1 && Content.GetDef(2).Depth == 1 && Content.GetDef(2).Height == 1 && Content.GetDef(2).NumPorts == 0);
+
+	// The box and the ports are in the hash, so a host and a peer that disagree on them do not play together
+	FContent Smaller;
+	Big->Width = 2;
+	Big->Ports[1].X = 1;
+	TestTrue(TEXT("A smaller box compiles"), DFSimContent::Compile(*Pack, Smaller, Error));
+	TestTrue(TEXT("And is another table"), Smaller.Hash() != Content.Hash());
+	Big->Width = 3;
+	Big->Ports[1].X = 2;
+
+	// What the bundle carries: the peer makes the same table from the bytes
+	TArray<uint8> Bytes;
+	TestTrue(*FString::Printf(TEXT("The bundle is made (%s)"), *Error), DFSimContent::WriteModBundle(*Pack, Bytes, Error));
+	DFSimContent::ForgetFetchedMods();
+	ON_SCOPE_EXIT
+	{
+		DFSimContent::ForgetFetchedMods();
+	};
+	TestTrue(*FString::Printf(TEXT("The peer takes it (%s)"), *Error), DFSimContent::StoreFetchedMod(Pack->PackId, Bytes, Error));
+	const UDFSimContentPack* Fetched = DFSimContent::FindFetchedMod(Pack->PackId);
+	TestNotNull(TEXT("And has the pack"), Fetched);
+	if (Fetched != nullptr)
+	{
+		FContent Peer;
+		TestTrue(*FString::Printf(TEXT("It compiles (%s)"), *Error), DFSimContent::Compile(*Fetched, Peer, Error));
+		TestEqual(TEXT("To the host's table"), Peer.Hash(), Content.Hash());
+	}
+
+	// What is refused: a box that is not one, too many ports, a port off its face, two that hand on
+	const auto Refused = [&](const TCHAR* What) {
+		FContent Out;
+		FString Reason;
+		TestFalse(What, DFSimContent::Compile(*Pack, Out, Reason));
+		TestFalse(TEXT("With the reason"), Reason.IsEmpty());
+	};
+	Big->Width = 0;
+	Refused(TEXT("A box of no width"));
+	Big->Width = DFSim::CellsPerChunk + 1;
+	Refused(TEXT("A box wider than a chunk"));
+	Big->Width = 3;
+	Big->Height = DFSim::MaxBoxHeight + 1;
+	Refused(TEXT("A box taller than the limit"));
+	Big->Height = 2;
+	Big->Ports[0].X = 1;
+	Refused(TEXT("A port off its face"));
+	Big->Ports[0].X = 0;
+	Big->Ports[0].bOutput = true;
+	Refused(TEXT("Two ports that hand on"));
+	Big->Ports[0].bOutput = false;
+	while (Big->Ports.Num() <= DFSim::MaxPorts)
+	{
+		Big->Ports.Add(MakeAssetPort(0, 0, EDFSimPortDirection::West, false));
+	}
+	Refused(TEXT("More ports than there may be"));
+	Big->Ports.SetNum(2);
+	FContent Again;
+	TestTrue(TEXT("Put right it compiles again"), DFSimContent::Compile(*Pack, Again, Error) && Again.Hash() == Content.Hash());
 	return true;
 }
 
