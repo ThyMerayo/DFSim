@@ -98,7 +98,7 @@ The factory simulation is still the prototype: a fixed 32 x 32 grid, one machine
 
 Step 3 is the foundation and holds the most pieces. They go one at a time, each tested on its own (units and coordinates, the chunked world and its index, and boxes with rotation and placement by box, and item ports, are done):
 
-- [ ] **Boxes and ports in the view and in the content**: the Data Assets, the compiler and the mod bundle carry the box and ports (done), but the base content and the sample mod have none, and the view draws a large structure on each of its cells with a ghost of one cell ([Authoring content](content-assets.md#not-built-yet)).
+- [ ] **Boxes and ports in the content**: the Data Assets, the compiler and the mod bundle carry the box and ports, and the view draws a large structure over its box with a ghost of the same size (done), but the base content and the sample mod have none ([Authoring content](content-assets.md#not-built-yet)). The ghost and the view do not show ports, and the picked tile is the box's lowest column and row, not its middle.
 - [ ] **More of ports and sockets**: sockets (the surfaces others stand on, with tags, for the support rule), more than one output port (needs the state of which it gave to last, hashed), port types for power, fluids and rail, and up and down ports once there are levels ([Structure definitions](structure-definitions.md)).
 - [ ] **The support rule and stacking**: most kinds stand on the ground or a floor built for them; belts, vertical conveyors and tubes connect to a supported structure, recursively, and inclines connect different heights ([Stacking](requirements.md#stacking)).
 - [ ] **Baked terrain data** and the editor step that bakes it from the Landscape ([Terrain](requirements.md#terrain)).

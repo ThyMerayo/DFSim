@@ -9,6 +9,7 @@
 #define DFSIM_VIEW_TEST_FLAGS (EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimFactorySceneTest, "DFSim.FactoryRuntime.View.Scene", DFSIM_VIEW_TEST_FLAGS)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDFSimFactorySceneBoxesTest, "DFSim.FactoryRuntime.View.Boxes", DFSIM_VIEW_TEST_FLAGS)
 
 bool FDFSimFactorySceneTest::RunTest(const FString& Parameters)
 {
@@ -176,6 +177,86 @@ bool FDFSimFactorySceneTest::RunTest(const FString& Parameters)
 			TestTrue(TEXT("Just above the top: 44 percent of 200 and 3 percent more"), FMath::IsNearlyEqual(static_cast<float>(Filled.Get(ELayer::Gauge)[0].GetLocation().Z), 88.0f + 6.0f, 0.01f));
 		}
 	}
+	return true;
+}
+
+bool FDFSimFactorySceneBoxesTest::RunTest(const FString& Parameters)
+{
+	using namespace DFSim;
+	using namespace DFSimView;
+
+	// The base game's kinds and a chest 3 wide, 2 deep and 2 tall, which is kind 6
+	FContent Content = FContent::MakeBase();
+	FStructureDef Wide;
+	Wide.Id = 6;
+	Wide.Machine = Content.GetDef(static_cast<uint32>(EBuilding::Chest)).Machine;
+	Wide.Width = 3;
+	Wide.Depth = 2;
+	Wide.Height = 2;
+	(void)Content.AddKind(Wide);
+	constexpr uint32 WideKind = 6;
+
+	const auto Place = [](int32 X, int32 Y, int32 Kind, EDirection Direction) {
+		FCommand Command;
+		Command.Type = static_cast<uint16>(EFactoryCommand::Place);
+		Command.Args[0] = X;
+		Command.Args[1] = Y;
+		Command.Args[2] = Kind;
+		Command.Args[3] = static_cast<int32>(Direction);
+		return Command;
+	};
+	FFactorySimulation Sim(1, Content);
+	const FCommand Builds[] = { Place(4, 4, WideKind, EDirection::East), Place(10, 10, WideKind, EDirection::North), Place(3, 4, static_cast<int32>(EBuilding::Belt), EDirection::East) };
+	Sim.Step(Builds, UE_ARRAY_COUNT(Builds));
+	TestEqual(TEXT("Both chests and the belt stand"), static_cast<int32>(Sim.GetPlaced()), 3);
+
+	// One block for each structure, whatever its size, over the whole of its box: a chest facing east covers 3 columns and 2 rows, a quarter turn swaps them, and
+	// the height scales with the kind's height in cells
+	TArray<FKindLook> Looks = MakeKindLooks(Content);
+	FFactoryScene Scene;
+	BuildFactoryScene(Sim, 100.0f, Looks, Scene);
+	TestEqual(TEXT("The two chests are two blocks, not twelve"), Scene.GetKind(WideKind).Num(), 2);
+	TestEqual(TEXT("A mark of its owner on each of the three structures"), [&Scene] {
+		int32 Marks = 0;
+		for (const TArray<FTransform>& Owner : Scene.Owners)
+		{
+			Marks += Owner.Num();
+		}
+		return Marks;
+	}(), 3);
+	if (Scene.GetKind(WideKind).Num() == 2)
+	{
+		const FTransform& East = Scene.GetKind(WideKind)[0];
+		TestTrue(TEXT("The east chest is in the middle of its box, at the height of its middle"), East.GetLocation().Equals(FVector(550.0, 500.0, 80.0), 0.01));
+		TestTrue(TEXT("Its block is a share of the box, 2 cells tall"), East.GetScale3D().Equals(FVector(2.7, 1.8, 1.6), 0.01));
+		const FTransform& North = Scene.GetKind(WideKind)[1];
+		TestTrue(TEXT("The north chest has its width and depth swapped"), North.GetLocation().Equals(FVector(1100.0, 1150.0, 80.0), 0.01) && North.GetScale3D().Equals(FVector(1.8, 2.7, 1.6), 0.01));
+
+		// The ghost is where the structure would stand: the same transform as the built one, for the same box
+		const FStructureDef& Def = Content.GetDef(WideKind);
+		TestTrue(TEXT("The ghost of the east chest is the chest"), GhostTransform(Looks[WideKind], Def, Sim.BoxFor(4, 4, WideKind, 0), EDirection::East, 100.0f).Equals(East, 0.01f));
+		TestTrue(TEXT("And so is the turned one"), GhostTransform(Looks[WideKind], Def, Sim.BoxFor(10, 10, WideKind, 1), EDirection::North, 100.0f).Equals(North, 0.01f));
+		TestTrue(TEXT("A ghost somewhere else is somewhere else"), GhostTransform(Looks[WideKind], Def, Sim.BoxFor(20, 20, WideKind, 0), EDirection::East, 100.0f).GetLocation().Equals(FVector(2150.0, 2100.0, 80.0), 0.01));
+	}
+
+	// A mesh is stretched along and across the way it faces to the kind's width and depth, and turned with it (the box already says which of the sides that is)
+	Looks[WideKind].bBlock = false;
+	FFactoryScene Meshes;
+	BuildFactoryScene(Sim, 100.0f, Looks, Meshes);
+	if (Meshes.GetKind(WideKind).Num() == 2)
+	{
+		const FTransform& East = Meshes.GetKind(WideKind)[0];
+		TestTrue(TEXT("The mesh of the east chest is on the ground in the middle of its box"), East.GetLocation().Equals(FVector(550.0, 500.0, 0.0), 0.01));
+		TestTrue(TEXT("At 3 by 2 by 2 tiles of mesh"), East.GetScale3D().Equals(FVector(3.0, 2.0, 2.0), 0.01));
+		const FTransform& North = Meshes.GetKind(WideKind)[1];
+		TestTrue(TEXT("A quarter turn turns the mesh and its scale stays along the facing"), North.GetScale3D().Equals(FVector(3.0, 2.0, 2.0), 0.01) && FMath::IsNearlyEqual(FRotator(North.GetRotation()).Yaw, -90.0f, 0.01f));
+		TestTrue(TEXT("In the middle of the turned box"), North.GetLocation().Equals(FVector(1100.0, 1150.0, 0.0), 0.01));
+	}
+
+	// The belt that hands on to the chest is still one cell
+	TestEqual(TEXT("The belt is one block"), Scene.GetKind(static_cast<uint32>(EBuilding::Belt)).Num(), 1);
+	TestEqual(TEXT("With one arrow"), Scene.Get(ELayer::Arrow).Num(), 1);
+	TestEqual(TEXT("And the ground is a slab for every cell, as ever"), Scene.Get(ELayer::Ground).Num(), FFactorySimulation::TileCount);
 	return true;
 }
 

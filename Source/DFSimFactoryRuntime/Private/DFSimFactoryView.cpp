@@ -390,7 +390,8 @@ void ADFSimFactoryView::ShowGhost(const DFSim::FFactorySimulation& Factory)
 	{
 		Ghost->SetMaterial(Slot, Material);
 	}
-	Ghost->SetWorldTransform(DFSimView::GhostTransform(Looks[Selected], HoverX, HoverY, Heading, TileSize));
+	const DFSim::FStructureDef& Def = Factory.GetContent().GetDef(static_cast<uint32>(Selected));
+	Ghost->SetWorldTransform(DFSimView::GhostTransform(Looks[Selected], Def, Factory.BoxFor(HoverX, HoverY, static_cast<int32>(Selected), static_cast<int32>(Heading)), Heading, TileSize));
 }
 
 void ADFSimFactoryView::Fit()

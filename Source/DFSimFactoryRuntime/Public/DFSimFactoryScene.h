@@ -29,6 +29,10 @@ namespace DFSimView
 	// How one kind of structure is drawn. With no mesh it is a block, a box of Width of a tile, Thickness of a tile high, its middle Center percent of a tile above
 	// the ground; with a mesh it is the mesh, which is made to the size of a tile (100 units) and placed at the middle of the tile on the ground, turned to face the
 	// way the structure faces. Top is how high it reaches, in percent of a tile, which is where the arrow and the items go.
+	//
+	// A structure that fills a box of several cells is drawn once, over the whole box: the footprint of the block or the mesh is stretched to the box (a mesh to
+	// the kind's width and depth along and across the way it faces) and its height to the kind's height in cells, Width and Thickness being the share of a cell
+	// as for one cell. A mesh of a large kind is therefore made to the size of the box, not of a tile.
 	struct FKindLook
 	{
 		bool bBlock = true;
@@ -84,8 +88,9 @@ namespace DFSimView
 	[[nodiscard]] DFSIMFACTORYRUNTIME_API FVector2D Facing(uint8 Direction);
 
 	// Where the one structure of a kind that is about to be placed is drawn (the ghost), as it would be once built: the same place, size and turn as its
-	// transform in the scene, and a store drawn as a block at the height of an empty one
-	[[nodiscard]] DFSIMFACTORYRUNTIME_API FTransform GhostTransform(const FKindLook& Look, int32 X, int32 Y, DFSim::EDirection Direction, float TileSize);
+	// transform in the scene, and a store drawn as a block at the height of an empty one. Box is the box it would fill (FFactorySimulation::BoxFor), so a large
+	// structure's ghost covers all of its cells.
+	[[nodiscard]] DFSIMFACTORYRUNTIME_API FTransform GhostTransform(const FKindLook& Look, const DFSim::FStructureDef& Def, const DFSim::FCellBox& Box, DFSim::EDirection Direction, float TileSize);
 
 	// Builds the scene of a simulation with the given looks, one for each kind (see MakeKindLooks), or with the default looks of its content
 	DFSIMFACTORYRUNTIME_API void BuildFactoryScene(const DFSim::FFactorySimulation& Sim, float TileSize, TConstArrayView<FKindLook> Looks, FFactoryScene& Out);
