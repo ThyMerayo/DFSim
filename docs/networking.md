@@ -70,7 +70,7 @@ Without that, a checkpoint still being collected when a player joined would wait
 
 ### Tests
 
-- The session's parameters carry what a game needs every peer to have: `ContentPacks` (pack ids of the mods) and `ContentHash` (the host's table). The network subsystem does not read them; the game's simulation factory does, and returns nothing when the peer cannot build the host's game, in which case the peer does not start or join it and logs why (see [Mods in a session](content-assets.md#mods-in-a-session)).
+- The session's parameters carry what a game needs every peer to have: `ContentPacks` (pack ids of the mods) `ContentHash` (the host's table) and `TerrainHash` (the terrain, 0 for the one the seed makes). The network subsystem does not read them; the game's simulation factory does, and returns nothing when the peer cannot build the host's game, in which case the peer does not start or join it and logs why (see [Mods in a session](content-assets.md#mods-in-a-session)).
 - `Scripts/RunListenServerSmoke.py --late` checks this over real processes (add `--factory` to play the factory simulation). The host starts alone (`MinPlayers` 1), a client connects about 25 seconds later and joins the game in progress, and both play to tick 1500 with their detectors verifying each other's hashes.
 - `DFSim.Core.LateJoin.*`: late start of queue and detector, active seats, chunks, bundle format and rejections.
 - `DFSim.Runtime.LateJoin.*` and `Relay.Seats`: a whole game in one process through the relay, where a third player joins through the bytes and chunks, plays a command, and a player leaves.

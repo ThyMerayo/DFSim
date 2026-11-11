@@ -62,17 +62,12 @@ namespace DFSimPlay
 		Params.TickRate = 30;
 		Params.SimVersion = DFSim::FFactorySimulation::Version;
 		Params.Seed = IntParam(TEXT("DFSimSeed="), 2024);
-		// -DFSimMods=<pack ids> on the host: the game uses those mods, and the others learn of them from the host's parameters
-		FString Mods;
-		if (FParse::Value(FCommandLine::Get(), TEXT("DFSimMods="), Mods))
+		// -DFSimMods=<pack ids> and -DFSimTerrain=<hash> on the host: the game uses those mods and that terrain, and the others learn of them from the host's parameters
+		FString Error;
+		if (!DFSimContent::SetUpSessionFromCommandLine(Params, Error))
 		{
-			TArray<uint64> PackIds;
-			FString Error;
-			if (!DFSimContent::ParsePackIds(Mods, PackIds, Error) || !DFSimContent::SetUpSession(Params, PackIds, Error))
-			{
-				UE_LOG(LogDFSimNet, Error, TEXT("Play: the mods cannot be used: %s"), *Error);
-				Params.PlayerCount = 0;
-			}
+			UE_LOG(LogDFSimNet, Error, TEXT("Play: the mods or the terrain cannot be used: %s"), *Error);
+			Params.PlayerCount = 0;
 		}
 		return Params;
 	}

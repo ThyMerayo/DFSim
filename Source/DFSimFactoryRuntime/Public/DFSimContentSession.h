@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 
 #include "Factory/FactoryContent.h"
+#include "Factory/FactoryTerrain.h"
 #include "Lockstep/Simulation.h"
 
 namespace DFSim
@@ -54,8 +55,28 @@ namespace DFSimContent
 	// not there, or the packs do not compile together
 	[[nodiscard]] DFSIMFACTORYRUNTIME_API bool BuildContent(TConstArrayView<uint64> Mods, DFSim::FContent& OutContent, FString& OutError);
 
-	// The host: puts the mods and the hash of their table in the parameters of a session. False, with the reason, when BuildContent fails
-	[[nodiscard]] DFSIMFACTORYRUNTIME_API bool SetUpSession(FDFSimSessionParams& Params, TConstArrayView<uint64> Mods, FString& OutError);
+	// A terrain asset the asset registry knows, as a screen lists it
+	struct FTerrainInfo
+	{
+		uint64 Hash = 0;
+		FString Name;
+	};
+
+	// Every terrain asset the asset registry knows, by name. Nothing is loaded.
+	DFSIMFACTORYRUNTIME_API void ListTerrains(TArray<FTerrainInfo>& OutTerrains);
+
+	// The terrain with that hash, from the asset the asset registry knows it in. False, with the reason, when there is no such asset or its bytes are not terrain
+	// with that hash. Terrains are not sent by the host, as mods are: a terrain belongs to a map, and every peer has the maps of the game (in a packaged game the
+	// asset must be in the cook).
+	[[nodiscard]] DFSIMFACTORYRUNTIME_API bool FindTerrain(uint64 Hash, DFSim::FTerrain& OutTerrain, FString& OutError);
+
+	// The host: puts the mods and the hash of their table in the parameters of a session, and the terrain's hash (0: the one the seed makes). False, with the
+	// reason, when BuildContent fails or there is no terrain with that hash
+	[[nodiscard]] DFSIMFACTORYRUNTIME_API bool SetUpSession(FDFSimSessionParams& Params, TConstArrayView<uint64> Mods, FString& OutError, uint64 TerrainHash = 0);
+
+	// The host, from the command line: -DFSimMods=<pack ids> and -DFSimTerrain=<terrain hash, 16 hex digits> set the mods and the terrain of the session; with neither
+	// the parameters are left as they are. False, with the reason, when one is not usable
+	[[nodiscard]] DFSIMFACTORYRUNTIME_API bool SetUpSessionFromCommandLine(FDFSimSessionParams& Params, FString& OutError);
 
 	// Every peer: the content a session's parameters name. False, with the reason, when a mod is missing or the table is not the one the host has
 	[[nodiscard]] DFSIMFACTORYRUNTIME_API bool BuildSessionContent(const FDFSimSessionParams& Params, DFSim::FContent& OutContent, FString& OutError);

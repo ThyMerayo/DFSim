@@ -103,17 +103,12 @@ namespace DFSimSmoke
 		Params.TickRate = 30;
 		Params.SimVersion = IsFactory() ? DFSim::FFactorySimulation::Version : DFSim::FToySim::Version;
 		Params.Seed = GameSeed;
-		// -DFSimMods=<pack ids> on the host: the game uses those mods, and the client learns of them from the host's parameters
-		FString Mods;
-		if (IsFactory() && FParse::Value(FCommandLine::Get(), TEXT("DFSimMods="), Mods))
+		// -DFSimMods=<pack ids> and -DFSimTerrain=<hash> on the host: the game uses those mods and that terrain, and the others learn of them from the host's parameters
+		FString Error;
+		if (IsFactory() && !DFSimContent::SetUpSessionFromCommandLine(Params, Error))
 		{
-			TArray<uint64> PackIds;
-			FString Error;
-			if (!DFSimContent::ParsePackIds(Mods, PackIds, Error) || !DFSimContent::SetUpSession(Params, PackIds, Error))
-			{
-				UE_LOG(LogDFSimSmoke, Error, TEXT("The mods cannot be used: %s"), *Error);
-				Params.PlayerCount = 0;
-			}
+			UE_LOG(LogDFSimSmoke, Error, TEXT("The mods or the terrain cannot be used: %s"), *Error);
+			Params.PlayerCount = 0;
 		}
 		return Params;
 	}

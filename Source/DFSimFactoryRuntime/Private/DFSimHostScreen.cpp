@@ -7,6 +7,7 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Input/Reply.h"
+#include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SCheckBox.h"
 #include "Widgets/Input/SSpinBox.h"
@@ -30,12 +31,14 @@ FDFSimHostModel::FDFSimHostModel(const FDFSimSessionParams& InTemplate)
 	{
 		Chosen.Add(static_cast<uint64>(PackId));
 	}
+	Terrain = static_cast<uint64>(InTemplate.TerrainHash);
 	Refresh();
 }
 
 void FDFSimHostModel::Refresh()
 {
 	DFSimContent::ListModPacks(Mods);
+	DFSimContent::ListTerrains(Terrains);
 }
 
 const TArray<DFSimContent::FModInfo>& FDFSimHostModel::GetMods() const
@@ -58,6 +61,21 @@ void FDFSimHostModel::SetChosen(uint64 PackId, bool bChosen)
 	{
 		Chosen.Remove(PackId);
 	}
+}
+
+const TArray<DFSimContent::FTerrainInfo>& FDFSimHostModel::GetTerrains() const
+{
+	return Terrains;
+}
+
+uint64 FDFSimHostModel::GetTerrain() const
+{
+	return Terrain;
+}
+
+void FDFSimHostModel::SetTerrain(uint64 Hash)
+{
+	Terrain = Hash;
 }
 
 int32 FDFSimHostModel::GetPlayers() const
@@ -124,7 +142,7 @@ bool FDFSimHostModel::BuildParams(FDFSimSessionParams& OutParams, FString& OutEr
 	// In ascending order of pack id, so that the list does not depend on the order of the choices
 	TArray<uint64> PackIds = Chosen.Array();
 	PackIds.Sort();
-	if (!DFSimContent::SetUpSession(Params, PackIds, OutError))
+	if (!DFSimContent::SetUpSession(Params, PackIds, OutError, Terrain))
 	{
 		return false;
 	}
@@ -172,6 +190,28 @@ namespace
 			if (Model->GetMods().IsEmpty())
 			{
 				Mods->AddSlot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(TEXT("No mods are installed")))];
+			}
+
+			// The terrain: the one the seed makes, or a baked one, one of them chosen
+			TSharedRef<SVerticalBox> Terrains = SNew(SVerticalBox);
+			const auto AddTerrain = [this, &Terrains](uint64 Hash, const FString& Label) {
+				// clang-format off
+				Terrains->AddSlot().AutoHeight().Padding(0, 2)
+				[
+					SNew(SCheckBox)
+					.Style(&FCoreStyle::Get().GetWidgetStyle<FCheckBoxStyle>("RadioButton"))
+					.IsChecked_Lambda([this, Hash]() { return Model->GetTerrain() == Hash ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+					.OnCheckStateChanged_Lambda([this, Hash](ECheckBoxState State) { if (State == ECheckBoxState::Checked) { Model->SetTerrain(Hash); } })
+					[
+						SNew(STextBlock).Text(FText::FromString(Label))
+					]
+				];
+				// clang-format on
+			};
+			AddTerrain(0, TEXT("Made from the seed"));
+			for (const DFSimContent::FTerrainInfo& Info : Model->GetTerrains())
+			{
+				AddTerrain(Info.Hash, FString::Printf(TEXT("%s  (%s)"), *Info.Name, *DFSimContent::PackIdToString(Info.Hash)));
 			}
 
 			// A labelled number box for each setting
@@ -225,6 +265,14 @@ namespace
 						+ SVerticalBox::Slot().AutoHeight().Padding(8, 0, 0, 12)
 						[
 							Mods
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+						[
+							SNew(STextBlock).Text(FText::FromString(TEXT("Terrain")))
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(8, 0, 0, 12)
+						[
+							Terrains
 						]
 							+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
 							[

@@ -49,6 +49,7 @@ Other options of `-DFSimPlay`, all optional:
 
 - `-DFSimMinPlayers=M`: players the host waits for (default 1);
 - `-DFSimSeed=S`;
+- `-DFSimTerrain=H`: on the host, the terrain asset (its hash, 16 hex digits, as the bake logs it) the game is played on instead of the one the seed makes; the others need that asset (see [Terrain in a session](content-assets.md#terrain-in-a-session));
 - `-DFSimMods=P,Q`: on the host, the mods (pack ids of 16 hex digits) the game uses besides the base game; the others learn them from the host (see [Mods in a session](content-assets.md#mods-in-a-session));
 - Art packages: `Scripts/MakeArtPak.py` makes the pak of a mod's art, which the host sends with the mod (see Fetching a mod in [Content assets](content-assets.md#fetching-a-mod)); `Scripts/RunListenServerSmoke.py --fetch` clears what a client kept of them first;
 - `-DFSimHideMods=P,Q`: on a peer, hide these installed mods (not listed, not found), as if they were not installed, so that the peer gets them from the host;

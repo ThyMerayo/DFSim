@@ -53,6 +53,11 @@ struct DFSIMRUNTIME_API FDFSimSessionParams
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DFSim")
 	int64 ContentHash = 0;
 
+	// The hash of the terrain the game is played on (DFSim::FTerrain::Hash), 0 for the terrain the seed makes. The game finds the terrain asset by it, and a peer
+	// that does not have that terrain cannot play the game. The 64 bits are held as the same bits in a signed number.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DFSim")
+	int64 TerrainHash = 0;
+
 	// Whether the values can run a game
 	[[nodiscard]] bool IsValid() const
 	{
