@@ -39,6 +39,30 @@ namespace DFSimView
 			const FVector2D Way = Facing(Direction);
 			return FRotator(0.0f, FMath::RadiansToDegrees(FMath::Atan2(Way.Y, Way.X)), 0.0f);
 		}
+
+		// Where a structure of the kind is drawn and how big, over its whole box: a block is a share of the box's footprint and a mesh is stretched along and across
+		// the way it faces to the kind's width and depth. Heights are in cells, so the kind's height scales the block's thickness and middle, or the mesh. A store
+		// that grows takes its Fill from 0 to 1; a negative Fill is the look's own thickness and middle.
+		FTransform KindTransform(const FKindLook& Look, const DFSim::FStructureDef& Def, const DFSim::FCellBox& Box, uint8 Direction, float TileSize, float Fill)
+		{
+			const float Unit = TileSize / 100.0f;
+			const float Rise = static_cast<float>(Def.Height);
+			const float CenterX = Box.Corner.X + 0.5f * Box.Width;
+			const float CenterY = Box.Corner.Y + 0.5f * Box.Depth;
+			if (Look.bBlock)
+			{
+				float Thickness = Look.Thickness;
+				float Center = Look.Center;
+				if (Look.bFills && Fill >= 0.0f)
+				{
+					Thickness = 0.3f + 0.5f * Fill;
+					Center = Thickness * 50.0f;
+				}
+				return FTransform(FRotator::ZeroRotator, FVector(CenterX * TileSize, CenterY * TileSize, Center * Rise * Unit),
+					FVector(Box.Width * Look.Width * Unit, Box.Depth * Look.Width * Unit, Thickness * Rise * Unit));
+			}
+			return FTransform(Turn(Direction), FVector(CenterX * TileSize, CenterY * TileSize, 0.0f), FVector(Def.Width * Unit, Def.Depth * Unit, Rise * Unit));
+		}
 	} // namespace
 
 	const TArray<FTransform>& FFactoryScene::GetKind(uint32 Kind) const
@@ -77,14 +101,9 @@ namespace DFSimView
 		return Looks;
 	}
 
-	FTransform GhostTransform(const FKindLook& Look, int32 X, int32 Y, DFSim::EDirection Direction, float TileSize)
+	FTransform GhostTransform(const FKindLook& Look, const DFSim::FStructureDef& Def, const DFSim::FCellBox& Box, DFSim::EDirection Direction, float TileSize)
 	{
-		const float Unit = TileSize / 100.0f;
-		if (Look.bBlock)
-		{
-			return FTransform(FRotator::ZeroRotator, TileCenter(X, Y, TileSize, Look.Center * Unit), FVector(Look.Width * Unit, Look.Width * Unit, Look.Thickness * Unit));
-		}
-		return FTransform(Turn(static_cast<uint8>(Direction)), TileCenter(X, Y, TileSize), FVector(Unit));
+		return KindTransform(Look, Def, Box, static_cast<uint8>(Direction), TileSize, -1.0f);
 	}
 
 	void BuildFactoryScene(const DFSim::FFactorySimulation& Sim, float TileSize, FFactoryScene& Out)
@@ -117,14 +136,12 @@ namespace DFSimView
 			Item.Reset();
 		}
 		const float Unit = TileSize / 100.0f;
-		auto Block = [&](TArray<FTransform>& Into, int32 X, int32 Y, float Height, float Width, float Thickness, FVector2D Offset = FVector2D::ZeroVector) {
-			FVector Center = TileCenter(X, Y, TileSize, Height);
-			Center.X += Offset.X * TileSize;
-			Center.Y += Offset.Y * TileSize;
-			Into.Add(FTransform(FRotator::ZeroRotator, Center, FVector(Width * Unit, Width * Unit, Thickness * Unit)));
+		// A block of Width by Depth tiles and Thickness tiles high, its middle Height units up, at the middle of a cell or of a box (in tiles) moved by Offset tiles
+		auto Block = [&](TArray<FTransform>& Into, float CenterX, float CenterY, float Height, float Width, float Depth, float Thickness, FVector2D Offset = FVector2D::ZeroVector) {
+			Into.Add(FTransform(FRotator::ZeroRotator, FVector((CenterX + Offset.X) * TileSize, (CenterY + Offset.Y) * TileSize, Height), FVector(Width * Unit, Depth * Unit, Thickness * Unit)));
 		};
-		auto Layer = [&](ELayer Which, int32 X, int32 Y, float Height, float Width, float Thickness, FVector2D Offset = FVector2D::ZeroVector) {
-			Block(Out.Layers[static_cast<int32>(Which)], X, Y, Height, Width, Thickness, Offset);
+		auto Layer = [&](ELayer Which, float CenterX, float CenterY, float Height, float Width, float Depth, float Thickness, FVector2D Offset = FVector2D::ZeroVector) {
+			Block(Out.Layers[static_cast<int32>(Which)], CenterX, CenterY, Height, Width, Depth, Thickness, Offset);
 		};
 
 		for (int32 Y = 0; Y < FFactorySimulation::Height; ++Y)
@@ -134,55 +151,51 @@ namespace DFSimView
 				const FTile& Tile = Sim.GetTile(X, Y);
 				// Ground and ore are thin slabs, the ore a little smaller and above, all just over the level's own floor at zero; heights
 				// are the block's middle
-				Layer(ELayer::Ground, X, Y, 2.0f * Unit, 0.94f, 0.04f); // the gap is 6% of a tile, a couple of pixels, so the seams stay visible
+				Layer(ELayer::Ground, X + 0.5f, Y + 0.5f, 2.0f * Unit, 0.94f, 0.94f, 0.04f); // the gap is 6% of a tile, a couple of pixels, so the seams stay visible
 				if (Tile.Ore != 0)
 				{
-					Layer(ELayer::Ore, X, Y, 5.0f * Unit, 0.7f, 0.04f);
+					Layer(ELayer::Ore, X + 0.5f, Y + 0.5f, 5.0f * Unit, 0.7f, 0.7f, 0.04f);
 				}
 				if (!Content.IsKind(Tile.Building))
 				{
 					continue;
 				}
 
-				// A block in the tile's top left corner, above everything a structure draws
+				// A structure is drawn once, on the cell of its box that has the lowest column and row, over the whole box
+				const FEntityId Id = Sim.FindAt(X, Y);
+				const FCellBox Box = Sim.GetBox(Id.Index);
+				if (Box.Corner.X != X || Box.Corner.Y != Y)
+				{
+					continue;
+				}
+				const FStructureDef& Def = Content.GetDef(Tile.Building);
+				const float CenterX = Box.Corner.X + 0.5f * Box.Width;
+				const float CenterY = Box.Corner.Y + 0.5f * Box.Depth;
+
+				// A block in the box's top left corner, above everything a structure draws
 				Out.Owners[Tile.Owner % MaxOwners].Add(
-					FTransform(FRotator::ZeroRotator, TileCenter(X, Y, TileSize, 90.0f * Unit) + FVector(-0.3f * TileSize, -0.3f * TileSize, 0.0f), FVector(0.28f * Unit, 0.28f * Unit, 0.1f * Unit)));
+					FTransform(FRotator::ZeroRotator, TileCenter(X, Y, TileSize, 90.0f * Unit * Def.Height) + FVector(-0.3f * TileSize, -0.3f * TileSize, 0.0f), FVector(0.28f * Unit, 0.28f * Unit, 0.1f * Unit)));
 
 				const FKindLook& Look = Looks[Tile.Building];
 				TArray<FTransform>& Kind = Out.Kinds[Tile.Building];
-				const float Top = Look.Top * Unit;
-				if (Look.bBlock)
+				const float Top = Look.Top * Unit * Def.Height;
+				// A store grows as it fills, from the ground up
+				const float Fill = Look.bFills ? FMath::Min(1.0f, static_cast<float>(Tile.Stored) / 100.0f) : -1.0f;
+				Kind.Add(KindTransform(Look, Def, Box, Tile.Direction, TileSize, Fill));
+				if (!Look.bBlock && Look.bFills && Fill > 0.0f)
 				{
-					// A store grows as it fills, from the ground up
-					float Thickness = Look.Thickness;
-					float Center = Look.Center;
-					if (Look.bFills)
-					{
-						const float Fill = FMath::Min(1.0f, static_cast<float>(Tile.Stored) / 100.0f);
-						Thickness = 0.3f + 0.5f * Fill;
-						Center = Thickness * 50.0f;
-					}
-					Block(Kind, X, Y, Center * Unit, Look.Width, Thickness);
-				}
-				else
-				{
-					if (Look.bFills)
-					{
-						const float Fill = FMath::Min(1.0f, static_cast<float>(Tile.Stored) / 100.0f);
-						if (Fill > 0.0f)
-						{
-							Layer(ELayer::Gauge, X, Y, Top + 3.0f * Unit, 0.1f + 0.4f * Fill, 0.05f);
-						}
-					}
-					Kind.Add(FTransform(Turn(Tile.Direction), TileCenter(X, Y, TileSize), FVector(Unit)));
+					Layer(ELayer::Gauge, CenterX, CenterY, Top + 3.0f * Unit, (0.1f + 0.4f * Fill) * Box.Width, (0.1f + 0.4f * Fill) * Box.Depth, 0.05f);
 				}
 				if (Look.bArrow)
 				{
-					Layer(ELayer::Arrow, X, Y, Top + 2.0f * Unit, 0.3f, 0.06f, Facing(Tile.Direction) * 0.3);
+					// On the front half, a third of a tile in from the front edge (a quarter turn swaps which of the box's sides that is)
+					const FVector2D Way = Facing(Tile.Direction);
+					const float Reach = 0.5f * (Way.X != 0.0 ? Box.Width : Box.Depth) - 0.2f;
+					Layer(ELayer::Arrow, CenterX, CenterY, Top + 2.0f * Unit, 0.3f, 0.3f, 0.06f, Way * Reach);
 				}
 				if (Look.bShowsItem && Content.IsItem(Tile.Item))
 				{
-					Block(Out.Items[Tile.Item], X, Y, Top + 13.0f * Unit, 0.3f, 0.3f);
+					Block(Out.Items[Tile.Item], CenterX, CenterY, Top + 13.0f * Unit, 0.3f, 0.3f, 0.3f);
 				}
 			}
 		}
