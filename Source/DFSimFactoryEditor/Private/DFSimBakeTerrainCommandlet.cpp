@@ -58,6 +58,121 @@ namespace
 	}
 } // namespace
 
+namespace DFSimBakeTerrain
+{
+	bool BakeWorld(UWorld& World, const FRequest& Request, DFSim::FTerrain& OutTerrain, FString& OutError)
+	{
+		const DFSimTerrain::FBakeSettings& Settings = Request.Settings;
+		ALandscapeProxy* Landscape = nullptr;
+		{
+			for (TActorIterator<ALandscapeProxy> It(&World); It && Landscape == nullptr; ++It)
+			{
+				Landscape = *It;
+			}
+		}
+		if (Landscape == nullptr)
+		{
+			OutError = TEXT("the map has no Landscape");
+			return false;
+		}
+
+		// Heights come from the edit data of the Landscape (its heightmap, in quads), not from collision, which a commandlet has not built: the lattice points are
+		// mapped into the Landscape's own space and the heights around the area are read once
+		ULandscapeInfo* Info = Landscape->GetLandscapeInfo();
+		if (Info == nullptr)
+		{
+			OutError = TEXT("the Landscape has no info");
+			return false;
+		}
+		const FTransform ToWorld = Landscape->LandscapeActorToWorld();
+		const auto ToQuads = [&](int32 X, int32 Y) {
+			return FVector2D(ToWorld.InverseTransformPosition(FVector(Request.OriginX + X * Request.CellSize, Request.OriginY + Y * Request.CellSize, 0.0f)));
+		};
+		int32 MinX = MAX_int32;
+		int32 MinY = MAX_int32;
+		int32 MaxX = MIN_int32;
+		int32 MaxY = MIN_int32;
+		for (const FIntPoint Corner : {FIntPoint(0, 0), FIntPoint(Settings.Width, 0), FIntPoint(0, Settings.Depth), FIntPoint(Settings.Width, Settings.Depth)})
+		{
+			const FVector2D Quad = ToQuads(Corner.X, Corner.Y);
+			MinX = FMath::Min(MinX, FMath::FloorToInt(Quad.X));
+			MinY = FMath::Min(MinY, FMath::FloorToInt(Quad.Y));
+			MaxX = FMath::Max(MaxX, FMath::FloorToInt(Quad.X) + 1);
+			MaxY = FMath::Max(MaxY, FMath::FloorToInt(Quad.Y) + 1);
+		}
+		TMap<FIntPoint, uint16> Heightmap;
+		{
+			FLandscapeEditDataInterface EditData(Info);
+			int32 X1 = MinX;
+			int32 Y1 = MinY;
+			int32 X2 = MaxX;
+			int32 Y2 = MaxY;
+			EditData.GetHeightData(X1, Y1, X2, Y2, Heightmap);
+		}
+		int32 LandMinX = 0;
+		int32 LandMinY = 0;
+		int32 LandMaxX = -1;
+		int32 LandMaxY = -1;
+		if (Info->GetLandscapeExtent(LandMinX, LandMinY, LandMaxX, LandMaxY))
+		{
+			UE_LOG(LogDFSimBakeTerrain, Log, TEXT("The Landscape covers quads %d, %d to %d, %d; the map needs %d, %d to %d, %d; %d heights were read"), LandMinX, LandMinY, LandMaxX, LandMaxY, MinX, MinY, MaxX, MaxY, Heightmap.Num());
+		}
+
+		DFSimTerrain::FBakeSampler Sampler;
+		Sampler.Height = [&](int32 X, int32 Y) -> TOptional<float> {
+			const FVector2D Quad = ToQuads(X, Y);
+			const int32 QX = FMath::FloorToInt(Quad.X);
+			const int32 QY = FMath::FloorToInt(Quad.Y);
+			const float FX = static_cast<float>(Quad.X - QX);
+			const float FY = static_cast<float>(Quad.Y - QY);
+			float Local = 0.0f;
+			for (int32 DY = 0; DY <= 1; ++DY)
+			{
+				for (int32 DX = 0; DX <= 1; ++DX)
+				{
+					const float Weight = (DX == 0 ? 1.0f - FX : FX) * (DY == 0 ? 1.0f - FY : FY);
+					if (Weight <= 0.0f)
+					{
+						continue;
+					}
+					// The edit data answers with edge values past the Landscape, which would bake as ground that is not there: outside it there is no height
+					const int32 PX = QX + DX;
+					const int32 PY = QY + DY;
+					const uint16* Value = PX >= LandMinX && PX <= LandMaxX && PY >= LandMinY && PY <= LandMaxY ? Heightmap.Find(FIntPoint(PX, PY)) : nullptr;
+					if (Value == nullptr)
+					{
+						return TOptional<float>();
+					}
+					Local += Weight * LandscapeDataAccess::GetLocalHeight(*Value);
+				}
+			}
+			// World units are centimeters, and the bake is in meters
+			return TOptional<float>(static_cast<float>(ToWorld.TransformPosition(FVector(Quad.X, Quad.Y, Local)).Z) / 100.0f);
+		};
+		const auto UseLayer = [&](const FString& Name, TFunction<float(int32, int32)>& OutSampler) {
+			if (Name.IsEmpty())
+			{
+				return true;
+			}
+			ULandscapeLayerInfoObject* Layer = FindLayer(*Landscape, Name);
+			if (Layer == nullptr)
+			{
+				OutError = FString::Printf(TEXT("the Landscape has no paint layer named %s"), *Name);
+				return false;
+			}
+			OutSampler = [&World, Layer, Request](int32 X, int32 Y) {
+				return LayerWeightAt(World, *Layer, FVector(Request.OriginX + (X + 0.5f) * Request.CellSize, Request.OriginY + (Y + 0.5f) * Request.CellSize, 0.0f));
+			};
+			return true;
+		};
+		if (!UseLayer(Request.BlockedLayer, Sampler.Blocked) || !UseLayer(Request.OreLayer, Sampler.Ore))
+		{
+			return false;
+		}
+		return DFSimTerrain::Bake(Settings, Sampler, OutTerrain, OutError);
+	}
+} // namespace DFSimBakeTerrain
+
 int32 UDFSimBakeTerrainCommandlet::Main(const FString& Params)
 {
 	FString Map;
@@ -103,111 +218,21 @@ int32 UDFSimBakeTerrainCommandlet::Main(const FString& Params)
 		Everything->SetUserCreated(true);
 		Everything->Load();
 	}
-	ALandscapeProxy* Landscape = nullptr;
-	if (World != nullptr)
+	if (World == nullptr)
 	{
-		for (TActorIterator<ALandscapeProxy> It(World); It && Landscape == nullptr; ++It)
-		{
-			Landscape = *It;
-		}
-	}
-	if (Landscape == nullptr)
-	{
-		UE_LOG(LogDFSimBakeTerrain, Error, TEXT("The map %s has no Landscape"), *Map);
+		UE_LOG(LogDFSimBakeTerrain, Error, TEXT("The map %s has no world"), *Map);
 		return 1;
 	}
-
-	// Heights come from the edit data of the Landscape (its heightmap, in quads), not from collision, which a commandlet has not built: the lattice points are
-	// mapped into the Landscape's own space and the heights around the area are read once
-	ULandscapeInfo* Info = Landscape->GetLandscapeInfo();
-	if (Info == nullptr)
-	{
-		UE_LOG(LogDFSimBakeTerrain, Error, TEXT("The Landscape of %s has no info"), *Map);
-		return 1;
-	}
-	const FTransform ToWorld = Landscape->LandscapeActorToWorld();
-	const auto ToQuads = [&](int32 X, int32 Y) {
-		return FVector2D(ToWorld.InverseTransformPosition(FVector(OriginX + X * CellSize, OriginY + Y * CellSize, 0.0f)));
-	};
-	int32 MinX = MAX_int32;
-	int32 MinY = MAX_int32;
-	int32 MaxX = MIN_int32;
-	int32 MaxY = MIN_int32;
-	for (const FIntPoint Corner : {FIntPoint(0, 0), FIntPoint(Width, 0), FIntPoint(0, Depth), FIntPoint(Width, Depth)})
-	{
-		const FVector2D Quad = ToQuads(Corner.X, Corner.Y);
-		MinX = FMath::Min(MinX, FMath::FloorToInt(Quad.X));
-		MinY = FMath::Min(MinY, FMath::FloorToInt(Quad.Y));
-		MaxX = FMath::Max(MaxX, FMath::FloorToInt(Quad.X) + 1);
-		MaxY = FMath::Max(MaxY, FMath::FloorToInt(Quad.Y) + 1);
-	}
-	TMap<FIntPoint, uint16> Heightmap;
-	{
-		FLandscapeEditDataInterface EditData(Info);
-		int32 X1 = MinX;
-		int32 Y1 = MinY;
-		int32 X2 = MaxX;
-		int32 Y2 = MaxY;
-		EditData.GetHeightData(X1, Y1, X2, Y2, Heightmap);
-	}
-	int32 LandMinX, LandMinY, LandMaxX, LandMaxY;
-	if (Info->GetLandscapeExtent(LandMinX, LandMinY, LandMaxX, LandMaxY))
-	{
-		UE_LOG(LogDFSimBakeTerrain, Log, TEXT("The Landscape covers quads %d, %d to %d, %d; the map needs %d, %d to %d, %d; %d heights were read"), LandMinX, LandMinY, LandMaxX, LandMaxY, MinX, MinY, MaxX, MaxY, Heightmap.Num());
-	}
-
-	DFSimTerrain::FBakeSampler Sampler;
-	Sampler.Height = [&](int32 X, int32 Y) -> TOptional<float> {
-		const FVector2D Quad = ToQuads(X, Y);
-		const int32 QX = FMath::FloorToInt(Quad.X);
-		const int32 QY = FMath::FloorToInt(Quad.Y);
-		const float FX = static_cast<float>(Quad.X - QX);
-		const float FY = static_cast<float>(Quad.Y - QY);
-		float Local = 0.0f;
-		for (int32 DY = 0; DY <= 1; ++DY)
-		{
-			for (int32 DX = 0; DX <= 1; ++DX)
-			{
-				const float Weight = (DX == 0 ? 1.0f - FX : FX) * (DY == 0 ? 1.0f - FY : FY);
-				if (Weight <= 0.0f)
-				{
-					continue;
-				}
-				const uint16* Value = Heightmap.Find(FIntPoint(QX + DX, QY + DY));
-				if (Value == nullptr)
-				{
-					return TOptional<float>();
-				}
-				Local += Weight * LandscapeDataAccess::GetLocalHeight(*Value);
-			}
-		}
-		// World units are centimeters, and the bake is in meters
-		return TOptional<float>(static_cast<float>(ToWorld.TransformPosition(FVector(Quad.X, Quad.Y, Local)).Z) / 100.0f);
-	};
-	const auto UseLayer = [&](const FString& Name, TFunction<float(int32, int32)>& OutSampler) {
-		if (Name.IsEmpty())
-		{
-			return true;
-		}
-		ULandscapeLayerInfoObject* Layer = FindLayer(*Landscape, Name);
-		if (Layer == nullptr)
-		{
-			UE_LOG(LogDFSimBakeTerrain, Error, TEXT("The Landscape has no paint layer named %s"), *Name);
-			return false;
-		}
-		OutSampler = [World, Layer, OriginX, OriginY, CellSize](int32 X, int32 Y) {
-			return LayerWeightAt(*World, *Layer, FVector(OriginX + (X + 0.5f) * CellSize, OriginY + (Y + 0.5f) * CellSize, 0.0f));
-		};
-		return true;
-	};
-	if (!UseLayer(BlockedName, Sampler.Blocked) || !UseLayer(OreName, Sampler.Ore))
-	{
-		return 1;
-	}
-
+	DFSimBakeTerrain::FRequest Request;
+	Request.Settings = Settings;
+	Request.OriginX = OriginX;
+	Request.OriginY = OriginY;
+	Request.CellSize = CellSize;
+	Request.BlockedLayer = BlockedName;
+	Request.OreLayer = OreName;
 	DFSim::FTerrain Terrain;
 	FString Error;
-	if (!DFSimTerrain::Bake(Settings, Sampler, Terrain, Error))
+	if (!DFSimBakeTerrain::BakeWorld(*World, Request, Terrain, Error))
 	{
 		UE_LOG(LogDFSimBakeTerrain, Error, TEXT("The terrain of %s cannot be baked: %s"), *Map, *Error);
 		return 1;

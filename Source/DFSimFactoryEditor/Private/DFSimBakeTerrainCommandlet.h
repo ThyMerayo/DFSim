@@ -5,7 +5,29 @@
 #include "Commandlets/Commandlet.h"
 #include "CoreMinimal.h"
 
+#include "DFSimTerrainAsset.h"
+
 #include "DFSimBakeTerrainCommandlet.generated.h"
+
+class UWorld;
+
+// The bake of a world's Landscape, apart from loading a map (the commandlet below does that), so that it can be tested on a world made in memory
+namespace DFSimBakeTerrain
+{
+	struct FRequest
+	{
+		DFSimTerrain::FBakeSettings Settings;
+		float OriginX = 0.0f;
+		float OriginY = 0.0f;
+		float CellSize = 100.0f;
+		// The names of the paint layers that mark blocked cells and ore, empty for none
+		FString BlockedLayer;
+		FString OreLayer;
+	};
+
+	// Bakes the terrain of the first Landscape of the world, with the heights read from its edit data. False, with the reason, when there is none or the bake is refused
+	[[nodiscard]] bool BakeWorld(UWorld& World, const FRequest& Request, DFSim::FTerrain& OutTerrain, FString& OutError);
+} // namespace DFSimBakeTerrain
 
 // Bakes the terrain of a map from its Landscape into a terrain asset (see UDFSimTerrainAsset): the heights of the points of the lattice the cells sit on, the cells
 // that are blocked and the cells that have ore, each from a paint layer of the Landscape.
