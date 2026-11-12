@@ -4,6 +4,8 @@
 
 #include "CoreMinimal.h"
 
+#include "DFSimBakeTerrainCommandlet.h"
+
 class ALandscape;
 class UWorld;
 
@@ -34,4 +36,13 @@ namespace DFSimLandscapeTools
 	// level, and a step of its heightmap is a 128th of a meter, so a sculpted hill can be put on whole meters. It has the two paint layers, which do not blend with each
 	// other, so ore can be painted on blocked ground. Null, with the reason, when the world already has a Landscape or the request cannot make one.
 	[[nodiscard]] ALandscape* CreateLandscape(UWorld& World, const FCreateRequest& Request, FString& OutError);
+
+	// Every point of the map's lattice that the bake would refuse for its height (not on the Landscape, not a whole number of levels within the tolerance, under level 0,
+	// at the build height), in the order of the rows. The layers of the request are not used. False, with the reason, when the world has no Landscape.
+	[[nodiscard]] bool CheckHeights(UWorld& World, const DFSimBakeTerrain::FRequest& Request, TArray<DFSimTerrain::FHeightProblem>& OutProblems, FString& OutError);
+
+	// Moves the heightmap of the Landscape at every point CheckHeights finds, except those with no height, to the nearest whole level (kept from level 0 to the build
+	// height), and gives the number of points moved. It touches nothing, and says why, when a point to move is not on a vertex of the Landscape (the cell is not a
+	// quad, or the origin is off the grid) or when the map runs off the Landscape.
+	[[nodiscard]] bool SnapHeights(UWorld& World, const DFSimBakeTerrain::FRequest& Request, int32& OutMoved, FString& OutError);
 } // namespace DFSimLandscapeTools

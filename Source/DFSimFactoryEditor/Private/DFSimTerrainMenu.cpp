@@ -9,6 +9,7 @@
 #include "ToolMenus.h"
 #include "Widgets/Notifications/SNotificationList.h"
 
+#include "DFSimBakeTerrainCommandlet.h"
 #include "DFSimLandscapeTools.h"
 #include "DFSimTerrainSettings.h"
 
@@ -29,7 +30,76 @@ namespace
 		UE_LOG(LogDFSimTerrainTools, Log, TEXT("%s"), *Message.ToString());
 	}
 
-	void CreateLandscape()
+	UWorld* OpenWorld()
+	{
+		UWorld* World = GEditor != nullptr ? GEditor->GetEditorWorldContext().World() : nullptr;
+		if (World == nullptr)
+		{
+			Notify(FText::FromString(TEXT("DFSim: there is no map open")), false);
+		}
+		return World;
+	}
+
+	// The bake of the settings, without its layers (the height tools do not use them)
+	DFSimBakeTerrain::FRequest HeightRequest()
+	{
+		const UDFSimTerrainSettings& Settings = *GetDefault<UDFSimTerrainSettings>();
+		DFSimBakeTerrain::FRequest Request;
+		Request.Settings.Width = Settings.Width;
+		Request.Settings.Depth = Settings.Depth;
+		Request.Settings.ZeroLevel = Settings.ZeroLevel;
+		Request.Settings.Tolerance = Settings.Tolerance;
+		Request.OriginX = static_cast<float>(Settings.Origin.X);
+		Request.OriginY = static_cast<float>(Settings.Origin.Y);
+		Request.CellSize = Settings.CellSize;
+		return Request;
+	}
+
+	void RunCheckHeights()
+	{
+		UWorld* World = OpenWorld();
+		if (World == nullptr)
+		{
+			return;
+		}
+		const DFSimBakeTerrain::FRequest Request = HeightRequest();
+		TArray<DFSimTerrain::FHeightProblem> Problems;
+		FString Error;
+		if (!DFSimLandscapeTools::CheckHeights(*World, Request, Problems, Error))
+		{
+			Notify(FText::FromString(FString::Printf(TEXT("DFSim: the heights could not be checked: %s"), *Error)), false);
+			return;
+		}
+		if (Problems.IsEmpty())
+		{
+			Notify(FText::FromString(FString::Printf(TEXT("DFSim: all %d x %d points of the map are on whole levels, the bake takes them"), Request.Settings.Width + 1, Request.Settings.Depth + 1)), true);
+			return;
+		}
+		for (const DFSimTerrain::FHeightProblem& Problem : Problems)
+		{
+			UE_LOG(LogDFSimTerrainTools, Warning, TEXT("%s"), *DFSimTerrain::Describe(Problem, Request.Settings));
+		}
+		Notify(FText::FromString(FString::Printf(TEXT("DFSim: %d points the bake would refuse, the first is %s (all are in the Output Log); Snap Terrain Heights moves them to whole levels"), Problems.Num(), *DFSimTerrain::Describe(Problems[0], Request.Settings))), false);
+	}
+
+	void RunSnapHeights()
+	{
+		UWorld* World = OpenWorld();
+		if (World == nullptr)
+		{
+			return;
+		}
+		int32 Moved = 0;
+		FString Error;
+		if (!DFSimLandscapeTools::SnapHeights(*World, HeightRequest(), Moved, Error))
+		{
+			Notify(FText::FromString(FString::Printf(TEXT("DFSim: nothing was snapped: %s"), *Error)), false);
+			return;
+		}
+		Notify(FText::FromString(Moved == 0 ? FString(TEXT("DFSim: every point was already on a whole level")) : FString::Printf(TEXT("DFSim: moved %d points of the Landscape to whole levels; save the map to keep them"), Moved)), true);
+	}
+
+	void RunCreateLandscape()
 	{
 		UWorld* World = GEditor != nullptr ? GEditor->GetEditorWorldContext().World() : nullptr;
 		if (World == nullptr)
@@ -70,7 +140,13 @@ namespace DFSimTerrainMenu
 			FToolMenuSection& Section = Menu->FindOrAddSection("DFSim", FText::FromString(TEXT("DFSim")));
 			Section.AddMenuEntry("DFSimCreateLandscape", FText::FromString(TEXT("Create Terrain Landscape")),
 				FText::FromString(TEXT("Makes a Landscape for the map in Project Settings > DFSim Terrain, flat at level 0, with the Blocked and Ore layers, in the open map")),
-				FSlateIcon(), FUIAction(FExecuteAction::CreateStatic(&CreateLandscape)));
+				FSlateIcon(), FUIAction(FExecuteAction::CreateStatic(&RunCreateLandscape)));
+			Section.AddMenuEntry("DFSimCheckHeights", FText::FromString(TEXT("Check Terrain Heights")),
+				FText::FromString(TEXT("Lists the points of the map the bake would refuse for their height (not a whole level, under level 0, at the build height, off the Landscape)")),
+				FSlateIcon(), FUIAction(FExecuteAction::CreateStatic(&RunCheckHeights)));
+			Section.AddMenuEntry("DFSimSnapHeights", FText::FromString(TEXT("Snap Terrain Heights")),
+				FText::FromString(TEXT("Moves the points of the map the bake would refuse to the nearest whole level in the heightmap of the Landscape")),
+				FSlateIcon(), FUIAction(FExecuteAction::CreateStatic(&RunSnapHeights)));
 		}));
 	}
 

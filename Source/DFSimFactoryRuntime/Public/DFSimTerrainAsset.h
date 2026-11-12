@@ -75,4 +75,35 @@ namespace DFSimTerrain
 	// Bakes the terrain. False, with the first thing wrong (and where) in OutError and OutTerrain empty, when a height is missing, is not a whole number of levels within
 	// the tolerance, or is under 0 or at the build height once the zero level is taken off; or when the size or the sampler is not usable.
 	[[nodiscard]] DFSIMFACTORYRUNTIME_API bool Bake(const FBakeSettings& Settings, const FBakeSampler& Sampler, DFSim::FTerrain& OutTerrain, FString& OutError);
+
+	// What is wrong with a height of the source, for the tool that checks a Landscape before it is baked
+	enum class EHeightProblem : uint8
+	{
+		// The source has no height there
+		NoHeight,
+		// The height is not a whole number of levels, within the tolerance
+		NotWhole,
+		// The height is under level 0 once the zero level is taken off
+		BelowZero,
+		// The height is at or over the build height
+		TooHigh,
+	};
+
+	struct FHeightProblem
+	{
+		int32 X = 0;
+		int32 Y = 0;
+		EHeightProblem Kind = EHeightProblem::NoHeight;
+		// The height in meters from the zero level (unset when there is none)
+		float Meters = 0.0f;
+		// The level the height would be moved to to be right, the nearest whole one kept between 0 and the build height, -1 when there is no height
+		int32 Level = -1;
+	};
+
+	// Every point of the lattice that Bake would refuse, in order (row by row), where Bake says only the first. Empty when the heights are all right (the layers are not
+	// looked at).
+	DFSIMFACTORYRUNTIME_API void CheckHeights(const FBakeSettings& Settings, const FBakeSampler& Sampler, TArray<FHeightProblem>& OutProblems);
+
+	// The problem in words, with the point
+	[[nodiscard]] DFSIMFACTORYRUNTIME_API FString Describe(const FHeightProblem& Problem, const FBakeSettings& Settings);
 } // namespace DFSimTerrain

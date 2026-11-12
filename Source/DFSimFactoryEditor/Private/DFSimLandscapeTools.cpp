@@ -4,9 +4,11 @@
 
 #include "EngineUtils.h"
 #include "Landscape.h"
+#include "LandscapeDataAccess.h"
 #include "LandscapeEdit.h"
 #include "LandscapeInfo.h"
 #include "LandscapeLayerInfoObject.h"
+#include "LandscapeProxy.h"
 #include "UObject/Package.h"
 
 #include "DFSimAssetMaking.h"
@@ -108,5 +110,101 @@ namespace DFSimLandscapeTools
 			Info->UpdateLayerInfoMap(Landscape);
 		}
 		return Landscape;
+	}
+
+	bool CheckHeights(UWorld& World, const DFSimBakeTerrain::FRequest& Request, TArray<DFSimTerrain::FHeightProblem>& OutProblems, FString& OutError)
+	{
+		DFSimBakeTerrain::FRequest HeightsOnly = Request;
+		HeightsOnly.BlockedLayer.Reset();
+		HeightsOnly.OreLayer.Reset();
+		DFSimTerrain::FBakeSampler Sampler;
+		if (!DFSimBakeTerrain::MakeSampler(World, HeightsOnly, Sampler, OutError))
+		{
+			return false;
+		}
+		DFSimTerrain::CheckHeights(Request.Settings, Sampler, OutProblems);
+		return true;
+	}
+
+	bool SnapHeights(UWorld& World, const DFSimBakeTerrain::FRequest& Request, int32& OutMoved, FString& OutError)
+	{
+		OutMoved = 0;
+		TArray<DFSimTerrain::FHeightProblem> Problems;
+		if (!CheckHeights(World, Request, Problems, OutError))
+		{
+			return false;
+		}
+		ALandscapeProxy* Landscape = DFSimBakeTerrain::FindLandscape(World);
+		ULandscapeInfo* Info = Landscape != nullptr ? Landscape->GetLandscapeInfo() : nullptr;
+		if (Info == nullptr)
+		{
+			OutError = TEXT("the Landscape has no info");
+			return false;
+		}
+		const FTransform ToWorld = Landscape->LandscapeActorToWorld();
+
+		// Every point is found and placed on a vertex before anything is touched
+		struct FMove
+		{
+			FIntPoint Quad;
+			uint16 Value;
+		};
+		TArray<FMove> Moves;
+		for (const DFSimTerrain::FHeightProblem& Problem : Problems)
+		{
+			if (Problem.Kind == DFSimTerrain::EHeightProblem::NoHeight)
+			{
+				OutError = DFSimTerrain::Describe(Problem, Request.Settings);
+				return false;
+			}
+			const FVector2D Quad = DFSimBakeTerrain::LatticeToQuad(*Landscape, Request, Problem.X, Problem.Y);
+			const FIntPoint Vertex(FMath::RoundToInt(Quad.X), FMath::RoundToInt(Quad.Y));
+			if (FMath::Abs(Quad.X - Vertex.X) > 0.001 || FMath::Abs(Quad.Y - Vertex.Y) > 0.001)
+			{
+				OutError = FString::Printf(TEXT("the point %d, %d is not on a vertex of the Landscape (it is at %.2f, %.2f quads), so its height cannot be set"), Problem.X, Problem.Y, Quad.X, Quad.Y);
+				return false;
+			}
+			// World units are centimeters, and the level is counted from the zero level
+			FVector Place = ToWorld.TransformPosition(FVector(Quad.X, Quad.Y, 0.0));
+			Place.Z = (Request.Settings.ZeroLevel + Problem.Level) * 100.0f;
+			const FVector Local = ToWorld.InverseTransformPosition(Place);
+			Moves.Add({Vertex, LandscapeDataAccess::GetTexHeight(static_cast<float>(Local.Z))});
+		}
+		if (Moves.IsEmpty())
+		{
+			return true;
+		}
+
+		// One read and one write of the area that holds them
+		FIntRect Area(MAX_int32, MAX_int32, MIN_int32, MIN_int32);
+		for (const FMove& Move : Moves)
+		{
+			Area.Min.X = FMath::Min(Area.Min.X, Move.Quad.X);
+			Area.Min.Y = FMath::Min(Area.Min.Y, Move.Quad.Y);
+			Area.Max.X = FMath::Max(Area.Max.X, Move.Quad.X);
+			Area.Max.Y = FMath::Max(Area.Max.Y, Move.Quad.Y);
+		}
+		const int32 Columns = Area.Max.X - Area.Min.X + 1;
+		TArray<uint16> Data;
+		Data.SetNumZeroed(Columns * (Area.Max.Y - Area.Min.Y + 1));
+		FLandscapeEditDataInterface EditData(Info);
+		int32 X1 = Area.Min.X;
+		int32 Y1 = Area.Min.Y;
+		int32 X2 = Area.Max.X;
+		int32 Y2 = Area.Max.Y;
+		EditData.GetHeightData(X1, Y1, X2, Y2, Data.GetData(), 0);
+		if (X1 != Area.Min.X || Y1 != Area.Min.Y || X2 != Area.Max.X || Y2 != Area.Max.Y)
+		{
+			OutError = TEXT("the heights of the Landscape could not be read where they are to be set");
+			return false;
+		}
+		for (const FMove& Move : Moves)
+		{
+			Data[(Move.Quad.Y - Area.Min.Y) * Columns + (Move.Quad.X - Area.Min.X)] = Move.Value;
+		}
+		EditData.SetHeightData(X1, Y1, X2, Y2, Data.GetData(), 0, true);
+		EditData.Flush();
+		OutMoved = Moves.Num();
+		return true;
 	}
 } // namespace DFSimLandscapeTools
