@@ -65,6 +65,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Layers")
 	FString OreLayer = TEXT("Ore");
 
+	// The terrain asset the Bake Terrain tool writes (a new bake of the map is written over it)
+	UPROPERTY(Config, EditAnywhere, Category = "Bake", meta = (LongPackageName))
+	FString TerrainAsset = TEXT("/Game/Factory/DA_FactoryTerrain");
+
 	// Where the layer infos of a new Landscape are saved
 	UPROPERTY(Config, EditAnywhere, Category = "Layers", meta = (LongPackageName))
 	FDirectoryPath LayerFolder = FDirectoryPath{TEXT("/Game/Factory/Layers")};
