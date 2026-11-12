@@ -17,11 +17,18 @@ namespace DFSimView
 	// perspective one's fan out; both come out the same here
 	[[nodiscard]] DFSIMFACTORYRUNTIME_API bool RayToGround(const FVector& Origin, const FVector& Direction, FVector& OutPoint);
 
+	// Where a ray first meets the terrain (its heights, a level being a tile tall) within MaxDistance of Origin: marched along in steps of a quarter tile and the
+	// last step refined, so a hill hides what is behind it. False when it leaves the map or the distance without meeting it.
+	[[nodiscard]] DFSIMFACTORYRUNTIME_API bool RayToTerrain(const DFSim::FTerrain& Terrain, const FVector& Origin, const FVector& Direction, float TileSize, float MaxDistance, FVector& OutPoint);
+
 	// The tile a point on the ground is over, or false outside the grid
 	[[nodiscard]] DFSIMFACTORYRUNTIME_API bool TileAt(const FVector& Point, float TileSize, int32& OutX, int32& OutY);
 
 	// The tile a ray from the eye lands on, if it lands on the grid within Reach of the eye: where the crosshair of a player standing in the factory points
 	[[nodiscard]] DFSIMFACTORYRUNTIME_API bool AimTile(const FVector& Eye, const FVector& Direction, float TileSize, float Reach, int32& OutX, int32& OutY);
+
+	// The same on terrain: the tile of the ground the ray from the eye meets within Reach, so it is the tile that is drawn under the crosshair or the mouse on a hill
+	[[nodiscard]] DFSIMFACTORYRUNTIME_API bool AimTile(const DFSim::FTerrain& Terrain, const FVector& Eye, const FVector& Direction, float TileSize, float Reach, int32& OutX, int32& OutY);
 
 	// Where a player standing at From ends up after DeltaSeconds of walking at Speed units a second: Forward and Right are the keys held (-1 to 1 each), relative to
 	// the way the player faces (Yaw in degrees, 0 along +X, turning toward +Y). Going two ways at once is no faster, and the grid's edge stops the player
@@ -33,9 +40,17 @@ namespace DFSimView
 	// A quarter turn clockwise as seen on the screen, where North is up: east, south, west, north
 	[[nodiscard]] DFSIMFACTORYRUNTIME_API DFSim::EDirection Rotated(DFSim::EDirection Direction);
 
-	[[nodiscard]] DFSIMFACTORYRUNTIME_API DFSim::FCommand PlaceCommand(int32 X, int32 Y, DFSim::EBuilding Building, DFSim::EDirection Direction);
+	// The level a structure placed on the ground at X, Y is at: the level of the ground under its footprint (a structure stands at the level of the ground it is on,
+	// and 0 is only the ground of a flat map). Where the footprint has a step in it there is no such level and this is the lowest point of it, which the simulation
+	// refuses with its reason; where it is off the map this is 0.
+	[[nodiscard]] DFSIMFACTORYRUNTIME_API int32 PlacementLevel(const DFSim::FFactorySimulation& Sim, int32 X, int32 Y, int32 Kind, int32 Direction);
 
-	[[nodiscard]] DFSIMFACTORYRUNTIME_API DFSim::FCommand RemoveCommand(int32 X, int32 Y);
+	// The level of the structure the ground-level view finds on a cell: the lowest point of the ground under it
+	[[nodiscard]] DFSIMFACTORYRUNTIME_API int32 GroundLevelAt(const DFSim::FTerrain& Terrain, int32 X, int32 Y);
+
+	[[nodiscard]] DFSIMFACTORYRUNTIME_API DFSim::FCommand PlaceCommand(int32 X, int32 Y, DFSim::EBuilding Building, DFSim::EDirection Direction, int32 Level = 0);
+
+	[[nodiscard]] DFSIMFACTORYRUNTIME_API DFSim::FCommand RemoveCommand(int32 X, int32 Y, int32 Level = 0);
 
 	// The corners of a tile on the ground, going round it: top left, top right, bottom right, bottom left on the screen
 	DFSIMFACTORYRUNTIME_API void TileCorners(int32 X, int32 Y, float TileSize, FVector (&Out)[4], float Height = 0.0f);

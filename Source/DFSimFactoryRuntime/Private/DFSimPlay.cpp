@@ -129,7 +129,9 @@ namespace DFSimPlay
 		int32 Owned[DFSimView::MaxOwners] = {};
 		for (int32 Index = 0; Index < DFSim::FFactorySimulation::TileCount; ++Index)
 		{
-			const DFSim::FTile& Tile = Factory.GetTile(Index % DFSim::FFactorySimulation::Width, Index / DFSim::FFactorySimulation::Width);
+			const int32 X = Index % DFSim::FFactorySimulation::Width;
+			const int32 Y = Index / DFSim::FFactorySimulation::Width;
+			const DFSim::FTile Tile = Factory.GetTile(X, Y, DFSimView::GroundLevelAt(Factory.GetTerrain(), X, Y));
 			if (Tile.Building != static_cast<DFSim::KindIndex>(DFSim::EBuilding::None))
 			{
 				++Owned[Tile.Owner % DFSimView::MaxOwners];
