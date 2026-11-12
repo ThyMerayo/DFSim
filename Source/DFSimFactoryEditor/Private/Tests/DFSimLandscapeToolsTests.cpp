@@ -1,5 +1,6 @@
 // Copyright Diego Merayo Merayo. All Rights Reserved
 
+#include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Landscape.h"
@@ -22,7 +23,13 @@ namespace
 	struct FToolsWorld
 	{
 		UWorld* World = UWorld::CreateWorld(EWorldType::Editor, false, TEXT("DFSimLandscapeToolsTest"), GetTransientPackage());
-		~FToolsWorld() { World->DestroyWorld(false); }
+		// A world that is in no world context cannot destroy its actors (and says so)
+		FToolsWorld() { GEngine->CreateNewWorldContext(EWorldType::Editor).SetCurrentWorld(World); }
+		~FToolsWorld()
+		{
+			GEngine->DestroyWorldContext(World);
+			World->DestroyWorld(false);
+		}
 	};
 
 	// Removes the Landscapes of a world, so that one world serves the cases of the test (a second world made after one is destroyed has the first collected, and its
