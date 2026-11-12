@@ -42,6 +42,17 @@ UnrealEditor.exe <project> /Engine/Maps/Entry?listen -game -DFSimSmoke -DFSimFac
 
 That hosts the factory smoke game alone and draws it in first person, with the ghost on the tile the player faces. Add `-DFSimShot=<file.png>` to save a screenshot after 250 ticks.
 
+### The terrain in the view
+
+The ground is drawn at its heights. A level is a tile tall, so the ground of a map baked on a hill is a hill (`DFSimView::GroundHeightAt` is the height at a point, interpolated between the lattice points the cells sit on):
+
+- **Slabs.** The ground and ore slab of a cell is at the average of the cell's four corners and tilted to the way the cell rises along +X and +Y, so a ramp is a ramp and flat ground is as flat as before.
+- **Structures.** A structure stands on the lowest ground under its footprint (`BoxBase`), which is the ground's level where the footprint is flat, as it has to be. Its arrow, items, gauge and owner mark go up with it. The scene looks for the structure on a cell at that level, not at 0, which is where the simulation keeps a structure on a hill.
+- **The eye** keeps its height above the ground it walks on, and the cursor and ghost sit on the tile they are over (the ghost is raised by `BoxBase` as well).
+- **Picking.** The ray from the crosshair or the mouse is marched along the terrain (`RayToTerrain`, `AimTile` with a terrain), so the tile picked is the one drawn under it and a hill hides what is behind it. The flat-plane functions are as they were, for flat maps and the smoke runs.
+- **Commands.** A click places at the level of the ground under the footprint (`PlacementLevel`) and removes at the level of the ground of the cell (`GroundLevelAt`), as the simulation names the level it means. On a ramp that level is the lowest point, which the simulation refuses as `NotFlat`, so the ghost is red.
+- **Not done.** Structures on a surface (above the ground) are not drawn, picked or placed from the view, and the top-down camera is at a fixed height (30 tiles), so a hill higher than that would hide it. The test is `DFSim.FactoryRuntime.View.Terrain`.
+
 ## Building
 
 The same actor is where the local player builds.

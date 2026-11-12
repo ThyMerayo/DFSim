@@ -258,7 +258,7 @@ void ADFSimFactoryView::SetUp(const DFSim::FFactorySimulation& Factory)
 	{
 		Marks->SetRelativeLocation(-Middle);
 	}
-	Eye = FVector(Middle.X, Middle.Y, EyeTiles * TileSize);
+	Eye = FVector(Middle.X, Middle.Y, DFSimView::GroundHeightAt(Factory.GetTerrain(), Middle.X, Middle.Y, TileSize) + EyeTiles * TileSize);
 	CursorDrawHandle = UDebugDrawService::Register(TEXT("Game"), FDebugDrawDelegate::CreateUObject(this, &ADFSimFactoryView::DrawCursor));
 }
 
@@ -288,8 +288,9 @@ void ADFSimFactoryView::DrawCursor(UCanvas* Canvas, APlayerController* Controlle
 	{
 		return;
 	}
-	// Above the tallest building, so the frame is never hidden by one
-	const float Height = 100.0f * TileSize / 100.0f;
+	// Above the tallest building on the tile, so the frame is never hidden by one
+	const DFSim::FFactorySimulation* Factory = FindFactory();
+	const float Height = TileSize + (Factory != nullptr ? DFSimView::GroundHeightAt(Factory->GetTerrain(), (HoverX + 0.5f) * TileSize, (HoverY + 0.5f) * TileSize, TileSize) : 0.0f);
 	FVector Corners[4];
 	DFSimView::TileCorners(HoverX, HoverY, TileSize, Corners, Height);
 	FVector From;
@@ -366,7 +367,9 @@ void ADFSimFactoryView::Walk(APlayerController& Controller, float DeltaSeconds)
 
 	const auto Held = [&](const FKey& Key) { return Controller.IsInputKeyDown(Key) ? 1.0f : 0.0f; };
 	const FVector2D Walked = DFSimView::Walked(FVector2D(Eye.X, Eye.Y), Yaw, Held(EKeys::W) - Held(EKeys::S), Held(EKeys::D) - Held(EKeys::A), WalkTilesPerSecond * TileSize, DeltaSeconds, TileSize);
-	Eye = FVector(Walked.X, Walked.Y, EyeTiles * TileSize);
+	// The eye keeps its height above the ground it walks on
+	const DFSim::FFactorySimulation* Factory = FindFactory();
+	Eye = FVector(Walked.X, Walked.Y, (Factory != nullptr ? DFSimView::GroundHeightAt(Factory->GetTerrain(), Walked.X, Walked.Y, TileSize) : 0.0f) + EyeTiles * TileSize);
 	Camera->SetWorldLocationAndRotation(Eye, FRotator(Pitch, Yaw, 0.0f));
 }
 
@@ -384,14 +387,16 @@ void ADFSimFactoryView::ShowGhost(const DFSim::FFactorySimulation& Factory)
 		Ghost->SetStaticMesh(Mesh);
 	}
 	// What the simulation would say to the command that a click would send now
-	const bool bCan = Factory.CheckPlace(HoverX, HoverY, static_cast<int32>(Selected), static_cast<int32>(Heading)) == DFSim::EFactoryResult::Done;
+	const int32 Level = DFSimView::PlacementLevel(Factory, HoverX, HoverY, static_cast<int32>(Selected), static_cast<int32>(Heading));
+	const bool bCan = Factory.CheckPlace(HoverX, HoverY, static_cast<int32>(Selected), static_cast<int32>(Heading), Level) == DFSim::EFactoryResult::Done;
 	UMaterialInterface* Material = bCan ? GhostCan.Get() : GhostCannot.Get();
 	for (int32 Slot = 0; Slot < Ghost->GetNumMaterials(); ++Slot)
 	{
 		Ghost->SetMaterial(Slot, Material);
 	}
 	const DFSim::FStructureDef& Def = Factory.GetContent().GetDef(static_cast<uint32>(Selected));
-	Ghost->SetWorldTransform(DFSimView::GhostTransform(Looks[Selected], Def, Factory.BoxFor(HoverX, HoverY, static_cast<int32>(Selected), static_cast<int32>(Heading)), Heading, TileSize));
+	const DFSim::FCellBox Box = Factory.BoxFor(HoverX, HoverY, static_cast<int32>(Selected), static_cast<int32>(Heading), Level);
+	Ghost->SetWorldTransform(DFSimView::GhostTransform(Looks[Selected], Def, Box, Heading, TileSize, DFSimView::BoxBase(Factory.GetTerrain(), Box, TileSize)));
 }
 
 void ADFSimFactoryView::Fit()
@@ -444,20 +449,18 @@ void ADFSimFactoryView::HandleInput(APlayerController& Controller, float DeltaSe
 	int32 X = 0;
 	int32 Y = 0;
 	bool bOver = false;
+	// The ray meets the ground where it is drawn, so on a hill the tile picked is the one under the crosshair or the mouse, not the one the flat plane would give
+	const DFSim::FFactorySimulation* Factory = FindFactory();
 	if (Mode == EViewMode::FirstPerson)
 	{
 		Walk(Controller, DeltaSeconds);
-		bOver = DFSimView::AimTile(Camera->GetComponentLocation(), Camera->GetForwardVector(), TileSize, ReachTiles * TileSize, X, Y);
+		bOver = Factory != nullptr && DFSimView::AimTile(Factory->GetTerrain(), Camera->GetComponentLocation(), Camera->GetForwardVector(), TileSize, ReachTiles * TileSize, X, Y);
 	}
 	else
 	{
 		FVector Origin;
 		FVector Direction;
-		FVector Ground;
-		if (Controller.DeprojectMousePositionToWorld(Origin, Direction) && DFSimView::RayToGround(Origin, Direction, Ground))
-		{
-			bOver = DFSimView::TileAt(Ground, TileSize, X, Y);
-		}
+		bOver = Factory != nullptr && Controller.DeprojectMousePositionToWorld(Origin, Direction) && DFSimView::AimTile(Factory->GetTerrain(), Origin, Direction, TileSize, 1.0e9f, X, Y);
 	}
 	if (bOver)
 	{
@@ -476,20 +479,20 @@ void ADFSimFactoryView::HandleInput(APlayerController& Controller, float DeltaSe
 		UDFSimSubsystem* Session = GetWorld()->GetSubsystem<UDFSimSubsystem>();
 		if (Controller.WasInputKeyJustPressed(EKeys::LeftMouseButton))
 		{
-			if (Session->QueueCommand(DFSimView::PlaceCommand(X, Y, static_cast<DFSim::EBuilding>(Selected), Heading)) && !bClickPending)
+			const int32 Level = Factory != nullptr ? DFSimView::PlacementLevel(*Factory, X, Y, static_cast<int32>(Selected), static_cast<int32>(Heading)) : 0;
+			if (Session->QueueCommand(DFSimView::PlaceCommand(X, Y, static_cast<DFSim::EBuilding>(Selected), Heading, Level)) && !bClickPending)
 			{
 				// The first placement not yet seen standing is timed
-				const DFSim::FFactorySimulation* Factory = FindFactory();
 				bClickPending = Factory != nullptr;
 				ClickAt = FPlatformTime::Seconds();
 				ClickX = X;
 				ClickY = Y;
-				ClickKind = Factory != nullptr ? Factory->GetTile(X, Y).Building : 0;
+				ClickKind = Factory != nullptr ? Factory->GetTile(X, Y, DFSimView::GroundLevelAt(Factory->GetTerrain(), X, Y)).Building : 0;
 			}
 		}
 		if (Controller.WasInputKeyJustPressed(EKeys::RightMouseButton))
 		{
-			(void)Session->QueueCommand(DFSimView::RemoveCommand(X, Y));
+			(void)Session->QueueCommand(DFSimView::RemoveCommand(X, Y, Factory != nullptr ? DFSimView::GroundLevelAt(Factory->GetTerrain(), X, Y) : 0));
 		}
 	}
 	if (bChanged || !bHelpShown)
@@ -548,7 +551,7 @@ void ADFSimFactoryView::Measure(const DFSim::FFactorySimulation& Factory, float 
 	}
 	if (bClickPending)
 	{
-		if (Factory.GetTile(ClickX, ClickY).Building != ClickKind)
+		if (Factory.GetTile(ClickX, ClickY, DFSimView::GroundLevelAt(Factory.GetTerrain(), ClickX, ClickY)).Building != ClickKind)
 		{
 			LastBuildMs = static_cast<float>((Now - ClickAt) * 1000.0);
 			bClickPending = false;

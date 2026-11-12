@@ -15,6 +15,81 @@ namespace DFSimView
 		return FVector::DotProduct(OutPoint - Origin, Direction) >= 0.0;
 	}
 
+	bool RayToTerrain(const DFSim::FTerrain& Terrain, const FVector& Origin, const FVector& Direction, float TileSize, float MaxDistance, FVector& OutPoint)
+	{
+		if (!Terrain.IsValid() || Direction.IsNearlyZero())
+		{
+			return false;
+		}
+		const FVector Way = Direction.GetSafeNormal();
+		// The part of the ray inside the box that holds the map and its highest ground: nothing outside it can be met
+		int32 Highest = 0;
+		for (const int16 Height : Terrain.Heights)
+		{
+			Highest = FMath::Max(Highest, static_cast<int32>(Height));
+		}
+		const FVector Low(0.0, 0.0, 0.0);
+		const FVector High(Terrain.Width * TileSize, Terrain.Depth * TileSize, Highest * TileSize);
+		double Enter = 0.0;
+		double Exit = MaxDistance;
+		for (int32 Axis = 0; Axis < 3; ++Axis)
+		{
+			if (FMath::Abs(Way[Axis]) < UE_DOUBLE_SMALL_NUMBER)
+			{
+				if (Origin[Axis] < Low[Axis] || Origin[Axis] > High[Axis])
+				{
+					return false;
+				}
+				continue;
+			}
+			double A = (Low[Axis] - Origin[Axis]) / Way[Axis];
+			double B = (High[Axis] - Origin[Axis]) / Way[Axis];
+			if (A > B)
+			{
+				Swap(A, B);
+			}
+			Enter = FMath::Max(Enter, A);
+			Exit = FMath::Min(Exit, B);
+		}
+		if (Enter > Exit)
+		{
+			return false;
+		}
+		const auto Below = [&](double Distance) {
+			const FVector Point = Origin + Way * Distance;
+			return Point.Z <= GroundHeightAt(Terrain, static_cast<float>(Point.X), static_cast<float>(Point.Y), TileSize);
+		};
+		const double Step = 0.25 * TileSize;
+		double Before = Enter;
+		if (Below(Before))
+		{
+			OutPoint = Origin + Way * Before;
+			return true;
+		}
+		for (double Distance = Enter + Step;; Distance += Step)
+		{
+			const double At = FMath::Min(Distance, Exit);
+			if (Below(At))
+			{
+				// Between the last step above the ground and this one below it: halve it down to a point on the surface
+				double Above = Before;
+				double Under = At;
+				for (int32 Round = 0; Round < 24; ++Round)
+				{
+					const double Middle = 0.5 * (Above + Under);
+					(Below(Middle) ? Under : Above) = Middle;
+				}
+				OutPoint = Origin + Way * Under;
+				return true;
+			}
+			if (At >= Exit)
+			{
+				return false;
+			}
+			Before = At;
+		}
+	}
+
 	bool TileAt(const FVector& Point, float TileSize, int32& OutX, int32& OutY)
 	{
 		const double X = FMath::FloorToDouble(Point.X / TileSize);
@@ -32,6 +107,12 @@ namespace DFSimView
 	{
 		FVector Ground;
 		return RayToGround(Eye, Direction, Ground) && FVector::Dist(Eye, Ground) <= Reach && TileAt(Ground, TileSize, OutX, OutY);
+	}
+
+	bool AimTile(const DFSim::FTerrain& Terrain, const FVector& Eye, const FVector& Direction, float TileSize, float Reach, int32& OutX, int32& OutY)
+	{
+		FVector Ground;
+		return RayToTerrain(Terrain, Eye, Direction, TileSize, Reach, Ground) && TileAt(Ground, TileSize, OutX, OutY);
 	}
 
 	FVector2D Walked(const FVector2D& From, float Yaw, float Forward, float Right, float Speed, float DeltaSeconds, float TileSize)
@@ -69,23 +150,40 @@ namespace DFSimView
 		}
 	}
 
-	DFSim::FCommand PlaceCommand(int32 X, int32 Y, DFSim::EBuilding Building, DFSim::EDirection Direction)
+	int32 PlacementLevel(const DFSim::FFactorySimulation& Sim, int32 X, int32 Y, int32 Kind, int32 Direction)
+	{
+		const DFSim::FCellBox Box = Sim.BoxFor(X, Y, Kind, Direction);
+		const DFSim::FTerrain& Terrain = Sim.GetTerrain();
+		if (Box.Corner.X < 0 || Box.Corner.Y < 0 || Box.Corner.X + Box.Width > Terrain.Width || Box.Corner.Y + Box.Depth > Terrain.Depth)
+		{
+			return 0;
+		}
+		return Terrain.LowestHeight(Box.Corner.X, Box.Corner.Y, Box.Width, Box.Depth);
+	}
+
+	int32 GroundLevelAt(const DFSim::FTerrain& Terrain, int32 X, int32 Y)
+	{
+		return Terrain.LowestHeight(X, Y, 1, 1);
+	}
+
+	DFSim::FCommand PlaceCommand(int32 X, int32 Y, DFSim::EBuilding Building, DFSim::EDirection Direction, int32 Level)
 	{
 		DFSim::FCommand Command;
 		Command.Type = static_cast<uint16>(DFSim::EFactoryCommand::Place);
 		Command.Args[0] = X;
 		Command.Args[1] = Y;
 		Command.Args[2] = static_cast<int32>(Building);
-		Command.Args[3] = static_cast<int32>(Direction);
+		Command.Args[3] = static_cast<int32>(Direction) + 256 * Level;
 		return Command;
 	}
 
-	DFSim::FCommand RemoveCommand(int32 X, int32 Y)
+	DFSim::FCommand RemoveCommand(int32 X, int32 Y, int32 Level)
 	{
 		DFSim::FCommand Command;
 		Command.Type = static_cast<uint16>(DFSim::EFactoryCommand::Remove);
 		Command.Args[0] = X;
 		Command.Args[1] = Y;
+		Command.Args[2] = Level;
 		return Command;
 	}
 

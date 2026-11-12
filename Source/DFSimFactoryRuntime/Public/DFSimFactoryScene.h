@@ -84,13 +84,21 @@ namespace DFSimView
 		return FVector((X + 0.5f) * TileSize, (Y + 0.5f) * TileSize, Height);
 	}
 
+	// How high the ground is at a point, in world units: a level is a tile tall, and the height between the lattice points the cells sit on is interpolated
+	// bilinearly. A point off the map takes the nearest edge.
+	[[nodiscard]] DFSIMFACTORYRUNTIME_API float GroundHeightAt(const DFSim::FTerrain& Terrain, float X, float Y, float TileSize);
+
+	// Where a structure of a box stands: the lowest point of the ground under its footprint, which is the ground's level where it is flat, as a structure's footprint
+	// must be
+	[[nodiscard]] DFSIMFACTORYRUNTIME_API float BoxBase(const DFSim::FTerrain& Terrain, const DFSim::FCellBox& Box, float TileSize);
+
 	// Which way a building faces, as a step on the grid: East is +X, North is up the screen (-Y)
 	[[nodiscard]] DFSIMFACTORYRUNTIME_API FVector2D Facing(uint8 Direction);
 
 	// Where the one structure of a kind that is about to be placed is drawn (the ghost), as it would be once built: the same place, size and turn as its
 	// transform in the scene, and a store drawn as a block at the height of an empty one. Box is the box it would fill (FFactorySimulation::BoxFor), so a large
-	// structure's ghost covers all of its cells.
-	[[nodiscard]] DFSIMFACTORYRUNTIME_API FTransform GhostTransform(const FKindLook& Look, const DFSim::FStructureDef& Def, const DFSim::FCellBox& Box, DFSim::EDirection Direction, float TileSize);
+	// structure's ghost covers all of its cells. Base is the height of the ground it would stand on (BoxBase).
+	[[nodiscard]] DFSIMFACTORYRUNTIME_API FTransform GhostTransform(const FKindLook& Look, const DFSim::FStructureDef& Def, const DFSim::FCellBox& Box, DFSim::EDirection Direction, float TileSize, float Base = 0.0f);
 
 	// Builds the scene of a simulation with the given looks, one for each kind (see MakeKindLooks), or with the default looks of its content
 	DFSIMFACTORYRUNTIME_API void BuildFactoryScene(const DFSim::FFactorySimulation& Sim, float TileSize, TConstArrayView<FKindLook> Looks, FFactoryScene& Out);
