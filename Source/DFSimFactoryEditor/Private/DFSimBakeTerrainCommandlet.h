@@ -9,6 +9,7 @@
 
 #include "DFSimBakeTerrainCommandlet.generated.h"
 
+class ALandscapeProxy;
 class UWorld;
 
 // The bake of a world's Landscape, apart from loading a map (the commandlet below does that), so that it can be tested on a world made in memory
@@ -24,6 +25,16 @@ namespace DFSimBakeTerrain
 		FString BlockedLayer;
 		FString OreLayer;
 	};
+
+	// The first Landscape of the world, or null
+	[[nodiscard]] ALandscapeProxy* FindLandscape(UWorld& World);
+
+	// Where the lattice point X, Y of the map is in the quads of the Landscape (a whole number where the point is on a vertex)
+	[[nodiscard]] FVector2D LatticeToQuad(const ALandscapeProxy& Landscape, const FRequest& Request, int32 X, int32 Y);
+
+	// The sampler the bake reads the first Landscape of the world through (heights from its edit data, layers from its paint). It holds the heights as they are now, so
+	// it is made again after the Landscape is edited. False, with the reason, when there is no Landscape or a layer is missing.
+	[[nodiscard]] bool MakeSampler(UWorld& World, const FRequest& Request, DFSimTerrain::FBakeSampler& OutSampler, FString& OutError);
 
 	// Bakes the terrain of the first Landscape of the world, with the heights read from its edit data. False, with the reason, when there is none or the bake is refused
 	[[nodiscard]] bool BakeWorld(UWorld& World, const FRequest& Request, DFSim::FTerrain& OutTerrain, FString& OutError);

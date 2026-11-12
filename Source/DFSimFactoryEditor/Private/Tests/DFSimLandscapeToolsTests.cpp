@@ -5,6 +5,7 @@
 #include "EngineUtils.h"
 #include "Landscape.h"
 #include "LandscapeComponent.h"
+#include "LandscapeDataAccess.h"
 #include "LandscapeEdit.h"
 #include "LandscapeInfo.h"
 #include "LandscapeLayerInfoObject.h"
@@ -56,6 +57,78 @@ namespace
 		Request.OreLayer = TEXT("Ore");
 		return Request;
 	}
+
+// The checking and snapping of heights, on the world of the test (a world made after another is destroyed is fragile in a test, so the cases share one)
+bool RunHeightCases(FAutomationTestBase& Test, UWorld& World)
+{
+	using namespace DFSimLandscapeTools;
+
+	FString Error;
+	TArray<DFSimTerrain::FHeightProblem> Problems;
+	ClearLandscapes(World);
+	Test.TestFalse(TEXT("A world with no Landscape cannot be checked"), CheckHeights(World, BakeRequest(), Problems, Error));
+	Test.TestTrue(TEXT("Saying so"), Error.Contains(TEXT("no Landscape")));
+	ALandscape* Landscape = CreateLandscape(World, FCreateRequest(), Error);
+	if (!Test.TestNotNull(*FString::Printf(TEXT("A Landscape (%s)"), *Error), Landscape))
+	{
+		return false;
+	}
+	Test.TestTrue(TEXT("A new one has nothing to fix"), CheckHeights(World, BakeRequest(), Problems, Error) && Problems.IsEmpty());
+	int32 Moved = -1;
+	Test.TestTrue(TEXT("Snapping it moves nothing"), SnapHeights(World, BakeRequest(), Moved, Error) && Moved == 0);
+
+	// A hill on whole meters, with points left off them and under zero (the build height is 1000 meters, which this Landscape, 256 up from its actor, cannot reach)
+	ULandscapeInfo* Info = Landscape->GetLandscapeInfo();
+	const auto Set = [Info](int32 X, int32 Y, float Meters) {
+		FLandscapeEditDataInterface EditData(Info);
+		const uint16 Value = LandscapeDataAccess::GetTexHeight(Meters);
+		EditData.SetHeightData(X, Y, X, Y, &Value, 0, true);
+		EditData.Flush();
+	};
+	Set(3, 2, 5.0f);
+	Set(4, 2, 2.4f);
+	Set(5, 2, 2.6f);
+	Set(6, 2, -1.0f);
+	Set(32, 32, 0.04f);
+	DFSimBakeTerrain::FRequest Request = BakeRequest();
+	Test.TestTrue(*FString::Printf(TEXT("Checks (%s)"), *Error), CheckHeights(World, Request, Problems, Error));
+	// 5 m is whole, and 0.04 is within the tolerance
+	if (Test.TestEqual(TEXT("Three points are wrong"), Problems.Num(), 3))
+	{
+		Test.TestTrue(TEXT("2.4 is not whole and goes to 2"), Problems[0].X == 4 && Problems[0].Y == 2 && Problems[0].Kind == DFSimTerrain::EHeightProblem::NotWhole && Problems[0].Level == 2);
+		Test.TestTrue(TEXT("2.6 goes to 3"), Problems[1].X == 5 && Problems[1].Level == 3);
+		Test.TestTrue(TEXT("Under zero goes to 0"), Problems[2].X == 6 && Problems[2].Kind == DFSimTerrain::EHeightProblem::BelowZero && Problems[2].Level == 0);
+		Test.TestTrue(TEXT("And is told in words"), DFSimTerrain::Describe(Problems[0], Request.Settings).Contains(TEXT("4, 2")));
+	}
+	DFSim::FTerrain Terrain;
+	Test.TestFalse(TEXT("The bake refuses it, as the check says"), DFSimBakeTerrain::BakeWorld(World, Request, Terrain, Error));
+
+	Test.TestTrue(*FString::Printf(TEXT("Snaps (%s)"), *Error), SnapHeights(World, Request, Moved, Error));
+	Test.TestEqual(TEXT("Three points moved"), Moved, 3);
+	Test.TestTrue(TEXT("Nothing is left to fix"), CheckHeights(World, Request, Problems, Error) && Problems.IsEmpty());
+	Test.TestTrue(*FString::Printf(TEXT("And the bake takes it (%s)"), *Error), DFSimBakeTerrain::BakeWorld(World, Request, Terrain, Error));
+	Test.TestTrue(TEXT("At the levels the check gave"), Terrain.HeightAt(4, 2) == 2 && Terrain.HeightAt(5, 2) == 3 && Terrain.HeightAt(6, 2) == 0);
+	Test.TestEqual(TEXT("The hill was not touched"), Terrain.HeightAt(3, 2), 5);
+	Test.TestEqual(TEXT("Nor the flat ground"), Terrain.HeightAt(10, 10), 0);
+
+	// A map that runs off the Landscape is not snapped, and says where
+	Request.OriginX = 5000.0f;
+	Test.TestFalse(TEXT("Off the Landscape"), SnapHeights(World, Request, Moved, Error));
+	Test.TestTrue(*FString::Printf(TEXT("Saying so (%s)"), *Error), Error.Contains(TEXT("not on the Landscape")));
+
+	// A lattice that is not on the vertices cannot be set, and nothing is touched: with cells of a quad and a half, a point between two vertices that are 2.4 and 0
+	Set(4, 3, 2.4f);
+	Request = BakeRequest();
+	Request.CellSize = 150.0f;
+	Request.Settings.Width = 8;
+	Request.Settings.Depth = 8;
+	Test.TestTrue(TEXT("There is something to fix"), CheckHeights(World, Request, Problems, Error) && !Problems.IsEmpty());
+	const int32 Before = Problems.Num();
+	Test.TestFalse(TEXT("It is refused"), SnapHeights(World, Request, Moved, Error));
+	Test.TestTrue(*FString::Printf(TEXT("Saying why (%s)"), *Error), Error.Contains(TEXT("not on a vertex")));
+	Test.TestTrue(TEXT("And nothing moved"), CheckHeights(World, Request, Problems, Error) && Problems.Num() == Before);
+	return true;
+}
 } // namespace
 
 bool FDFSimLandscapeToolsTest::RunTest(const FString& Parameters)
@@ -171,7 +244,7 @@ bool FDFSimLandscapeToolsTest::RunTest(const FString& Parameters)
 		++Count;
 	}
 	TestEqual(TEXT("And leave no Landscape behind"), Count, 0);
-	return true;
+	return RunHeightCases(*this, *Fixture.World);
 }
 
 #endif // WITH_DEV_AUTOMATION_TESTS

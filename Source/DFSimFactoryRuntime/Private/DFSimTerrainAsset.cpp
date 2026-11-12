@@ -91,3 +91,65 @@ bool DFSimTerrain::Bake(const FBakeSettings& Settings, const FBakeSampler& Sampl
 	OutTerrain = MoveTemp(Terrain);
 	return true;
 }
+
+void DFSimTerrain::CheckHeights(const FBakeSettings& Settings, const FBakeSampler& Sampler, TArray<FHeightProblem>& OutProblems)
+{
+	OutProblems.Reset();
+	if (!Sampler.Height)
+	{
+		return;
+	}
+	for (int32 Y = 0; Y <= Settings.Depth; ++Y)
+	{
+		for (int32 X = 0; X <= Settings.Width; ++X)
+		{
+			FHeightProblem Problem;
+			Problem.X = X;
+			Problem.Y = Y;
+			const TOptional<float> Sample = Sampler.Height(X, Y);
+			if (!Sample.IsSet())
+			{
+				OutProblems.Add(Problem);
+				continue;
+			}
+			// The same tests as Bake, in the same order
+			const float Meters = Sample.GetValue() - Settings.ZeroLevel;
+			const float Whole = FMath::RoundToFloat(Meters);
+			Problem.Meters = Meters;
+			Problem.Level = FMath::Clamp(FMath::RoundToInt(Whole), 0, DFSim::MaxLevels - 1);
+			if (FMath::Abs(Meters - Whole) > Settings.Tolerance)
+			{
+				Problem.Kind = EHeightProblem::NotWhole;
+			}
+			else if (Whole < 0.0f)
+			{
+				Problem.Kind = EHeightProblem::BelowZero;
+			}
+			else if (Whole >= static_cast<float>(DFSim::MaxLevels))
+			{
+				Problem.Kind = EHeightProblem::TooHigh;
+			}
+			else
+			{
+				continue;
+			}
+			OutProblems.Add(Problem);
+		}
+	}
+}
+
+FString DFSimTerrain::Describe(const FHeightProblem& Problem, const FBakeSettings& Settings)
+{
+	switch (Problem.Kind)
+	{
+	case EHeightProblem::NoHeight:
+		return FString::Printf(TEXT("the point %d, %d is not on the Landscape"), Problem.X, Problem.Y);
+	case EHeightProblem::NotWhole:
+		return FString::Printf(TEXT("the point %d, %d is %.3f m, not a whole number of levels (within %.3f); it would go to level %d"), Problem.X, Problem.Y, Problem.Meters, Settings.Tolerance, Problem.Level);
+	case EHeightProblem::BelowZero:
+		return FString::Printf(TEXT("the point %d, %d is %.3f m, under level 0; it would go to level 0"), Problem.X, Problem.Y, Problem.Meters);
+	case EHeightProblem::TooHigh:
+		return FString::Printf(TEXT("the point %d, %d is %.3f m, at or over the build height of %d levels; it would go to level %d"), Problem.X, Problem.Y, Problem.Meters, DFSim::MaxLevels, Problem.Level);
+	}
+	return FString();
+}
