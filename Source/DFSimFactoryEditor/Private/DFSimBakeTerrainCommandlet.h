@@ -10,6 +10,7 @@
 #include "DFSimBakeTerrainCommandlet.generated.h"
 
 class ALandscapeProxy;
+class UDFSimTerrainAsset;
 class UWorld;
 
 // The bake of a world's Landscape, apart from loading a map (the commandlet below does that), so that it can be tested on a world made in memory
@@ -38,6 +39,10 @@ namespace DFSimBakeTerrain
 
 	// Bakes the terrain of the first Landscape of the world, with the heights read from its edit data. False, with the reason, when there is none or the bake is refused
 	[[nodiscard]] bool BakeWorld(UWorld& World, const FRequest& Request, DFSim::FTerrain& OutTerrain, FString& OutError);
+
+	// Bakes the world's terrain into the terrain asset of that package (made if it is not there, and written over if it is: a new bake of a map is the same asset), and
+	// leaves saving it to the caller. Nothing is made or changed when the bake is refused. False, with the reason, when the package name is not one or the bake fails.
+	[[nodiscard]] bool BakeToAsset(UWorld& World, const FRequest& Request, const FString& PackageName, UDFSimTerrainAsset*& OutAsset, FString& OutError);
 } // namespace DFSimBakeTerrain
 
 // Bakes the terrain of a map from its Landscape into a terrain asset (see UDFSimTerrainAsset): the heights of the points of the lattice the cells sit on, the cells

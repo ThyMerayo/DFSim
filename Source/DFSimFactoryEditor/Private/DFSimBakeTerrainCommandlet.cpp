@@ -208,6 +208,24 @@ namespace DFSimBakeTerrain
 		DFSimTerrain::FBakeSampler Sampler;
 		return MakeSampler(World, Request, Sampler, OutError) && DFSimTerrain::Bake(Request.Settings, Sampler, OutTerrain, OutError);
 	}
+
+	bool BakeToAsset(UWorld& World, const FRequest& Request, const FString& PackageName, UDFSimTerrainAsset*& OutAsset, FString& OutError)
+	{
+		OutAsset = nullptr;
+		if (!FPackageName::IsValidLongPackageName(PackageName))
+		{
+			OutError = FString::Printf(TEXT("%s is not the name of an asset of the project"), *PackageName);
+			return false;
+		}
+		DFSim::FTerrain Terrain;
+		if (!BakeWorld(World, Request, Terrain, OutError))
+		{
+			return false;
+		}
+		OutAsset = DFSimAssetMaking::Make<UDFSimTerrainAsset>(PackageName, FPackageName::GetShortName(PackageName));
+		OutAsset->SetTerrain(Terrain);
+		return true;
+	}
 } // namespace DFSimBakeTerrain
 
 int32 UDFSimBakeTerrainCommandlet::Main(const FString& Params)
@@ -267,15 +285,13 @@ int32 UDFSimBakeTerrainCommandlet::Main(const FString& Params)
 	Request.CellSize = CellSize;
 	Request.BlockedLayer = BlockedName;
 	Request.OreLayer = OreName;
-	DFSim::FTerrain Terrain;
+	UDFSimTerrainAsset* Asset = nullptr;
 	FString Error;
-	if (!DFSimBakeTerrain::BakeWorld(*World, Request, Terrain, Error))
+	if (!DFSimBakeTerrain::BakeToAsset(*World, Request, Out, Asset, Error))
 	{
 		UE_LOG(LogDFSimBakeTerrain, Error, TEXT("The terrain of %s cannot be baked: %s"), *Map, *Error);
 		return 1;
 	}
-	UDFSimTerrainAsset* Asset = DFSimAssetMaking::Make<UDFSimTerrainAsset>(Out, FPackageName::GetShortName(Out));
-	Asset->SetTerrain(Terrain);
 	if (!DFSimAssetMaking::Save(Asset, Error))
 	{
 		UE_LOG(LogDFSimBakeTerrain, Error, TEXT("%s"), *Error);

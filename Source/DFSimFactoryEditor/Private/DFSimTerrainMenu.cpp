@@ -9,6 +9,7 @@
 #include "ToolMenus.h"
 #include "Widgets/Notifications/SNotificationList.h"
 
+#include "DFSimAssetMaking.h"
 #include "DFSimBakeTerrainCommandlet.h"
 #include "DFSimLandscapeTools.h"
 #include "DFSimTerrainPreview.h"
@@ -94,6 +95,24 @@ namespace
 		Notify(FText::FromString(Moved == 0 ? FString(TEXT("DFSim: every point was already on a whole level")) : FString::Printf(TEXT("DFSim: moved %d points of the Landscape to whole levels; save the map to keep them"), Moved)), true);
 	}
 
+	void RunBake()
+	{
+		UWorld* World = OpenWorld();
+		if (World == nullptr)
+		{
+			return;
+		}
+		const UDFSimTerrainSettings& Settings = *GetDefault<UDFSimTerrainSettings>();
+		UDFSimTerrainAsset* Asset = nullptr;
+		FString Error;
+		if (!DFSimBakeTerrain::BakeToAsset(*World, Settings.ToRequest(), Settings.TerrainAsset, Asset, Error) || !DFSimAssetMaking::Save(Asset, Error))
+		{
+			Notify(FText::FromString(FString::Printf(TEXT("DFSim: the terrain was not baked: %s"), *Error)), false);
+			return;
+		}
+		Notify(FText::FromString(FString::Printf(TEXT("DFSim: baked %d x %d cells into %s, hash %s"), Asset->Width, Asset->Depth, *Settings.TerrainAsset, *Asset->Hash)), true);
+	}
+
 	void RunCreateLandscape()
 	{
 		UWorld* World = GEditor != nullptr ? GEditor->GetEditorWorldContext().World() : nullptr;
@@ -136,6 +155,9 @@ namespace DFSimTerrainMenu
 			Section.AddMenuEntry("DFSimCreateLandscape", FText::FromString(TEXT("Create Terrain Landscape")),
 				FText::FromString(TEXT("Makes a Landscape for the map in Project Settings > DFSim Terrain, flat at level 0, with the Blocked and Ore layers, in the open map")),
 				FSlateIcon(), FUIAction(FExecuteAction::CreateStatic(&RunCreateLandscape)));
+			Section.AddMenuEntry("DFSimBakeTerrain", FText::FromString(TEXT("Bake Terrain")),
+				FText::FromString(TEXT("Bakes the Landscape of the open map into the terrain asset of Project Settings > DFSim Terrain, as the DFSimBakeTerrain commandlet does, and saves it (not the map)")),
+				FSlateIcon(), FUIAction(FExecuteAction::CreateStatic(&RunBake)));
 			Section.AddMenuEntry("DFSimTerrainPreview", FText::FromString(TEXT("Show Terrain Preview")),
 				FText::FromString(TEXT("Draws in the viewports what the bake will read: the lattice of the map at its heights, blocked cells (red crosses), ore (yellow diamonds) and the points the bake would refuse (orange lines, red markers)")),
 				FSlateIcon(),

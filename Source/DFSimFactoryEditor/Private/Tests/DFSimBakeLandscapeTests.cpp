@@ -153,6 +153,33 @@ bool FDFSimBakeLandscapeTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("A world with no Landscape"), BakeWorld(*Empty, FRequest(), Moved, Error));
 	TestTrue(TEXT("Says so"), Error.Contains(TEXT("no Landscape")));
 	Empty->DestroyWorld(false);
+
+	// Into an asset: made with the terrain, and written over by a new bake, with nothing made when the bake is refused
+	Request.OriginX = 0.0f;
+	Request.OriginY = 0.0f;
+	Request.OreLayer = TEXT("Ore");
+	Request.OriginX = 400.0f;
+	DFSim::FTerrain Shifted;
+	TestTrue(TEXT("The shifted map bakes"), BakeWorld(*Hilly.World, Request, Shifted, Error));
+	Request.OriginX = 0.0f;
+	UDFSimTerrainAsset* Asset = nullptr;
+	if (TestTrue(*FString::Printf(TEXT("Baked into an asset (%s)"), *Error), BakeToAsset(*Hilly.World, Request, TEXT("/Game/DFSimBakeTest/DA_Terrain"), Asset, Error)) && TestNotNull(TEXT("There is an asset"), Asset))
+	{
+		DFSim::FTerrain Held;
+		TestTrue(TEXT("It holds the terrain"), Asset->GetTerrain(Held, Error) && Held.Hash() == Terrain.Hash() && Asset->Width == 32 && Asset->Depth == 32);
+		TestEqual(TEXT("With its hash shown"), Asset->Hash, FString::Printf(TEXT("%016llx"), Terrain.Hash()));
+		Request.OriginX = 400.0f;
+		UDFSimTerrainAsset* Again = nullptr;
+		TestTrue(TEXT("Baked again"), BakeToAsset(*Hilly.World, Request, TEXT("/Game/DFSimBakeTest/DA_Terrain"), Again, Error));
+		TestTrue(TEXT("Into the same asset"), Again == Asset);
+		TestEqual(TEXT("With the new hash"), Asset->Hash, FString::Printf(TEXT("%016llx"), Shifted.Hash()));
+		Request.OriginX = 5000.0f;
+		UDFSimTerrainAsset* Refused = nullptr;
+		TestFalse(TEXT("A refused bake"), BakeToAsset(*Hilly.World, Request, TEXT("/Game/DFSimBakeTest/DA_Terrain"), Refused, Error));
+		TestTrue(TEXT("Makes none and leaves the asset as it was"), Refused == nullptr && Asset->Hash == FString::Printf(TEXT("%016llx"), Shifted.Hash()));
+	}
+	TestFalse(TEXT("A name that is not an asset's"), BakeToAsset(*Hilly.World, Request, TEXT("DA_Terrain"), Asset, Error));
+	TestTrue(TEXT("Says so"), Error.Contains(TEXT("DA_Terrain")) && Asset == nullptr);
 	return true;
 }
 
