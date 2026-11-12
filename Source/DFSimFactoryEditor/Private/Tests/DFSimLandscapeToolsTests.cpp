@@ -14,6 +14,7 @@
 
 #include "DFSimBakeTerrainCommandlet.h"
 #include "DFSimLandscapeTools.h"
+#include "DFSimTerrainPreview.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -129,6 +130,52 @@ bool RunHeightCases(FAutomationTestBase& Test, UWorld& World)
 	Test.TestTrue(TEXT("And nothing moved"), CheckHeights(World, Request, Problems, Error) && Problems.Num() == Before);
 	return true;
 }
+
+	// The overlay of a sculpted and painted Landscape, through the sampler of the bake
+	bool RunPreviewCases(FAutomationTestBase& Test, UWorld& World)
+	{
+		using namespace DFSimLandscapeTools;
+
+		FString Error;
+		ClearLandscapes(World);
+		ALandscape* Landscape = CreateLandscape(World, FCreateRequest(), Error);
+		if (!Test.TestNotNull(*FString::Printf(TEXT("A Landscape to preview (%s)"), *Error), Landscape))
+		{
+			return false;
+		}
+		ULandscapeInfo* Info = Landscape->GetLandscapeInfo();
+		{
+			FLandscapeEditDataInterface EditData(Info);
+			const uint16 Off = LandscapeDataAccess::GetTexHeight(2.4f);
+			EditData.SetHeightData(4, 2, 4, 2, &Off, 0, true);
+			ULandscapeLayerInfoObject* Layer = nullptr;
+			for (const FLandscapeInfoLayerSettings& Settings : Info->Layers)
+			{
+				if (Settings.LayerName == FName("Blocked"))
+				{
+					Layer = Settings.LayerInfoObj;
+				}
+			}
+			if (Test.TestNotNull(TEXT("With the Blocked layer"), Layer))
+			{
+				TArray<uint8> Weights;
+				Weights.Init(255, 2 * 2);
+				EditData.SetAlphaData(Layer, 10, 10, 11, 11, Weights.GetData(), 0);
+			}
+			EditData.Flush();
+		}
+		DFSimBakeTerrain::FRequest Request = BakeRequest();
+		DFSimTerrain::FBakeSampler Sampler;
+		Test.TestTrue(*FString::Printf(TEXT("A sampler (%s)"), *Error), DFSimBakeTerrain::MakeSampler(World, Request, Sampler, Error));
+		DFSimTerrainPreview::FPreview Preview;
+		DFSimTerrainPreview::Build(Request, Sampler, Preview);
+		Test.TestEqual(TEXT("One point is wrong"), Preview.Problems, 1);
+		Test.TestTrue(TEXT("Marked where it is, at its own height"), Preview.Markers.Num() == 1 && Preview.Markers[0].Location.Equals(FVector(400.0, 200.0, 240.0), 1.0));
+		Test.TestTrue(TEXT("The painted cell is blocked"), Preview.Blocked >= 1);
+		Test.TestEqual(TEXT("And there is no ore"), Preview.Ore, 0);
+		Test.TestTrue(TEXT("The grid is there, and a line by the wrong point is orange"), Preview.Lines.Num() >= 2 * 32 * 33 && Preview.Lines.ContainsByPredicate([](const DFSimTerrainPreview::FLine& Line) { return Line.Color == DFSimTerrainPreview::ProblemColor; }));
+		return true;
+	}
 } // namespace
 
 bool FDFSimLandscapeToolsTest::RunTest(const FString& Parameters)
@@ -244,7 +291,7 @@ bool FDFSimLandscapeToolsTest::RunTest(const FString& Parameters)
 		++Count;
 	}
 	TestEqual(TEXT("And leave no Landscape behind"), Count, 0);
-	return RunHeightCases(*this, *Fixture.World);
+	return RunHeightCases(*this, *Fixture.World) && RunPreviewCases(*this, *Fixture.World);
 }
 
 #endif // WITH_DEV_AUTOMATION_TESTS
