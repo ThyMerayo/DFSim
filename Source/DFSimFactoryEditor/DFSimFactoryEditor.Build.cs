@@ -26,6 +26,7 @@ public class DFSimFactoryEditor : ModuleRules
 			new string[]
 			{
 				"AssetRegistry",
+				"DeveloperSettings",
 				"Landscape",
 				"Foliage",
 				"DFSimRuntime",
@@ -34,6 +35,7 @@ public class DFSimFactoryEditor : ModuleRules
 				"Slate",
 				"SlateCore",
 				"StaticMeshDescription",
+				"ToolMenus",
 				"UnrealEd",
 			}
 			);

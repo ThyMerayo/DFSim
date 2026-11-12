@@ -5,6 +5,7 @@
 
 #include "DFSimContentAssets.h"
 #include "DFSimStackDetails.h"
+#include "DFSimTerrainMenu.h"
 
 class FDFSimFactoryEditorModule : public IModuleInterface
 {
@@ -15,10 +16,12 @@ public:
 		const FOnGetDetailCustomizationInstance Make = FOnGetDetailCustomizationInstance::CreateStatic(&FDFSimStackDetails::MakeInstance);
 		Properties.RegisterCustomClassLayout(UDFSimStructureDef::StaticClass()->GetFName(), Make);
 		Properties.RegisterCustomClassLayout(UDFSimRecipeDef::StaticClass()->GetFName(), Make);
+		DFSimTerrainMenu::Register();
 	}
 
 	virtual void ShutdownModule() override
 	{
+		DFSimTerrainMenu::Unregister();
 		if (FPropertyEditorModule* Properties = FModuleManager::GetModulePtr<FPropertyEditorModule>("PropertyEditor"))
 		{
 			Properties->UnregisterCustomClassLayout(UDFSimStructureDef::StaticClass()->GetFName());
