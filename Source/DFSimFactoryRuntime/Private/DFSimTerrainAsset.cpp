@@ -5,6 +5,14 @@
 #include "Factory/FactoryUnits.h"
 #include "Replay/ByteStream.h"
 
+const FName UDFSimTerrainAsset::HashTag(TEXT("DFSimTerrainHash"));
+
+void UDFSimTerrainAsset::GetAssetRegistryTags(FAssetRegistryTagsContext Context) const
+{
+	Super::GetAssetRegistryTags(Context);
+	Context.AddTag(UObject::FAssetRegistryTag(HashTag, Hash, UObject::FAssetRegistryTag::TT_Hidden));
+}
+
 void UDFSimTerrainAsset::SetTerrain(const DFSim::FTerrain& Terrain)
 {
 	DFSim::FByteWriter Writer;

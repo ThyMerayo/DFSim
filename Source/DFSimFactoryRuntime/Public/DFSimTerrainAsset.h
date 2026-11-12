@@ -36,6 +36,10 @@ public:
 
 	UPROPERTY()
 	TArray<uint8> Bytes;
+
+	// The hash is a tag of the asset in the registry, so a terrain is found by it without loading the others
+	static const FName HashTag;
+	virtual void GetAssetRegistryTags(FAssetRegistryTagsContext Context) const override;
 };
 
 // Making terrain from samples of a source, which in the editor is a Landscape: the part that does not need one, so that it is tested without one

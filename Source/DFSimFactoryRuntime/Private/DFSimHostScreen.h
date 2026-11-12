@@ -24,6 +24,11 @@ public:
 	[[nodiscard]] bool IsChosen(uint64 PackId) const;
 	void SetChosen(uint64 PackId, bool bChosen);
 
+	// The terrain assets the registry knows, and the one the game is played on: 0 is the terrain the seed makes
+	[[nodiscard]] const TArray<DFSimContent::FTerrainInfo>& GetTerrains() const;
+	[[nodiscard]] uint64 GetTerrain() const;
+	void SetTerrain(uint64 Hash);
+
 	// The seats of the game, 1 to 16. The players to start with can never be more, and a game that starts with all its seats keeps doing so as they change
 	[[nodiscard]] int32 GetPlayers() const;
 	void SetPlayers(int32 InPlayers);
@@ -51,6 +56,8 @@ private:
 	FDFSimSessionParams Template;
 	TArray<DFSimContent::FModInfo> Mods;
 	TSet<uint64> Chosen;
+	TArray<DFSimContent::FTerrainInfo> Terrains;
+	uint64 Terrain = 0;
 	int32 Players = 1;
 	int32 Start = 1;
 	int64 Seed = 0;
