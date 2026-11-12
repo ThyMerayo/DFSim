@@ -5,6 +5,8 @@
 #include "CoreMinimal.h"
 #include "Engine/DeveloperSettings.h"
 
+#include "DFSimBakeTerrainCommandlet.h"
+
 #include "DFSimTerrainSettings.generated.h"
 
 // What the terrain tools of the editor (create a Landscape, check it, bake it) share about the map, in Project Settings under Plugins, DFSim Terrain. They are the
@@ -16,6 +18,22 @@ class UDFSimTerrainSettings : public UDeveloperSettings
 
 public:
 	UDFSimTerrainSettings() { CategoryName = TEXT("Plugins"); }
+
+	// The bake of these settings, with its layers
+	DFSimBakeTerrain::FRequest ToRequest() const
+	{
+		DFSimBakeTerrain::FRequest Request;
+		Request.Settings.Width = Width;
+		Request.Settings.Depth = Depth;
+		Request.Settings.ZeroLevel = ZeroLevel;
+		Request.Settings.Tolerance = Tolerance;
+		Request.OriginX = static_cast<float>(Origin.X);
+		Request.OriginY = static_cast<float>(Origin.Y);
+		Request.CellSize = CellSize;
+		Request.BlockedLayer = BlockedLayer;
+		Request.OreLayer = OreLayer;
+		return Request;
+	}
 
 	// The size of the map in cells (the prototype's simulation is 32 by 32)
 	UPROPERTY(Config, EditAnywhere, Category = "Map", meta = (ClampMin = "1", ClampMax = "32"))

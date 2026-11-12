@@ -11,6 +11,7 @@
 
 #include "DFSimBakeTerrainCommandlet.h"
 #include "DFSimLandscapeTools.h"
+#include "DFSimTerrainPreview.h"
 #include "DFSimTerrainSettings.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogDFSimTerrainTools, Log, All);
@@ -43,15 +44,9 @@ namespace
 	// The bake of the settings, without its layers (the height tools do not use them)
 	DFSimBakeTerrain::FRequest HeightRequest()
 	{
-		const UDFSimTerrainSettings& Settings = *GetDefault<UDFSimTerrainSettings>();
-		DFSimBakeTerrain::FRequest Request;
-		Request.Settings.Width = Settings.Width;
-		Request.Settings.Depth = Settings.Depth;
-		Request.Settings.ZeroLevel = Settings.ZeroLevel;
-		Request.Settings.Tolerance = Settings.Tolerance;
-		Request.OriginX = static_cast<float>(Settings.Origin.X);
-		Request.OriginY = static_cast<float>(Settings.Origin.Y);
-		Request.CellSize = Settings.CellSize;
+		DFSimBakeTerrain::FRequest Request = GetDefault<UDFSimTerrainSettings>()->ToRequest();
+		Request.BlockedLayer.Reset();
+		Request.OreLayer.Reset();
 		return Request;
 	}
 
@@ -141,6 +136,11 @@ namespace DFSimTerrainMenu
 			Section.AddMenuEntry("DFSimCreateLandscape", FText::FromString(TEXT("Create Terrain Landscape")),
 				FText::FromString(TEXT("Makes a Landscape for the map in Project Settings > DFSim Terrain, flat at level 0, with the Blocked and Ore layers, in the open map")),
 				FSlateIcon(), FUIAction(FExecuteAction::CreateStatic(&RunCreateLandscape)));
+			Section.AddMenuEntry("DFSimTerrainPreview", FText::FromString(TEXT("Show Terrain Preview")),
+				FText::FromString(TEXT("Draws in the viewports what the bake will read: the lattice of the map at its heights, blocked cells (red crosses), ore (yellow diamonds) and the points the bake would refuse (orange lines, red markers)")),
+				FSlateIcon(),
+				FUIAction(FExecuteAction::CreateLambda([] { DFSimTerrainPreview::SetOn(!DFSimTerrainPreview::IsOn()); }), FCanExecuteAction(), FGetActionCheckState::CreateLambda([] { return DFSimTerrainPreview::IsOn() ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })),
+				EUserInterfaceActionType::ToggleButton);
 			Section.AddMenuEntry("DFSimCheckHeights", FText::FromString(TEXT("Check Terrain Heights")),
 				FText::FromString(TEXT("Lists the points of the map the bake would refuse for their height (not a whole level, under level 0, at the build height, off the Landscape)")),
 				FSlateIcon(), FUIAction(FExecuteAction::CreateStatic(&RunCheckHeights)));
@@ -152,6 +152,7 @@ namespace DFSimTerrainMenu
 
 	void Unregister()
 	{
+		DFSimTerrainPreview::SetOn(false);
 		if (UToolMenus::IsToolMenuUIEnabled())
 		{
 			UToolMenus::UnRegisterStartupCallback(UE_MODULE_NAME);
