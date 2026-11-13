@@ -290,6 +290,7 @@ namespace DFSimContent
 			Def.Width = static_cast<uint8>(Structure.Width);
 			Def.Depth = static_cast<uint8>(Structure.Depth);
 			Def.Height = static_cast<uint8>(Structure.Height);
+			Def.bSurface = Structure.bSurface;
 			Def.NumPorts = static_cast<uint8>(Structure.Ports.Num());
 			for (int32 Port = 0; Port < Structure.Ports.Num(); ++Port)
 			{

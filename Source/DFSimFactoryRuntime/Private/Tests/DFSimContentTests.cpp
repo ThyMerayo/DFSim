@@ -444,6 +444,7 @@ bool FDFSimContentBoxesTest::RunTest(const FString& Parameters)
 	Big->Width = 3;
 	Big->Depth = 2;
 	Big->Height = 2;
+	Big->bSurface = true;
 	Big->Ports.Add(MakeAssetPort(0, 0, EDFSimPortDirection::West, false));
 	Big->Ports.Add(MakeAssetPort(2, 1, EDFSimPortDirection::East, true));
 	UDFSimStructureDef* Plain = Maker.Structure(2, nullptr);
@@ -456,6 +457,7 @@ bool FDFSimContentBoxesTest::RunTest(const FString& Parameters)
 	TestTrue(*FString::Printf(TEXT("The pack compiles (%s)"), *Error), DFSimContent::Compile(*Pack, Content, Error));
 	const FStructureDef& Compiled = Content.GetDef(1);
 	TestTrue(TEXT("It has the box"), Compiled.Width == 3 && Compiled.Depth == 2 && Compiled.Height == 2);
+	TestTrue(TEXT("And a surface, which the plain one lacks"), Compiled.bSurface && !Content.GetDef(2).bSurface);
 	TestEqual(TEXT("And two ports"), static_cast<int32>(Compiled.NumPorts), 2);
 	TestTrue(TEXT("The first takes in at the west"), !Compiled.Ports[0].bOutput && Compiled.Ports[0].X == 0 && Compiled.Ports[0].Y == 0 && Compiled.Ports[0].Direction == 2);
 	TestTrue(TEXT("The second hands on at the east"), Compiled.Ports[1].bOutput && Compiled.Ports[1].X == 2 && Compiled.Ports[1].Y == 1 && Compiled.Ports[1].Direction == 0);
@@ -469,6 +471,11 @@ bool FDFSimContentBoxesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("And is another table"), Smaller.Hash() != Content.Hash());
 	Big->Width = 3;
 	Big->Ports[1].X = 2;
+	FContent NoSurface;
+	Big->bSurface = false;
+	TestTrue(TEXT("The same without a surface compiles"), DFSimContent::Compile(*Pack, NoSurface, Error));
+	TestTrue(TEXT("And is another table: whether others can stand on it is in the hash"), NoSurface.Hash() != Content.Hash());
+	Big->bSurface = true;
 
 	// What the bundle carries: the peer makes the same table from the bytes
 	TArray<uint8> Bytes;
@@ -486,6 +493,7 @@ bool FDFSimContentBoxesTest::RunTest(const FString& Parameters)
 		FContent Peer;
 		TestTrue(*FString::Printf(TEXT("It compiles (%s)"), *Error), DFSimContent::Compile(*Fetched, Peer, Error));
 		TestEqual(TEXT("To the host's table"), Peer.Hash(), Content.Hash());
+		TestTrue(TEXT("With its surface"), Peer.GetDef(1).bSurface && !Peer.GetDef(2).bSurface);
 	}
 
 	// What is refused: a box that is not one, too many ports, a port off its face, two that hand on

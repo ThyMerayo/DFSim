@@ -196,6 +196,11 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Simulation", meta = (ClampMin = "1", ClampMax = "32"))
 	int32 Height = 1;
 
+	// Whether the top of its box is a surface that other structures stand on (a floor, a platform): a structure built a level above the ground goes on the surface of
+	// the one whose top is at that level under all of its footprint. Without it, nothing can be built on it.
+	UPROPERTY(EditAnywhere, Category = "Simulation")
+	bool bSurface = false;
+
 	// Its ports, at most eight, at most one that hands on. With no input port it takes items from any side; with no output port it hands on to the cell past the
 	// front of its box.
 	UPROPERTY(EditAnywhere, Category = "Simulation")

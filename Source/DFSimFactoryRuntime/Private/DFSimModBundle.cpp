@@ -21,7 +21,7 @@ namespace DFSimContent
 	namespace
 	{
 		constexpr uint32 Magic = 0x424d4644; // "DFMB" in the bytes
-		constexpr uint8 Version = 3;
+		constexpr uint8 Version = 4;
 
 		// The most a bundle may hold of anything, so that a count that is a lie is refused before anything is made of it
 		constexpr int32 MaxItems = 4096;
@@ -70,6 +70,7 @@ namespace DFSimContent
 			int32 Width = 1;
 			int32 Depth = 1;
 			int32 Height = 1;
+			bool bSurface = false;
 			TArray<FPortData> Ports;
 			int32 Recipe = INDEX_NONE;
 			int32 InputSlots = 0;
@@ -267,6 +268,7 @@ namespace DFSimContent
 				Structure.Width = Reader.ReadU8();
 				Structure.Depth = Reader.ReadU8();
 				Structure.Height = Reader.ReadU8();
+				Structure.bSurface = Reader.ReadU8() != 0;
 				const int32 NumPorts = Reader.ReadU8();
 				if (NumPorts > DFSim::MaxPorts)
 				{
@@ -400,6 +402,7 @@ namespace DFSimContent
 				Structure->Width = Source.Width;
 				Structure->Depth = Source.Depth;
 				Structure->Height = Source.Height;
+				Structure->bSurface = Source.bSurface;
 				for (const FPortData& Port : Source.Ports)
 				{
 					FDFSimPort& Made = Structure->Ports.AddDefaulted_GetRef();
@@ -483,6 +486,7 @@ namespace DFSimContent
 			Writer.WriteU8(static_cast<uint8>(FMath::Clamp(Structure->Width, 0, 255)));
 			Writer.WriteU8(static_cast<uint8>(FMath::Clamp(Structure->Depth, 0, 255)));
 			Writer.WriteU8(static_cast<uint8>(FMath::Clamp(Structure->Height, 0, 255)));
+			Writer.WriteU8(Structure->bSurface ? 1 : 0);
 			Writer.WriteU8(static_cast<uint8>(FMath::Min(Structure->Ports.Num(), DFSim::MaxPorts)));
 			for (int32 Port = 0; Port < Structure->Ports.Num() && Port < DFSim::MaxPorts; ++Port)
 			{
