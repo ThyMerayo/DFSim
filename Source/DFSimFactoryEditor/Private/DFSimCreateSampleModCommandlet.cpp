@@ -71,8 +71,26 @@ int32 UDFSimCreateSampleModCommandlet::Main(const FString& Params)
 	Foundry->Mesh = Mesh;
 	Foundry->Material = Material;
 
+	// A floor: a structure that does nothing but have a surface, three by three and a level tall, for others to stand on (a structure built a level above the ground
+	// goes on the surface under it). Its mesh is a block with a lighter top plate.
+	UDFSimStructureDef* Floor = Make<UDFSimStructureDef>(TEXT("/DFSim/SampleMod/Structures/DA_Floor"), TEXT("DA_Floor"));
+	Floor->DisplayName = FText::FromString(TEXT("Floor"));
+	Floor->bRequiresOre = false;
+	Floor->Width = 3;
+	Floor->Depth = 3;
+	Floor->Height = 1;
+	Floor->bSurface = true;
+	UStaticMesh* FloorMesh = Make<UStaticMesh>(TEXT("/DFSim/SampleMod/Meshes/SM_Floor"), TEXT("SM_Floor"));
+	if (!DFSimBaseMeshes::SetUpFloorMesh(*FloorMesh, Material))
+	{
+		UE_LOG(LogDFSimSampleMod, Error, TEXT("The floor's mesh could not be made"));
+		return 1;
+	}
+	Floor->Mesh = FloorMesh;
+	Floor->Material = Material;
+
 	// The ids come from the registry of the mod, which keeps them for good
-	if (!Steel->AssignId(Error) || !Foundry->AssignId(Error))
+	if (!Steel->AssignId(Error) || !Foundry->AssignId(Error) || !Floor->AssignId(Error))
 	{
 		UE_LOG(LogDFSimSampleMod, Error, TEXT("%s"), *Error);
 		return 1;
@@ -81,8 +99,9 @@ int32 UDFSimCreateSampleModCommandlet::Main(const FString& Params)
 	Pack->Items.Add(Steel);
 	Pack->Structures.Reset();
 	Pack->Structures.Add(Foundry);
+	Pack->Structures.Add(Floor);
 
-	for (UObject* Asset : TArray<UObject*>{ Steel, CastSteel, Mesh, Foundry, Pack })
+	for (UObject* Asset : TArray<UObject*>{ Steel, CastSteel, Mesh, Foundry, FloorMesh, Floor, Pack })
 	{
 		if (!Save(Asset, Error))
 		{

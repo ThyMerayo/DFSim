@@ -20,6 +20,9 @@ namespace DFSimBaseMeshes
 	// False when there is no such structure
 	[[nodiscard]] bool SetUpMesh(UStaticMesh& Mesh, int32 StructureId, UMaterialInterface* Material);
 
+	// The mesh of the sample mod's floor, a block a whole level tall with a lighter plate on top, so that what stands on it stands on the top of its box
+	[[nodiscard]] bool SetUpFloorMesh(UStaticMesh& Mesh, UMaterialInterface* Material);
+
 	// The mesh of the sample mod's foundry, in the same style and with the same material
 	[[nodiscard]] bool SetUpFoundryMesh(UStaticMesh& Mesh, UMaterialInterface* Material);
 } // namespace DFSimBaseMeshes

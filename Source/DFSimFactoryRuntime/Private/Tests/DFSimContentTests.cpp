@@ -187,9 +187,11 @@ bool FDFSimContentSampleModTest::RunTest(const FString& Parameters)
 		return false;
 	}
 	TestTrue(TEXT("It has a pack id of its own"), Mod->PackId != 0);
-	TestEqual(TEXT("One item and one structure"), Mod->Items.Num() + Mod->Structures.Num() * 10, 11);
-	if (Mod->Structures.Num() == 1 && Mod->Structures[0] != nullptr)
+	TestEqual(TEXT("One item and two structures"), Mod->Items.Num() + Mod->Structures.Num() * 10, 21);
+	if (Mod->Structures.Num() == 2 && Mod->Structures[0] != nullptr && Mod->Structures[1] != nullptr)
 	{
+		TestTrue(TEXT("The second is a floor: three by three, a level tall, with a surface, and a mesh of its own"), Mod->Structures[1]->bSurface && Mod->Structures[1]->Width == 3 && Mod->Structures[1]->Depth == 3 && Mod->Structures[1]->Height == 1 && Mod->Structures[1]->Mesh.LoadSynchronous() != nullptr);
+		TestFalse(TEXT("And the foundry has none"), Mod->Structures[0]->bSurface);
 		// The art of the mod's own: the view finds it by the kind's pack and id
 		TestNotNull(TEXT("The foundry has a mesh"), Mod->Structures[0]->Mesh.LoadSynchronous());
 		TestNotNull(TEXT("And a material"), Mod->Structures[0]->Material.LoadSynchronous());
@@ -204,7 +206,7 @@ bool FDFSimContentSampleModTest::RunTest(const FString& Parameters)
 		FString Path;
 		TestTrue(TEXT("It has a registry"), FDFSimRegistry::FindFor(*Mod, Path) && Registry.Load(Path, Error));
 		TestEqual(TEXT("Of its pack id"), Registry.Pack, Mod->PackId);
-		TestEqual(TEXT("With its item and its structure"), Registry.Items.Num() + Registry.Structures.Num(), 2);
+		TestEqual(TEXT("With its item and its two structures"), Registry.Items.Num() + Registry.Structures.Num(), 3);
 	}
 #endif
 
@@ -213,9 +215,10 @@ bool FDFSimContentSampleModTest::RunTest(const FString& Parameters)
 	FString Error;
 	const UDFSimContentPack* Both[] = { Mod, Base };
 	TestTrue(*FString::Printf(TEXT("It compiles with the base game (%s)"), *Error), DFSimContent::Compile(Both, Content, Error));
-	TestEqual(TEXT("Six kinds"), Content.Num(), 6);
+	TestEqual(TEXT("Seven kinds"), Content.Num(), 7);
 	TestEqual(TEXT("Four items"), Content.NumItems(), 4);
-	TestEqual(TEXT("The foundry is the last kind, in the mod's pack"), Content.GetDef(6).Pack, Mod->PackId);
+	TestEqual(TEXT("The foundry is the first of the mod's kinds, in the mod's pack"), Content.GetDef(6).Pack, Mod->PackId);
+	TestTrue(TEXT("The floor is the last, and the only kind with a surface"), Content.GetDef(7).Pack == Mod->PackId && Content.GetDef(7).bSurface && !Content.GetDef(6).bSurface && !Content.GetDef(4).bSurface);
 	TestEqual(TEXT("Steel is the last item"), Content.GetItem(4).Pack, Mod->PackId);
 	TestTrue(TEXT("The table is not the base game's"), Content.Hash() != FContent::MakeBase().Hash());
 	const UDFSimContentPack* Alone[] = { Mod };
@@ -249,6 +252,26 @@ bool FDFSimContentSampleModTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Two plates were fed"), Fed, 2);
 	TestEqual(TEXT("One steel came out and is in the chest"), static_cast<int32>(Sim.GetStored(12, 10, 4)), 1);
 	TestEqual(TEXT("The plates are used up"), static_cast<int32>(Sim.GetStored(12, 10, 2)), 0);
+
+	// The floor takes what is built on it: a chest a level up, and the floor stays while it is there
+	const auto PlaceAt = [](int32 X, int32 Y, int32 Kind, int32 Level) {
+		FCommand Command;
+		Command.Type = static_cast<uint16>(EFactoryCommand::Place);
+		Command.Args[0] = X;
+		Command.Args[1] = Y;
+		Command.Args[2] = Kind;
+		Command.Args[3] = static_cast<int32>(EDirection::East) + 256 * Level;
+		return Command;
+	};
+	TestTrue(TEXT("A floor is built on the ground"), Sim.Apply(PlaceAt(20, 20, 7, 0)) == EFactoryResult::Done);
+	TestTrue(TEXT("A chest on it"), Sim.Apply(PlaceAt(21, 21, 4, 1)) == EFactoryResult::Done);
+	TestTrue(TEXT("Nothing can be built a level up where there is no floor"), Sim.Apply(PlaceAt(25, 25, 4, 1)) != EFactoryResult::Done);
+	FCommand TakeDown;
+	TakeDown.Type = static_cast<uint16>(EFactoryCommand::Remove);
+	TakeDown.Args[0] = 20;
+	TakeDown.Args[1] = 20;
+	TakeDown.Args[2] = 0;
+	TestTrue(TEXT("The floor is not taken down with the chest on it"), Sim.Apply(TakeDown) != EFactoryResult::Done);
 	return true;
 }
 
@@ -290,7 +313,7 @@ bool FDFSimContentSessionTest::RunTest(const FString& Parameters)
 		FContent Content;
 		const uint64 Mods[] = { ModId };
 		TestTrue(*FString::Printf(TEXT("The base game and the sample mod (%s)"), *Error), DFSimContent::BuildContent(Mods, Content, Error));
-		TestEqual(TEXT("Six kinds"), Content.Num(), 6);
+		TestEqual(TEXT("Seven kinds"), Content.Num(), 7);
 		TestTrue(TEXT("With no mods it is the base game's"), DFSimContent::BuildContent({}, Content, Error) && Content.Hash() == FContent::MakeBase().Hash());
 
 		const uint64 Missing[] = { ModId, 0x1234567812345678ull, 0x1111111111111111ull };
@@ -408,7 +431,7 @@ bool FDFSimContentFetchTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("It is not the installed one"), Fetched != Mod);
 	TestTrue(*FString::Printf(TEXT("The peer builds the host's table (%s)"), *Error), DFSimContent::BuildSessionContent(Params, Content, Error));
 	TestEqual(TEXT("With the host's hash"), Content.Hash(), static_cast<uint64>(Params.ContentHash));
-	TestEqual(TEXT("And the mod's kind"), Content.Num(), 6);
+	TestEqual(TEXT("And the mod's kinds"), Content.Num(), 7);
 	TestTrue(TEXT("A simulation can be made"), DFSimContent::MakeSessionSimulation(Params).IsValid());
 
 	// Fetched, the pack can be sent on
