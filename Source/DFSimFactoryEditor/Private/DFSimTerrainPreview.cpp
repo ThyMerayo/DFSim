@@ -151,6 +151,13 @@ namespace
 				return;
 			}
 			DFSimBakeTerrain::FRequest Request = GetDefault<UDFSimTerrainSettings>()->ToRequest();
+			// In a World Partition map the part under the map is held loaded while the preview is on, and made again when the map or the world changes
+			if (!Loader.IsValid() || LoadedWorld != World || LoadedRequest.OriginX != Request.OriginX || LoadedRequest.OriginY != Request.OriginY || LoadedRequest.CellSize != Request.CellSize || LoadedRequest.Settings.Width != Request.Settings.Width || LoadedRequest.Settings.Depth != Request.Settings.Depth)
+			{
+				Loader = MakeUnique<DFSimBakeTerrain::FMapLoader>(*World, Request);
+				LoadedWorld = World;
+				LoadedRequest = Request;
+			}
 			DFSimTerrain::FBakeSampler Sampler;
 			FString Error;
 			if (!DFSimBakeTerrain::MakeSampler(*World, Request, Sampler, Error))
@@ -194,6 +201,9 @@ namespace
 		float Since = Period;
 		FString LastSummary;
 		FString LastError;
+		TUniquePtr<DFSimBakeTerrain::FMapLoader> Loader;
+		TWeakObjectPtr<UWorld> LoadedWorld;
+		DFSimBakeTerrain::FRequest LoadedRequest;
 	};
 
 	TUniquePtr<FPreviewDrawer> Drawer;

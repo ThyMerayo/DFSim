@@ -60,6 +60,27 @@ namespace
 
 namespace DFSimBakeTerrain
 {
+	FMapLoader::FMapLoader(UWorld& World, const FRequest& Request)
+	{
+		if (World.GetWorldPartition() == nullptr)
+		{
+			return;
+		}
+		const double Margin = 2.0 * Request.CellSize;
+		const FBox Area(FVector(Request.OriginX - Margin, Request.OriginY - Margin, -HALF_WORLD_MAX), FVector(Request.OriginX + Request.Settings.Width * Request.CellSize + Margin, Request.OriginY + Request.Settings.Depth * Request.CellSize + Margin, HALF_WORLD_MAX));
+		Shape = MakeUnique<FLoaderAdapterShape>(&World, Area, TEXT("DFSimTerrain"));
+		Shape->SetUserCreated(true);
+		Shape->Load();
+	}
+
+	FMapLoader::~FMapLoader()
+	{
+		if (Shape.IsValid())
+		{
+			Shape->Unload();
+		}
+	}
+
 	ALandscapeProxy* FindLandscape(UWorld& World)
 	{
 		for (TActorIterator<ALandscapeProxy> It(&World); It; ++It)
@@ -265,14 +286,6 @@ int32 UDFSimBakeTerrainCommandlet::Main(const FString& Params)
 		return 1;
 	}
 	UWorld* World = GEditor != nullptr ? GEditor->GetEditorWorldContext().World() : nullptr;
-	// A World Partition map streams its Landscape in pieces, and nothing is loaded in a commandlet until it is asked for: load the whole map
-	TUniquePtr<FLoaderAdapterShape> Everything;
-	if (World != nullptr && World->GetWorldPartition() != nullptr)
-	{
-		Everything = MakeUnique<FLoaderAdapterShape>(World, FBox(FVector(-HALF_WORLD_MAX), FVector(HALF_WORLD_MAX)), TEXT("DFSimBakeTerrain"));
-		Everything->SetUserCreated(true);
-		Everything->Load();
-	}
 	if (World == nullptr)
 	{
 		UE_LOG(LogDFSimBakeTerrain, Error, TEXT("The map %s has no world"), *Map);
@@ -285,6 +298,8 @@ int32 UDFSimBakeTerrainCommandlet::Main(const FString& Params)
 	Request.CellSize = CellSize;
 	Request.BlockedLayer = BlockedName;
 	Request.OreLayer = OreName;
+	// A World Partition map streams its Landscape in pieces, and nothing is loaded in a commandlet until it is asked for: hold the part the map covers loaded
+	const DFSimBakeTerrain::FMapLoader Loader(*World, Request);
 	UDFSimTerrainAsset* Asset = nullptr;
 	FString Error;
 	if (!DFSimBakeTerrain::BakeToAsset(*World, Request, Out, Asset, Error))
