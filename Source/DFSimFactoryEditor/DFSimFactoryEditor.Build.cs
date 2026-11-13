@@ -32,6 +32,7 @@ public class DFSimFactoryEditor : ModuleRules
 				"DFSimRuntime",
 				"MeshDescription",
 				"PropertyEditor",
+				"RHI",
 				"Slate",
 				"SlateCore",
 				"StaticMeshDescription",

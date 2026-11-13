@@ -151,6 +151,7 @@ namespace
 				return;
 			}
 			DFSimBakeTerrain::FRequest Request = GetDefault<UDFSimTerrainSettings>()->ToRequest();
+			Request.bComposeLayers = false;
 			// In a World Partition map the part under the map is held loaded while the preview is on, and made again when the map or the world changes
 			if (!Loader.IsValid() || LoadedWorld != World || LoadedRequest.OriginX != Request.OriginX || LoadedRequest.OriginY != Request.OriginY || LoadedRequest.CellSize != Request.CellSize || LoadedRequest.Settings.Width != Request.Settings.Width || LoadedRequest.Settings.Depth != Request.Settings.Depth)
 			{

@@ -4,6 +4,7 @@
 #include "EngineUtils.h"
 #include "FileHelpers.h"
 #include "Landscape.h"
+#include "LandscapeInfo.h"
 #include "LandscapeProxy.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/PackageName.h"
@@ -41,6 +42,8 @@ bool FDFSimLandscapeWorldPartitionTest::RunTest(const FString& Parameters)
 	Request.Settings.Width = 8;
 	Request.Settings.Depth = 8;
 	Request.Settings.Tolerance = 1000.0f;
+	// The template's Landscape has two edit layers, which a run without rendering cannot put together: it is read as its heightmap is
+	Request.bComposeLayers = false;
 	TArray<DFSimTerrain::FHeightProblem> Problems;
 	FString Error;
 	{
@@ -52,6 +55,39 @@ bool FDFSimLandscapeWorldPartitionTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("The map is held loaded"), Loader.IsLoading());
 		TestTrue(*FString::Printf(TEXT("The Landscape of the template is read (%s)"), *Error), DFSimLandscapeTools::CheckHeights(*World, Request, Problems, Error));
 		AddInfo(FString::Printf(TEXT("%d of the points of an 8 x 8 map at the origin have no height or are not whole"), Problems.Num()));
+	}
+
+	// A map over the whole of the template's Landscape, which is several proxies: it is read through all of them
+	{
+		ALandscapeProxy* First = DFSimBakeTerrain::FindLandscape(*World);
+		TestNotNull(TEXT("The template has a Landscape"), First);
+		ULandscapeInfo* Info = First != nullptr ? First->GetLandscapeInfo() : nullptr;
+		int32 MinX = 0;
+		int32 MinY = 0;
+		int32 MaxX = -1;
+		int32 MaxY = -1;
+		if (Info != nullptr && Info->GetLandscapeExtent(MinX, MinY, MaxX, MaxY))
+		{
+			const FTransform ToWorld = First->LandscapeActorToWorld();
+			const FVector Corner = ToWorld.TransformPosition(FVector(MinX + 1, MinY + 1, 0.0));
+			DFSimBakeTerrain::FRequest Whole;
+			Whole.Settings.Width = 32;
+			Whole.Settings.Depth = 32;
+			Whole.Settings.Tolerance = 1000.0f;
+			Whole.bComposeLayers = false;
+			Whole.OriginX = static_cast<float>(Corner.X);
+			Whole.OriginY = static_cast<float>(Corner.Y);
+			Whole.CellSize = static_cast<float>((MaxX - MinX - 2) * ToWorld.GetScale3D().X / 32.0);
+			const DFSimBakeTerrain::FMapLoader Loader(*World, Whole);
+			int32 Proxies = 0;
+			for (TActorIterator<ALandscapeProxy> It(World); It; ++It)
+			{
+				++Proxies;
+			}
+			TestTrue(*FString::Printf(TEXT("The template's Landscape is several proxies (%d)"), Proxies), Proxies > 1);
+			TestTrue(*FString::Printf(TEXT("It is read across them (%s)"), *Error), DFSimLandscapeTools::CheckHeights(*World, Whole, Problems, Error));
+			TestEqual(TEXT("Every point of a map over all of it has a height"), Problems.Num(), 0);
+		}
 	}
 
 	// A Landscape made by the tool, in the partitioned world with the template's removed

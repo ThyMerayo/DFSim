@@ -129,6 +129,15 @@ namespace DFSimLandscapeTools
 	bool SnapHeights(UWorld& World, const DFSimBakeTerrain::FRequest& Request, int32& OutMoved, FString& OutError)
 	{
 		OutMoved = 0;
+		// A write goes to one edit layer, and the others would still add to it, so the height that comes out would not be the one set: a Landscape of several layers is
+		// not snapped
+		const ALandscapeProxy* Existing = DFSimBakeTerrain::FindLandscape(World);
+		const ALandscape* Master = Existing != nullptr && Existing->GetLandscapeInfo() != nullptr ? Existing->GetLandscapeInfo()->LandscapeActor.Get() : nullptr;
+		if (Master != nullptr && Master->GetLayersConst().Num() > 1)
+		{
+			OutError = FString::Printf(TEXT("the Landscape has %d edit layers, and a height set in one of them would still have the others added to it: snap before the layers are added, or merge them"), Master->GetLayersConst().Num());
+			return false;
+		}
 		TArray<DFSimTerrain::FHeightProblem> Problems;
 		if (!CheckHeights(World, Request, Problems, OutError))
 		{
