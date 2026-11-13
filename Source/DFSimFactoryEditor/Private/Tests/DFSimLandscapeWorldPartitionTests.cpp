@@ -21,9 +21,34 @@ bool FDFSimLandscapeWorldPartitionTest::RunTest(const FString& Parameters)
 {
 	// The engine's open world template is a World Partition map with a Landscape of proxies, which comes in pieces
 	const FString Map = TEXT("/Engine/Maps/Templates/OpenWorld");
-	if (!FPackageName::DoesPackageExist(Map) || !FEditorFileUtils::LoadMap(Map, false, false))
+	if (!FPackageName::DoesPackageExist(Map))
 	{
 		AddWarning(TEXT("The open world template is not there, so the World Partition case is not tried"));
+		return true;
+	}
+
+	// The map the editor has open now, to be open again afterwards (loading the template replaces it)
+	FString PreviousMap;
+	if (GEditor != nullptr)
+	{
+		const UWorld* Previous = GEditor->GetEditorWorldContext().World();
+		if (Previous != nullptr && Previous->GetOutermost() != nullptr)
+		{
+			if (Previous->GetOutermost()->IsDirty())
+			{
+				AddInfo(TEXT("The open map has unsaved changes, which loading the open world template would lose, so the World Partition case is skipped (save the map to run it)"));
+				return true;
+			}
+			const FString Name = Previous->GetOutermost()->GetName();
+			if (FPackageName::DoesPackageExist(Name))
+			{
+				PreviousMap = Name;
+			}
+		}
+	}
+	if (!FEditorFileUtils::LoadMap(Map, false, false))
+	{
+		AddWarning(TEXT("The open world template could not be loaded, so the World Partition case is not tried"));
 		return true;
 	}
 	UWorld* World = GEditor != nullptr ? GEditor->GetEditorWorldContext().World() : nullptr;
@@ -33,8 +58,11 @@ bool FDFSimLandscapeWorldPartitionTest::RunTest(const FString& Parameters)
 	}
 	ON_SCOPE_EXIT
 	{
-		// Leave the editor on an empty map, so that nothing of this one stays open
-		GEditor->NewMap();
+		// Leave the editor on the map it had, or on an empty one if that was not a saved map, so that nothing of this one stays open
+		if (PreviousMap.IsEmpty() || !FEditorFileUtils::LoadMap(PreviousMap, false, false))
+		{
+			GEditor->NewMap();
+		}
 	};
 
 	// Where the Landscape is: a map over its first piece
