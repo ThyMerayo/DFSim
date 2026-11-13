@@ -111,6 +111,7 @@ int32 UDFSimCreateBaseContentCommandlet::Main(const FString& Params)
 		Structure->Width = Def.Width;
 		Structure->Depth = Def.Depth;
 		Structure->Height = Def.Height;
+		Structure->bSurface = Def.bSurface;
 		for (int32 Port = 0; Port < Def.NumPorts; ++Port)
 		{
 			FDFSimPort& Made = Structure->Ports.AddDefaulted_GetRef();
