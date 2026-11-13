@@ -7,9 +7,11 @@
 #include "LandscapeComponent.h"
 #include "LandscapeDataAccess.h"
 #include "LandscapeEdit.h"
+#include "LandscapeEditLayer.h"
 #include "LandscapeInfo.h"
 #include "LandscapeLayerInfoObject.h"
 #include "Misc/AutomationTest.h"
+#include "RHI.h"
 #include "UObject/Package.h"
 
 #include "DFSimBakeTerrainCommandlet.h"
@@ -80,7 +82,14 @@ bool RunHeightCases(FAutomationTestBase& Test, UWorld& World)
 
 	// A hill on whole meters, with points left off them and under zero (the build height is 1000 meters, which this Landscape, 256 up from its actor, cannot reach)
 	ULandscapeInfo* Info = Landscape->GetLandscapeInfo();
-	const auto Set = [Info](int32 X, int32 Y, float Meters) {
+	const auto Set = [Landscape, Info](int32 X, int32 Y, float Meters) {
+		// With rendering, edits are made in the first edit layer, as an artist makes them, so that composing the layers keeps them; without it nothing composes and the
+		// edit goes straight into the heightmap
+		TOptional<FScopedSetLandscapeEditingLayer> Scope;
+		if (!GUsingNullRHI)
+		{
+			Scope.Emplace(Landscape, Landscape->GetEditLayerConst(0)->GetGuid());
+		}
 		FLandscapeEditDataInterface EditData(Info);
 		const uint16 Value = LandscapeDataAccess::GetTexHeight(Meters);
 		EditData.SetHeightData(X, Y, X, Y, &Value, 0, true);
@@ -145,6 +154,13 @@ bool RunHeightCases(FAutomationTestBase& Test, UWorld& World)
 		}
 		ULandscapeInfo* Info = Landscape->GetLandscapeInfo();
 		{
+			// With rendering, edits are made in the first edit layer, as an artist makes them, so that composing the layers keeps them; without it nothing composes and the
+			// edit goes straight into the heightmap
+			TOptional<FScopedSetLandscapeEditingLayer> Scope;
+			if (!GUsingNullRHI)
+			{
+				Scope.Emplace(Landscape, Landscape->GetEditLayerConst(0)->GetGuid());
+			}
 			FLandscapeEditDataInterface EditData(Info);
 			const uint16 Off = LandscapeDataAccess::GetTexHeight(2.4f);
 			EditData.SetHeightData(4, 2, 4, 2, &Off, 0, true);
@@ -218,6 +234,13 @@ bool FDFSimLandscapeToolsTest::RunTest(const FString& Parameters)
 	// Sculpting a hill on whole meters and painting a layer are read by the bake: this is what a person does with the Landscape
 	ULandscapeInfo* Info = Landscape->GetLandscapeInfo();
 	{
+		// With rendering, edits are made in the first edit layer, as an artist makes them, so that composing the layers keeps them; without it nothing composes and the
+		// edit goes straight into the heightmap
+		TOptional<FScopedSetLandscapeEditingLayer> Scope;
+		if (!GUsingNullRHI)
+		{
+			Scope.Emplace(Landscape, Landscape->GetEditLayerConst(0)->GetGuid());
+		}
 		FLandscapeEditDataInterface EditData(Info);
 		TArray<uint16> Hill;
 		Hill.Init(static_cast<uint16>(32768 + 5 * 128), 3 * 3);

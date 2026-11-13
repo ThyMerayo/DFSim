@@ -4,9 +4,11 @@
 #include "Landscape.h"
 #include "LandscapeComponent.h"
 #include "LandscapeEdit.h"
+#include "LandscapeEditLayer.h"
 #include "LandscapeInfo.h"
 #include "LandscapeLayerInfoObject.h"
 #include "Misc/AutomationTest.h"
+#include "RHI.h"
 #include "UObject/Package.h"
 
 #include "DFSimBakeTerrainCommandlet.h"
@@ -72,6 +74,13 @@ namespace
 						const bool bOre = X >= 20 && X <= 23 && Y >= 25 && Y <= 28;
 						Weights[Y * LandscapeSide + X] = (Name == "Blocked" ? bBlocked : bOre) ? 255 : 0;
 					}
+				}
+				// With rendering, edits are made in the first edit layer, as an artist makes them, so that composing the layers keeps them; without it nothing composes and the
+				// edit goes straight into the heightmap
+				TOptional<FScopedSetLandscapeEditingLayer> Scope;
+				if (!GUsingNullRHI)
+				{
+					Scope.Emplace(Landscape, Landscape->GetEditLayerConst(0)->GetGuid());
 				}
 				FLandscapeEditDataInterface EditData(Info);
 				EditData.SetAlphaData(LayerInfo, 0, 0, LandscapeSide - 1, LandscapeSide - 1, Weights.GetData(), LandscapeSide);

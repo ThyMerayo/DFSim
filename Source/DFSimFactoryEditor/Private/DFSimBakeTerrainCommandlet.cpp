@@ -13,6 +13,7 @@
 #include "LandscapeLayerInfoObject.h"
 #include "LandscapeProxy.h"
 #include "Misc/PackageName.h"
+#include "RHI.h"
 #include "Misc/Parse.h"
 #include "WorldPartition/LoaderAdapter/LoaderAdapterShape.h"
 #include "WorldPartition/WorldPartition.h"
@@ -164,6 +165,19 @@ namespace DFSimBakeTerrain
 		{
 			OutError = TEXT("the Landscape has no info");
 			return false;
+		}
+
+		// A Landscape with edit layers has its final heightmap made by rendering them, which only a rendering editor does: with one layer there is nothing to compose, with
+		// more a stale heightmap would bake without what is sculpted on the others, so that is refused where nothing renders
+		ALandscape* Master = Info->LandscapeActor.Get();
+		if (Master != nullptr && Request.bComposeLayers)
+		{
+			if (Master->GetLayersConst().Num() > 1 && GUsingNullRHI)
+			{
+				OutError = FString::Printf(TEXT("the Landscape has %d edit layers, which are put together by rendering them: run this in an editor that renders (not with -nullrhi), or merge the layers"), Master->GetLayersConst().Num());
+				return false;
+			}
+			Master->ForceUpdateLayersContent();
 		}
 		const TSharedRef<FHeightSource> Source = MakeShared<FHeightSource>();
 		Source->ToWorld = Landscape->LandscapeActorToWorld();

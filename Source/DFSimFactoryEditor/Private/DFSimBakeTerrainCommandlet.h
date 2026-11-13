@@ -26,6 +26,9 @@ namespace DFSimBakeTerrain
 		// The names of the paint layers that mark blocked cells and ore, empty for none
 		FString BlockedLayer;
 		FString OreLayer;
+		// Whether to have the Landscape's edit layers composed into its heightmap before it is read: what is sculpted on several layers is only in the heightmap once the
+		// editor has rendered them. The tools on demand want it; the preview, which reads twice a second in an editor that renders them itself, does not.
+		bool bComposeLayers = true;
 	};
 
 	// Keeps the part of a World Partition world that the map covers loaded (a margin of two cells around it), for as long as it lives: the Landscape of such a world
