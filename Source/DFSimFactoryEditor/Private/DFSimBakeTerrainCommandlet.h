@@ -10,6 +10,7 @@
 #include "DFSimBakeTerrainCommandlet.generated.h"
 
 class ALandscapeProxy;
+class FLoaderAdapterShape;
 class UDFSimTerrainAsset;
 class UWorld;
 
@@ -25,6 +26,23 @@ namespace DFSimBakeTerrain
 		// The names of the paint layers that mark blocked cells and ore, empty for none
 		FString BlockedLayer;
 		FString OreLayer;
+	};
+
+	// Keeps the part of a World Partition world that the map covers loaded (a margin of two cells around it), for as long as it lives: the Landscape of such a world
+	// comes in pieces that are not there until they are asked for. In a world that is not partitioned it does nothing.
+	class FMapLoader
+	{
+	public:
+		FMapLoader(UWorld& World, const FRequest& Request);
+		~FMapLoader();
+		FMapLoader(const FMapLoader&) = delete;
+		FMapLoader& operator=(const FMapLoader&) = delete;
+
+		// Whether the world is partitioned and its map is held loaded
+		[[nodiscard]] bool IsLoading() const { return Shape.IsValid(); }
+
+	private:
+		TUniquePtr<FLoaderAdapterShape> Shape;
 	};
 
 	// The first Landscape of the world, or null

@@ -59,6 +59,7 @@ namespace
 			return;
 		}
 		const DFSimBakeTerrain::FRequest Request = HeightRequest();
+		const DFSimBakeTerrain::FMapLoader Loader(*World, Request);
 		TArray<DFSimTerrain::FHeightProblem> Problems;
 		FString Error;
 		if (!DFSimLandscapeTools::CheckHeights(*World, Request, Problems, Error))
@@ -87,7 +88,9 @@ namespace
 		}
 		int32 Moved = 0;
 		FString Error;
-		if (!DFSimLandscapeTools::SnapHeights(*World, HeightRequest(), Moved, Error))
+		const DFSimBakeTerrain::FRequest Request = HeightRequest();
+		const DFSimBakeTerrain::FMapLoader Loader(*World, Request);
+		if (!DFSimLandscapeTools::SnapHeights(*World, Request, Moved, Error))
 		{
 			Notify(FText::FromString(FString::Printf(TEXT("DFSim: nothing was snapped: %s"), *Error)), false);
 			return;
@@ -105,6 +108,7 @@ namespace
 		const UDFSimTerrainSettings& Settings = *GetDefault<UDFSimTerrainSettings>();
 		UDFSimTerrainAsset* Asset = nullptr;
 		FString Error;
+		const DFSimBakeTerrain::FMapLoader Loader(*World, Settings.ToRequest());
 		if (!DFSimBakeTerrain::BakeToAsset(*World, Settings.ToRequest(), Settings.TerrainAsset, Asset, Error) || !DFSimAssetMaking::Save(Asset, Error))
 		{
 			Notify(FText::FromString(FString::Printf(TEXT("DFSim: the terrain was not baked: %s"), *Error)), false);
