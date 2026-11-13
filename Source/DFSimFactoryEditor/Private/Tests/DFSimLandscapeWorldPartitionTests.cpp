@@ -36,7 +36,7 @@ bool FDFSimLandscapeWorldPartitionTest::RunTest(const FString& Parameters)
 		{
 			if (Previous->GetOutermost()->IsDirty())
 			{
-				AddWarning(TEXT("The open map has unsaved changes, which loading the open world template would lose, so the World Partition case is not tried"));
+				AddInfo(TEXT("The open map has unsaved changes, which loading the open world template would lose, so the World Partition case is skipped (save the map to run it)"));
 				return true;
 			}
 			const FString Name = Previous->GetOutermost()->GetName();
