@@ -183,6 +183,14 @@ namespace DFSimBaseMeshes
 		return Build(Mesh, Shape, Material);
 	}
 
+	bool SetUpFloorMesh(UStaticMesh& Mesh, UMaterialInterface* Material)
+	{
+		FShapeBuilder Shape;
+		Shape.AddBox(FVector3f(0, 0, 46), FVector3f(100, 100, 92), FColor(88, 90, 96));
+		Shape.AddBox(FVector3f(0, 0, 96), FVector3f(100, 100, 8), FColor(150, 152, 158));
+		return Build(Mesh, Shape, Material);
+	}
+
 	bool SetUpFoundryMesh(UStaticMesh& Mesh, UMaterialInterface* Material)
 	{
 		FShapeBuilder Shape;

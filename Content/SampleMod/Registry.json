@@ -6,7 +6,8 @@
 	},
 	"structures":
 	{
-		"DA_Foundry": 1
+		"DA_Foundry": 1,
+		"DA_Floor": 2
 	},
 	"retiredItems": [],
 	"retiredStructures": []
