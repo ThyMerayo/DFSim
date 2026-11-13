@@ -187,9 +187,19 @@ bool FDFSimContentSampleModTest::RunTest(const FString& Parameters)
 		return false;
 	}
 	TestTrue(TEXT("It has a pack id of its own"), Mod->PackId != 0);
-	TestEqual(TEXT("One item and two structures"), Mod->Items.Num() + Mod->Structures.Num() * 10, 21);
-	if (Mod->Structures.Num() == 2 && Mod->Structures[0] != nullptr && Mod->Structures[1] != nullptr)
+	TestEqual(TEXT("One item and four structures"), Mod->Items.Num() + Mod->Structures.Num() * 10, 41);
+	if (Mod->Structures.Num() == 4 && Mod->Structures[0] != nullptr && Mod->Structures[1] != nullptr && Mod->Structures[2] != nullptr && Mod->Structures[3] != nullptr)
 	{
+		// The inclines: two cells long and two levels tall, that hang, with a port in on the west and a port out on the east a level up or down
+		for (int32 Index = 2; Index < 4; ++Index)
+		{
+			const UDFSimStructureDef& Slope = *Mod->Structures[Index];
+			const bool bUp = Index == 2;
+			TestTrue(TEXT("An incline is two cells long, one wide and two levels tall, and hangs"), Slope.bHanging && !Slope.bSurface && Slope.Width == 2 && Slope.Depth == 1 && Slope.Height == 2);
+			TestTrue(TEXT("It takes items in at the west end and hands them on at the east end, a level up or down"), Slope.Ports.Num() == 2 && !Slope.Ports[0].bOutput && Slope.Ports[0].X == 0 && Slope.Ports[0].Direction == EDFSimPortDirection::West && Slope.Ports[0].Level == (bUp ? 0 : 1) && Slope.Ports[1].bOutput && Slope.Ports[1].X == 1 && Slope.Ports[1].Direction == EDFSimPortDirection::East && Slope.Ports[1].Level == (bUp ? 1 : 0));
+			TestNotNull(TEXT("With a mesh of its own"), Slope.Mesh.LoadSynchronous());
+		}
+		TestFalse(TEXT("The foundry and the floor do not hang"), Mod->Structures[0]->bHanging || Mod->Structures[1]->bHanging);
 		TestTrue(TEXT("The second is a floor: three by three, a level tall, with a surface, and a mesh of its own"), Mod->Structures[1]->bSurface && Mod->Structures[1]->Width == 3 && Mod->Structures[1]->Depth == 3 && Mod->Structures[1]->Height == 1 && Mod->Structures[1]->Mesh.LoadSynchronous() != nullptr);
 		TestFalse(TEXT("And the foundry has none"), Mod->Structures[0]->bSurface);
 		// The art of the mod's own: the view finds it by the kind's pack and id
@@ -206,7 +216,7 @@ bool FDFSimContentSampleModTest::RunTest(const FString& Parameters)
 		FString Path;
 		TestTrue(TEXT("It has a registry"), FDFSimRegistry::FindFor(*Mod, Path) && Registry.Load(Path, Error));
 		TestEqual(TEXT("Of its pack id"), Registry.Pack, Mod->PackId);
-		TestEqual(TEXT("With its item and its two structures"), Registry.Items.Num() + Registry.Structures.Num(), 3);
+		TestEqual(TEXT("With its item and its two structures"), Registry.Items.Num() + Registry.Structures.Num(), 5);
 	}
 #endif
 
@@ -215,10 +225,11 @@ bool FDFSimContentSampleModTest::RunTest(const FString& Parameters)
 	FString Error;
 	const UDFSimContentPack* Both[] = { Mod, Base };
 	TestTrue(*FString::Printf(TEXT("It compiles with the base game (%s)"), *Error), DFSimContent::Compile(Both, Content, Error));
-	TestEqual(TEXT("Seven kinds"), Content.Num(), 7);
+	TestEqual(TEXT("Nine kinds"), Content.Num(), 9);
 	TestEqual(TEXT("Four items"), Content.NumItems(), 4);
 	TestEqual(TEXT("The foundry is the first of the mod's kinds, in the mod's pack"), Content.GetDef(6).Pack, Mod->PackId);
-	TestTrue(TEXT("The floor is the last, and the only kind with a surface"), Content.GetDef(7).Pack == Mod->PackId && Content.GetDef(7).bSurface && !Content.GetDef(6).bSurface && !Content.GetDef(4).bSurface);
+	TestTrue(TEXT("The floor is the next, and the only kind with a surface"), Content.GetDef(7).Pack == Mod->PackId && Content.GetDef(7).bSurface && !Content.GetDef(6).bSurface && !Content.GetDef(4).bSurface);
+	TestTrue(TEXT("The inclines are the last two, and hang, as the base game's belt does"), Content.GetDef(8).bHanging && Content.GetDef(9).bHanging && Content.GetDef(1).bHanging && !Content.GetDef(7).bHanging && !Content.GetDef(6).bHanging);
 	TestEqual(TEXT("Steel is the last item"), Content.GetItem(4).Pack, Mod->PackId);
 	TestTrue(TEXT("The table is not the base game's"), Content.Hash() != FContent::MakeBase().Hash());
 	const UDFSimContentPack* Alone[] = { Mod };
@@ -313,7 +324,7 @@ bool FDFSimContentSessionTest::RunTest(const FString& Parameters)
 		FContent Content;
 		const uint64 Mods[] = { ModId };
 		TestTrue(*FString::Printf(TEXT("The base game and the sample mod (%s)"), *Error), DFSimContent::BuildContent(Mods, Content, Error));
-		TestEqual(TEXT("Seven kinds"), Content.Num(), 7);
+		TestEqual(TEXT("Nine kinds"), Content.Num(), 9);
 		TestTrue(TEXT("With no mods it is the base game's"), DFSimContent::BuildContent({}, Content, Error) && Content.Hash() == FContent::MakeBase().Hash());
 
 		const uint64 Missing[] = { ModId, 0x1234567812345678ull, 0x1111111111111111ull };
@@ -431,7 +442,7 @@ bool FDFSimContentFetchTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("It is not the installed one"), Fetched != Mod);
 	TestTrue(*FString::Printf(TEXT("The peer builds the host's table (%s)"), *Error), DFSimContent::BuildSessionContent(Params, Content, Error));
 	TestEqual(TEXT("With the host's hash"), Content.Hash(), static_cast<uint64>(Params.ContentHash));
-	TestEqual(TEXT("And the mod's kinds"), Content.Num(), 7);
+	TestEqual(TEXT("And the mod's kinds"), Content.Num(), 9);
 	TestTrue(TEXT("A simulation can be made"), DFSimContent::MakeSessionSimulation(Params).IsValid());
 
 	// Fetched, the pack can be sent on
@@ -473,6 +484,7 @@ bool FDFSimContentBoxesTest::RunTest(const FString& Parameters)
 	UDFSimStructureDef* Plain = Maker.Structure(2, nullptr);
 	UDFSimContentPack* Pack = Maker.Pack({}, { Big, Plain });
 	Pack->PackId = 0x0badc0de12345678ull;
+	Plain->bHanging = true;
 
 	// The assets compile to the box and the ports of the table
 	FContent Content;
@@ -481,6 +493,7 @@ bool FDFSimContentBoxesTest::RunTest(const FString& Parameters)
 	const FStructureDef& Compiled = Content.GetDef(1);
 	TestTrue(TEXT("It has the box"), Compiled.Width == 3 && Compiled.Depth == 2 && Compiled.Height == 2);
 	TestTrue(TEXT("And a surface, which the plain one lacks"), Compiled.bSurface && !Content.GetDef(2).bSurface);
+	TestTrue(TEXT("The plain one may hang, which the big one may not"), Content.GetDef(2).bHanging && !Compiled.bHanging);
 	TestEqual(TEXT("And two ports"), static_cast<int32>(Compiled.NumPorts), 2);
 	TestTrue(TEXT("The first takes in at the west"), !Compiled.Ports[0].bOutput && Compiled.Ports[0].X == 0 && Compiled.Ports[0].Y == 0 && Compiled.Ports[0].Direction == 2);
 	TestTrue(TEXT("The second hands on at the east"), Compiled.Ports[1].bOutput && Compiled.Ports[1].X == 2 && Compiled.Ports[1].Y == 1 && Compiled.Ports[1].Direction == 0);
@@ -499,6 +512,11 @@ bool FDFSimContentBoxesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("The same without a surface compiles"), DFSimContent::Compile(*Pack, NoSurface, Error));
 	TestTrue(TEXT("And is another table: whether others can stand on it is in the hash"), NoSurface.Hash() != Content.Hash());
 	Big->bSurface = true;
+	FContent NoHanging;
+	Plain->bHanging = false;
+	TestTrue(TEXT("The same with nothing that hangs compiles"), DFSimContent::Compile(*Pack, NoHanging, Error));
+	TestTrue(TEXT("And is another table: whether a kind is held by its links is in the hash"), NoHanging.Hash() != Content.Hash());
+	Plain->bHanging = true;
 
 	// What the bundle carries: the peer makes the same table from the bytes
 	TArray<uint8> Bytes;
@@ -517,6 +535,7 @@ bool FDFSimContentBoxesTest::RunTest(const FString& Parameters)
 		TestTrue(*FString::Printf(TEXT("It compiles (%s)"), *Error), DFSimContent::Compile(*Fetched, Peer, Error));
 		TestEqual(TEXT("To the host's table"), Peer.Hash(), Content.Hash());
 		TestTrue(TEXT("With its surface"), Peer.GetDef(1).bSurface && !Peer.GetDef(2).bSurface);
+		TestTrue(TEXT("And what hangs"), Peer.GetDef(2).bHanging && !Peer.GetDef(1).bHanging);
 	}
 
 	// What is refused: a box that is not one, too many ports, a port off its face, two that hand on
@@ -526,6 +545,9 @@ bool FDFSimContentBoxesTest::RunTest(const FString& Parameters)
 		TestFalse(What, DFSimContent::Compile(*Pack, Out, Reason));
 		TestFalse(TEXT("With the reason"), Reason.IsEmpty());
 	};
+	Big->bHanging = true;
+	Refused(TEXT("A kind that hangs and is a surface"));
+	Big->bHanging = false;
 	Big->Width = 0;
 	Refused(TEXT("A box of no width"));
 	Big->Width = DFSim::CellsPerChunk + 1;

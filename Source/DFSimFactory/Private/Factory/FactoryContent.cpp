@@ -220,6 +220,8 @@ namespace DFSim
 		FStructureDef Belt;
 		Belt.Id = static_cast<KindId>(EBuilding::Belt);
 		Belt.Machine = static_cast<ParamRow>(BeltRow);
+		// A belt is a conduit: it is held by its links where nothing stands under it
+		Belt.bHanging = true;
 		(void)Content.AddKind(Belt);
 		FStructureDef Miner;
 		Miner.Id = static_cast<KindId>(EBuilding::Miner);

@@ -64,6 +64,22 @@ namespace DFSimView
 			return FTransform(Turn(Direction), FVector(CenterX * TileSize, CenterY * TileSize, Base), FVector(Def.Width * Unit, Def.Depth * Unit, Rise * Unit));
 		}
 
+		// A kind with an input port at one level and its output at another is a slope (an incline): the levels of the first such input and of the output
+		bool SlopeLevels(const DFSim::FStructureDef& Def, float& OutFrom, float& OutTo)
+		{
+			const DFSim::FPortDef* Output = Def.FindOutput();
+			for (int32 Index = 0; Output != nullptr && Index < Def.NumPorts; ++Index)
+			{
+				if (!Def.Ports[Index].bOutput && Def.Ports[Index].Level != Output->Level)
+				{
+					OutFrom = static_cast<float>(Def.Ports[Index].Level);
+					OutTo = static_cast<float>(Output->Level);
+					return true;
+				}
+			}
+			return false;
+		}
+
 		// A slab lying on the ground of a cell: its middle is the average of the cell's four corners (Lift units above it) and it is tilted to the slope of the
 		// ground there, the way the cell rises along +X and along +Y. A flat cell is a flat slab.
 		FTransform OnGround(const DFSim::FTerrain& Terrain, int32 X, int32 Y, float TileSize, float Lift, float Width, float Thickness)
@@ -219,7 +235,12 @@ namespace DFSimView
 
 			const FKindLook& Look = Looks[Tile.Building];
 			TArray<FTransform>& Kind = Out.Kinds[Tile.Building];
-			const float Top = Base + Look.Top * Unit * Def.Height;
+			// What a slope carries is drawn along it: the top of a belt (8 units) over the level it is at on the way from the input to the output, and its middle for what
+			// is drawn once
+			float From = 0.0f;
+			float To = 0.0f;
+			const bool bSlope = SlopeLevels(Def, From, To);
+			const float Top = bSlope ? Base + (0.5f * (From + To) * 100.0f + 8.0f) * Unit : Base + Look.Top * Unit * Def.Height;
 			// A store grows as it fills, from the ground up
 			const float Fill = Look.bFills ? FMath::Min(1.0f, static_cast<float>(Tile.Stored) / 100.0f) : -1.0f;
 			Kind.Add(KindTransform(Look, Def, Box, Tile.Direction, TileSize, Fill, Base));
@@ -231,8 +252,11 @@ namespace DFSimView
 			{
 				// On the front half, a third of a tile in from the front edge (a quarter turn swaps which of the box's sides that is)
 				const FVector2D Way = Facing(Tile.Direction);
-				const float Reach = 0.5f * (Way.X != 0.0 ? Box.Width : Box.Depth) - 0.2f;
-				Layer(ELayer::Arrow, CenterX, CenterY, Top + 2.0f * Unit, 0.3f, 0.3f, 0.06f, Way * Reach);
+				const float Length = static_cast<float>(Way.X != 0.0 ? Box.Width : Box.Depth);
+				const float Reach = 0.5f * Length - 0.2f;
+				// On a slope the arrow is at the height of the slope there
+				const float ArrowTop = bSlope ? Base + ((From + (To - From) * (1.0f - 0.2f / Length)) * 100.0f + 8.0f) * Unit : Top;
+				Layer(ELayer::Arrow, CenterX, CenterY, ArrowTop + 2.0f * Unit, 0.3f, 0.3f, 0.06f, Way * Reach);
 			}
 			if (Look.bShowsItem && Content.IsItem(Tile.Item))
 			{

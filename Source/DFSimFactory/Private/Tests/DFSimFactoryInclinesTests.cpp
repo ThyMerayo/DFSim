@@ -133,15 +133,15 @@ bool FDFSimInclineContentTest::RunTest(const FString& Parameters)
 	FStructureDef Both = MakeSlope(Base, 6, 2, 2, 0, 1);
 	Both.bSurface = true;
 	TestTrue(TEXT("A kind that hangs is not a surface"), ValidateWith(Both) == EContentError::BadStacking);
-	TestFalse(TEXT("The base game has no kind that hangs"), [&Base] {
+	TestTrue(TEXT("The belt of the base game hangs, and nothing else in it does"), [&Base] {
 		for (int32 Index = 1; Index <= Base.Num(); ++Index)
 		{
-			if (Base.GetDef(static_cast<uint32>(Index)).bHanging)
+			if (Base.GetDef(static_cast<uint32>(Index)).bHanging != (Index == static_cast<int32>(EBuilding::Belt)))
 			{
-				return true;
+				return false;
 			}
 		}
-		return false;
+		return true;
 	}());
 	return true;
 }
@@ -169,10 +169,17 @@ bool FDFSimInclinePlaceTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("A piece that hangs with nothing to hold it"), Sim.Apply(InclinePlace(6, 8, HangingBeltKind, 1)) == EFactoryResult::Unsupported);
 	TestTrue(TEXT("On a level the belts are not on"), Sim.Apply(InclinePlace(9, 4, HangingBeltKind, 2)) == EFactoryResult::Unsupported);
 	TestTrue(TEXT("Beside a belt, which hands on past its end and not to its side"), Sim.Apply(InclinePlace(6, 5, HangingBeltKind, 1)) == EFactoryResult::Unsupported);
-	TestTrue(TEXT("A belt that cannot hang, where one that can would be held"), Sim.Apply(InclinePlace(9, 4, PlainBelt, 1)) == EFactoryResult::Unsupported);
+	TestTrue(TEXT("A belt of the base game hangs too"), Sim.CheckPlace(9, 4, PlainBelt, 0, 1) == EFactoryResult::Done);
 	TestTrue(TEXT("A chest cannot either"), Sim.Apply(InclinePlace(9, 5, PlainChest, 1)) == EFactoryResult::Unsupported);
 	TestTrue(TEXT("A belt that hangs inside the incline"), Sim.Apply(InclinePlace(5, 4, HangingBeltKind, 1)) == EFactoryResult::Occupied);
 	TestTrue(TEXT("Before the incline a level up, where it takes nothing in"), Sim.Apply(InclinePlace(3, 4, HangingBeltKind, 1)) == EFactoryResult::Unsupported);
+
+	// A kind that cannot hang is not held, where one that can would be
+	{
+		FFactorySimulation Sturdy(1, MakeInclineContent(false));
+		TestTrue(TEXT("The same incline"), Sturdy.Apply(InclinePlace(4, 4, InclineKind, 0)) == EFactoryResult::Done);
+		TestTrue(TEXT("Needs a belt that may hang, and this one cannot"), Sturdy.Apply(InclinePlace(6, 4, HangingBeltKind, 1)) == EFactoryResult::Unsupported);
+	}
 
 	// The descent takes in from the belts a level up, so it is built where they end
 	TestTrue(TEXT("The descent where the belts end"), Sim.Apply(InclinePlace(9, 4, DescentKind, 0)) == EFactoryResult::Done);

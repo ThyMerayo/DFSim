@@ -23,6 +23,9 @@ namespace DFSimBaseMeshes
 	// The mesh of the sample mod's floor, a block a whole level tall with a lighter plate on top, so that what stands on it stands on the top of its box
 	[[nodiscard]] bool SetUpFloorMesh(UStaticMesh& Mesh, UMaterialInterface* Material);
 
+	// The mesh of the sample mod's inclines: a wedge for a box two cells long and two levels tall that the belt rises or, descending, falls along by one level
+	[[nodiscard]] bool SetUpInclineMesh(UStaticMesh& Mesh, UMaterialInterface* Material, bool bDescending);
+
 	// The mesh of the sample mod's foundry, in the same style and with the same material
 	[[nodiscard]] bool SetUpFoundryMesh(UStaticMesh& Mesh, UMaterialInterface* Material);
 } // namespace DFSimBaseMeshes

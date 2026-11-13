@@ -201,6 +201,11 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Simulation")
 	bool bSurface = false;
 
+	// Whether it may be held by its links where nothing stands under it: a conduit (a belt, an incline) is supported while a chain of links leads from it to a structure
+	// that stands. An incline is one with an input port at one level and its output at another, rising at most one level in two cells, and it is not a surface.
+	UPROPERTY(EditAnywhere, Category = "Simulation")
+	bool bHanging = false;
+
 	// Its ports, at most eight, at most one that hands on. With no input port it takes items from any side; with no output port it hands on to the cell past the
 	// front of its box.
 	UPROPERTY(EditAnywhere, Category = "Simulation")

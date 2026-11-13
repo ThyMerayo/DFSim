@@ -65,6 +65,11 @@ namespace DFSimView
 	// refuses with its reason; where it is off the map this is 0.
 	[[nodiscard]] DFSIMFACTORYRUNTIME_API int32 PlacementLevel(const DFSim::FFactorySimulation& Sim, int32 X, int32 Y, int32 Kind, int32 Direction);
 
+	// The level a click on a cell would place a structure at: the surface that is aimed at, or else the ground's level (PlacementLevel). A kind that may hang goes
+	// instead at the first level above the ground, up to a box's height, where the simulation takes it: where a belt carries on from the end of an incline that is
+	// above the ground, the cell it carries on at is aimed at on the ground, and the piece goes up to where it is held.
+	[[nodiscard]] DFSIMFACTORYRUNTIME_API int32 PlaceLevelAt(const DFSim::FFactorySimulation& Sim, int32 X, int32 Y, int32 Kind, int32 Direction, bool bOnSurface, int32 SurfaceLevel);
+
 	// The level of the structure the ground-level view finds on a cell: the lowest point of the ground under it
 	[[nodiscard]] DFSIMFACTORYRUNTIME_API int32 GroundLevelAt(const DFSim::FTerrain& Terrain, int32 X, int32 Y);
 
