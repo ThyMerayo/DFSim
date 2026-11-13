@@ -115,6 +115,93 @@ namespace DFSimView
 		return RayToTerrain(Terrain, Eye, Direction, TileSize, Reach, Ground) && TileAt(Ground, TileSize, OutX, OutY);
 	}
 
+	bool AimAt(const DFSim::FFactorySimulation& Sim, const FVector& Eye, const FVector& Direction, float TileSize, float Reach, FAim& OutAim)
+	{
+		using namespace DFSim;
+
+		OutAim = FAim();
+		if (Direction.IsNearlyZero())
+		{
+			return false;
+		}
+		const FVector Way = Direction.GetSafeNormal();
+		double Best = Reach;
+		FVector Ground = FVector::ZeroVector;
+		const bool bGround = RayToTerrain(Sim.GetTerrain(), Eye, Way, TileSize, Reach, Ground);
+		if (bGround)
+		{
+			Best = FVector::Dist(Eye, Ground);
+		}
+
+		// The nearest box the ray enters before it meets the ground, by the slabs of its three axes
+		int32 HitSlot = -1;
+		int32 HitAxis = -1;
+		for (int32 Slot = 0; Slot < Sim.GetSlotCount(); ++Slot)
+		{
+			if (!Sim.IsTaken(Slot))
+			{
+				continue;
+			}
+			const FCellBox Box = Sim.GetBox(Slot);
+			const FVector Low(Box.Corner.X * TileSize, Box.Corner.Y * TileSize, Box.Corner.Level * TileSize);
+			const FVector High((Box.Corner.X + Box.Width) * TileSize, (Box.Corner.Y + Box.Depth) * TileSize, (Box.Corner.Level + Box.Height) * TileSize);
+			double Enter = 0.0;
+			double Exit = Best;
+			int32 Axis = -1;
+			bool bMissed = false;
+			for (int32 I = 0; I < 3 && !bMissed; ++I)
+			{
+				if (FMath::Abs(Way[I]) < UE_DOUBLE_SMALL_NUMBER)
+				{
+					bMissed = Eye[I] < Low[I] || Eye[I] > High[I];
+					continue;
+				}
+				double A = (Low[I] - Eye[I]) / Way[I];
+				double B = (High[I] - Eye[I]) / Way[I];
+				if (A > B)
+				{
+					Swap(A, B);
+				}
+				if (A > Enter)
+				{
+					Enter = A;
+					Axis = I;
+				}
+				Exit = FMath::Min(Exit, B);
+			}
+			if (!bMissed && Enter <= Exit && Enter < Best && (Axis >= 0 || Enter == 0.0))
+			{
+				Best = Enter;
+				HitSlot = Slot;
+				HitAxis = Axis;
+			}
+		}
+
+		if (HitSlot < 0)
+		{
+			if (!bGround || !TileAt(Ground, TileSize, OutAim.X, OutAim.Y))
+			{
+				return false;
+			}
+			OutAim.TargetX = OutAim.X;
+			OutAim.TargetY = OutAim.Y;
+			OutAim.TargetLevel = GroundLevelAt(Sim.GetTerrain(), OutAim.X, OutAim.Y);
+			return true;
+		}
+		const FCellBox Box = Sim.GetBox(HitSlot);
+		const FVector Point = Eye + Way * Best;
+		OutAim.X = FMath::Clamp(FMath::FloorToInt(static_cast<float>(Point.X / TileSize)), static_cast<int32>(Box.Corner.X), Box.Corner.X + Box.Width - 1);
+		OutAim.Y = FMath::Clamp(FMath::FloorToInt(static_cast<float>(Point.Y / TileSize)), static_cast<int32>(Box.Corner.Y), Box.Corner.Y + Box.Depth - 1);
+		OutAim.bOnStructure = true;
+		OutAim.TargetX = Box.Corner.X;
+		OutAim.TargetY = Box.Corner.Y;
+		OutAim.TargetLevel = Box.Corner.Level;
+		const uint32 Kind = Sim.GetTile(Box.Corner.X, Box.Corner.Y, Box.Corner.Level).Building;
+		OutAim.bOnSurface = HitAxis == 2 && Way.Z < 0.0 && Sim.GetContent().IsKind(Kind) && Sim.GetContent().GetDef(Kind).bSurface;
+		OutAim.SurfaceLevel = Box.Corner.Level + Box.Height;
+		return true;
+	}
+
 	FVector2D Walked(const FVector2D& From, float Yaw, float Forward, float Right, float Speed, float DeltaSeconds, float TileSize)
 	{
 		FVector2D Wish(Forward, Right);

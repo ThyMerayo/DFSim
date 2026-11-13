@@ -278,6 +278,7 @@ void ADFSimFactoryView::HoverAt(int32 X, int32 Y)
 	Mode = EViewMode::TopDown;
 	bHover = true;
 	bHoverForced = true;
+	bHoverOnSurface = false;
 	HoverX = X;
 	HoverY = Y;
 }
@@ -290,7 +291,8 @@ void ADFSimFactoryView::DrawCursor(UCanvas* Canvas, APlayerController* Controlle
 	}
 	// Above the tallest building on the tile, so the frame is never hidden by one
 	const DFSim::FFactorySimulation* Factory = FindFactory();
-	const float Height = TileSize + (Factory != nullptr ? DFSimView::GroundHeightAt(Factory->GetTerrain(), (HoverX + 0.5f) * TileSize, (HoverY + 0.5f) * TileSize, TileSize) : 0.0f);
+	const float Floor = bHoverOnSurface ? HoverSurfaceLevel * TileSize : (Factory != nullptr ? DFSimView::GroundHeightAt(Factory->GetTerrain(), (HoverX + 0.5f) * TileSize, (HoverY + 0.5f) * TileSize, TileSize) : 0.0f);
+	const float Height = TileSize + Floor;
 	FVector Corners[4];
 	DFSimView::TileCorners(HoverX, HoverY, TileSize, Corners, Height);
 	FVector From;
@@ -387,7 +389,7 @@ void ADFSimFactoryView::ShowGhost(const DFSim::FFactorySimulation& Factory)
 		Ghost->SetStaticMesh(Mesh);
 	}
 	// What the simulation would say to the command that a click would send now
-	const int32 Level = DFSimView::PlacementLevel(Factory, HoverX, HoverY, static_cast<int32>(Selected), static_cast<int32>(Heading));
+	const int32 Level = bHoverOnSurface ? HoverSurfaceLevel : DFSimView::PlacementLevel(Factory, HoverX, HoverY, static_cast<int32>(Selected), static_cast<int32>(Heading));
 	const bool bCan = Factory.CheckPlace(HoverX, HoverY, static_cast<int32>(Selected), static_cast<int32>(Heading), Level) == DFSim::EFactoryResult::Done;
 	UMaterialInterface* Material = bCan ? GhostCan.Get() : GhostCannot.Get();
 	for (int32 Slot = 0; Slot < Ghost->GetNumMaterials(); ++Slot)
@@ -446,28 +448,29 @@ void ADFSimFactoryView::HandleInput(APlayerController& Controller, float DeltaSe
 	}
 
 	// The tile under the crosshair, or under the mouse from above, if it is over the grid; a forced cursor stays until the mouse is over a tile of its own
-	int32 X = 0;
-	int32 Y = 0;
+	DFSimView::FAim Aim;
 	bool bOver = false;
 	// The ray meets the ground where it is drawn, so on a hill the tile picked is the one under the crosshair or the mouse, not the one the flat plane would give
 	const DFSim::FFactorySimulation* Factory = FindFactory();
 	if (Mode == EViewMode::FirstPerson)
 	{
 		Walk(Controller, DeltaSeconds);
-		bOver = Factory != nullptr && DFSimView::AimTile(Factory->GetTerrain(), Camera->GetComponentLocation(), Camera->GetForwardVector(), TileSize, ReachTiles * TileSize, X, Y);
+		bOver = Factory != nullptr && DFSimView::AimAt(*Factory, Camera->GetComponentLocation(), Camera->GetForwardVector(), TileSize, ReachTiles * TileSize, Aim);
 	}
 	else
 	{
 		FVector Origin;
 		FVector Direction;
-		bOver = Factory != nullptr && Controller.DeprojectMousePositionToWorld(Origin, Direction) && DFSimView::AimTile(Factory->GetTerrain(), Origin, Direction, TileSize, 1.0e9f, X, Y);
+		bOver = Factory != nullptr && Controller.DeprojectMousePositionToWorld(Origin, Direction) && DFSimView::AimAt(*Factory, Origin, Direction, TileSize, 1.0e9f, Aim);
 	}
 	if (bOver)
 	{
 		bHoverForced = false;
 		bHover = true;
-		HoverX = X;
-		HoverY = Y;
+		HoverX = Aim.X;
+		HoverY = Aim.Y;
+		bHoverOnSurface = Aim.bOnSurface;
+		HoverSurfaceLevel = Aim.SurfaceLevel;
 	}
 	else if (!bHoverForced)
 	{
@@ -479,20 +482,21 @@ void ADFSimFactoryView::HandleInput(APlayerController& Controller, float DeltaSe
 		UDFSimSubsystem* Session = GetWorld()->GetSubsystem<UDFSimSubsystem>();
 		if (Controller.WasInputKeyJustPressed(EKeys::LeftMouseButton))
 		{
-			const int32 Level = Factory != nullptr ? DFSimView::PlacementLevel(*Factory, X, Y, static_cast<int32>(Selected), static_cast<int32>(Heading)) : 0;
-			if (Session->QueueCommand(DFSimView::PlaceCommand(X, Y, static_cast<DFSim::EBuilding>(Selected), Heading, Level)) && !bClickPending)
+			const int32 Level = Aim.bOnSurface ? Aim.SurfaceLevel : (Factory != nullptr ? DFSimView::PlacementLevel(*Factory, Aim.X, Aim.Y, static_cast<int32>(Selected), static_cast<int32>(Heading)) : 0);
+			if (Session->QueueCommand(DFSimView::PlaceCommand(Aim.X, Aim.Y, static_cast<DFSim::EBuilding>(Selected), Heading, Level)) && !bClickPending)
 			{
 				// The first placement not yet seen standing is timed
 				bClickPending = Factory != nullptr;
 				ClickAt = FPlatformTime::Seconds();
-				ClickX = X;
-				ClickY = Y;
-				ClickKind = Factory != nullptr ? Factory->GetTile(X, Y, DFSimView::GroundLevelAt(Factory->GetTerrain(), X, Y)).Building : 0;
+				ClickX = Aim.X;
+				ClickY = Aim.Y;
+				ClickLevel = Level;
+				ClickKind = Factory != nullptr ? Factory->GetTile(Aim.X, Aim.Y, Level).Building : 0;
 			}
 		}
 		if (Controller.WasInputKeyJustPressed(EKeys::RightMouseButton))
 		{
-			(void)Session->QueueCommand(DFSimView::RemoveCommand(X, Y, Factory != nullptr ? DFSimView::GroundLevelAt(Factory->GetTerrain(), X, Y) : 0));
+			(void)Session->QueueCommand(DFSimView::RemoveCommand(Aim.TargetX, Aim.TargetY, Aim.TargetLevel));
 		}
 	}
 	if (bChanged || !bHelpShown)
@@ -551,7 +555,7 @@ void ADFSimFactoryView::Measure(const DFSim::FFactorySimulation& Factory, float 
 	}
 	if (bClickPending)
 	{
-		if (Factory.GetTile(ClickX, ClickY, DFSimView::GroundLevelAt(Factory.GetTerrain(), ClickX, ClickY)).Building != ClickKind)
+		if (Factory.GetTile(ClickX, ClickY, ClickLevel).Building != ClickKind)
 		{
 			LastBuildMs = static_cast<float>((Now - ClickAt) * 1000.0);
 			bClickPending = false;

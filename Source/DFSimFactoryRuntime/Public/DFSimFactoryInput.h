@@ -30,6 +30,26 @@ namespace DFSimView
 	// The same on terrain: the tile of the ground the ray from the eye meets within Reach, so it is the tile that is drawn under the crosshair or the mouse on a hill
 	[[nodiscard]] DFSIMFACTORYRUNTIME_API bool AimTile(const DFSim::FTerrain& Terrain, const FVector& Eye, const FVector& Direction, float TileSize, float Reach, int32& OutX, int32& OutY);
 
+	// What a ray from the eye meets that a player acts on: a cell, and the structure that is there to take down or the surface to build on
+	struct FAim
+	{
+		// The cell the ray meets (the ground's, or the one over the structure's box where it hits it)
+		int32 X = 0;
+		int32 Y = 0;
+		// The structure the ray meets first, when it is nearer than the ground: the corner and level that a Remove command names it by
+		bool bOnStructure = false;
+		int32 TargetX = 0;
+		int32 TargetY = 0;
+		int32 TargetLevel = 0;
+		// The ray meets the top of a structure with a surface: a structure built now is placed at SurfaceLevel, on it
+		bool bOnSurface = false;
+		int32 SurfaceLevel = 0;
+	};
+
+	// Where a ray from the eye lands within Reach: on the ground or on a structure, whichever it meets first (the boxes of the structures are met as boxes, their
+	// tops and sides, so a structure on a hill hides the ground behind it and one on a surface can be taken down and built next to). False when it meets neither.
+	[[nodiscard]] DFSIMFACTORYRUNTIME_API bool AimAt(const DFSim::FFactorySimulation& Sim, const FVector& Eye, const FVector& Direction, float TileSize, float Reach, FAim& OutAim);
+
 	// Where a player standing at From ends up after DeltaSeconds of walking at Speed units a second: Forward and Right are the keys held (-1 to 1 each), relative to
 	// the way the player faces (Yaw in degrees, 0 along +X, turning toward +Y). Going two ways at once is no faster, and the grid's edge stops the player
 	[[nodiscard]] DFSIMFACTORYRUNTIME_API FVector2D Walked(const FVector2D& From, float Yaw, float Forward, float Right, float Speed, float DeltaSeconds, float TileSize);

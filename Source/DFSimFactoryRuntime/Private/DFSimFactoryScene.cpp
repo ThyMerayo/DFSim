@@ -95,7 +95,7 @@ namespace DFSimView
 
 	float BoxBase(const DFSim::FTerrain& Terrain, const DFSim::FCellBox& Box, float TileSize)
 	{
-		return static_cast<float>(Terrain.LowestHeight(Box.Corner.X, Box.Corner.Y, Box.Width, Box.Depth)) * TileSize;
+		return static_cast<float>(FMath::Max(static_cast<int32>(Box.Corner.Level), Terrain.LowestHeight(Box.Corner.X, Box.Corner.Y, Box.Width, Box.Depth))) * TileSize;
 	}
 
 	const TArray<FTransform>& FFactoryScene::GetKind(uint32 Kind) const
@@ -182,58 +182,61 @@ namespace DFSimView
 		{
 			for (int32 X = 0; X < FFactorySimulation::Width; ++X)
 			{
-				// A structure on the ground is at the level of the ground under it, so that is the level to look at for the one on this cell
-				const int32 Level = Terrain.LowestHeight(X, Y, 1, 1);
-				const FTile Tile = Sim.GetTile(X, Y, Level);
 				// Ground and ore are thin slabs on the terrain, the ore a little smaller and above, tilted to the slope of the cell; heights are the slab's middle
+				const FTile Tile = Sim.GetTile(X, Y, Terrain.LowestHeight(X, Y, 1, 1));
 				Out.Layers[static_cast<int32>(ELayer::Ground)].Add(OnGround(Terrain, X, Y, TileSize, 2.0f * Unit, 0.94f, 0.04f)); // the gap is 6% of a tile, a couple of pixels, so the seams stay visible
 				if (Tile.Ore != 0)
 				{
 					Out.Layers[static_cast<int32>(ELayer::Ore)].Add(OnGround(Terrain, X, Y, TileSize, 5.0f * Unit, 0.7f, 0.04f));
 				}
-				if (!Content.IsKind(Tile.Building))
-				{
-					continue;
-				}
+			}
+		}
 
-				// A structure is drawn once, on the cell of its box that has the lowest column and row, over the whole box
-				const FEntityId Id = Sim.FindAt(X, Y, Level);
-				const FCellBox Box = Sim.GetBox(Id.Index);
-				if (Box.Corner.X != X || Box.Corner.Y != Y)
-				{
-					continue;
-				}
-				const FStructureDef& Def = Content.GetDef(Tile.Building);
-				// It stands on the ground under its footprint
-				const float Base = BoxBase(Terrain, Box, TileSize);
-				const float CenterX = Box.Corner.X + 0.5f * Box.Width;
-				const float CenterY = Box.Corner.Y + 0.5f * Box.Depth;
+		// Every structure, wherever it stands (on the ground or on the surface of another one), drawn once over the whole of its box
+		for (int32 Slot = 0; Slot < Sim.GetSlotCount(); ++Slot)
+		{
+			if (!Sim.IsTaken(Slot))
+			{
+				continue;
+			}
+			const FCellBox Box = Sim.GetBox(Slot);
+			const int32 X = Box.Corner.X;
+			const int32 Y = Box.Corner.Y;
+			const FTile Tile = Sim.GetTile(X, Y, Box.Corner.Level);
+			if (!Content.IsKind(Tile.Building))
+			{
+				continue;
+			}
+			const FStructureDef& Def = Content.GetDef(Tile.Building);
+			// It stands on the ground under its footprint, or at the level of the surface it is on
+			const float Base = BoxBase(Terrain, Box, TileSize);
+			const float CenterX = Box.Corner.X + 0.5f * Box.Width;
+			const float CenterY = Box.Corner.Y + 0.5f * Box.Depth;
 
-				// A block in the box's top left corner, above everything a structure draws
-				Out.Owners[Tile.Owner % MaxOwners].Add(
-					FTransform(FRotator::ZeroRotator, TileCenter(X, Y, TileSize, Base + 90.0f * Unit * Def.Height) + FVector(-0.3f * TileSize, -0.3f * TileSize, 0.0f), FVector(0.28f * Unit, 0.28f * Unit, 0.1f * Unit)));
+			// A block in the box's top left corner, above everything a structure draws
+			Out.Owners[Tile.Owner % MaxOwners].Add(
+				FTransform(FRotator::ZeroRotator, TileCenter(X, Y, TileSize, Base + 90.0f * Unit * Def.Height) + FVector(-0.3f * TileSize, -0.3f * TileSize, 0.0f), FVector(0.28f * Unit, 0.28f * Unit, 0.1f * Unit)));
 
-				const FKindLook& Look = Looks[Tile.Building];
-				TArray<FTransform>& Kind = Out.Kinds[Tile.Building];
-				const float Top = Base + Look.Top * Unit * Def.Height;
-				// A store grows as it fills, from the ground up
-				const float Fill = Look.bFills ? FMath::Min(1.0f, static_cast<float>(Tile.Stored) / 100.0f) : -1.0f;
-				Kind.Add(KindTransform(Look, Def, Box, Tile.Direction, TileSize, Fill, Base));
-				if (!Look.bBlock && Look.bFills && Fill > 0.0f)
-				{
-					Layer(ELayer::Gauge, CenterX, CenterY, Top + 3.0f * Unit, (0.1f + 0.4f * Fill) * Box.Width, (0.1f + 0.4f * Fill) * Box.Depth, 0.05f);
-				}
-				if (Look.bArrow)
-				{
-					// On the front half, a third of a tile in from the front edge (a quarter turn swaps which of the box's sides that is)
-					const FVector2D Way = Facing(Tile.Direction);
-					const float Reach = 0.5f * (Way.X != 0.0 ? Box.Width : Box.Depth) - 0.2f;
-					Layer(ELayer::Arrow, CenterX, CenterY, Top + 2.0f * Unit, 0.3f, 0.3f, 0.06f, Way * Reach);
-				}
-				if (Look.bShowsItem && Content.IsItem(Tile.Item))
-				{
-					Block(Out.Items[Tile.Item], CenterX, CenterY, Top + 13.0f * Unit, 0.3f, 0.3f, 0.3f);
-				}
+			const FKindLook& Look = Looks[Tile.Building];
+			TArray<FTransform>& Kind = Out.Kinds[Tile.Building];
+			const float Top = Base + Look.Top * Unit * Def.Height;
+			// A store grows as it fills, from the ground up
+			const float Fill = Look.bFills ? FMath::Min(1.0f, static_cast<float>(Tile.Stored) / 100.0f) : -1.0f;
+			Kind.Add(KindTransform(Look, Def, Box, Tile.Direction, TileSize, Fill, Base));
+			if (!Look.bBlock && Look.bFills && Fill > 0.0f)
+			{
+				Layer(ELayer::Gauge, CenterX, CenterY, Top + 3.0f * Unit, (0.1f + 0.4f * Fill) * Box.Width, (0.1f + 0.4f * Fill) * Box.Depth, 0.05f);
+			}
+			if (Look.bArrow)
+			{
+				// On the front half, a third of a tile in from the front edge (a quarter turn swaps which of the box's sides that is)
+				const FVector2D Way = Facing(Tile.Direction);
+				const float Reach = 0.5f * (Way.X != 0.0 ? Box.Width : Box.Depth) - 0.2f;
+				Layer(ELayer::Arrow, CenterX, CenterY, Top + 2.0f * Unit, 0.3f, 0.3f, 0.06f, Way * Reach);
+			}
+			if (Look.bShowsItem && Content.IsItem(Tile.Item))
+			{
+				Block(Out.Items[Tile.Item], CenterX, CenterY, Top + 13.0f * Unit, 0.3f, 0.3f, 0.3f);
 			}
 		}
 	}

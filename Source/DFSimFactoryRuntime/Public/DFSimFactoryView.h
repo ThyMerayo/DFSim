@@ -134,6 +134,9 @@ private:
 	bool bHoverForced = false;
 	int32 HoverX = 0;
 	int32 HoverY = 0;
+	// The cursor is over the top of a structure with a surface, which a structure built now stands on: at this level
+	bool bHoverOnSurface = false;
+	int32 HoverSurfaceLevel = 0;
 
 	// The runtime index of the kind the player builds
 	DFSim::KindIndex Selected = 1;
@@ -152,6 +155,7 @@ private:
 	double ClickAt = 0.0;
 	int32 ClickX = 0;
 	int32 ClickY = 0;
+	int32 ClickLevel = 0;
 	uint32 ClickKind = 0;
 	bool bClickPending = false;
 	uint32 DrawnTick = 0;
