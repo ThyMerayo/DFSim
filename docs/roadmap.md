@@ -17,7 +17,7 @@ What is left to do, in one place. Each item is small enough for one change; the 
 
 The things the playtests showed or that block the next ones.
 
-- [ ] **Your own placement shows at once.** A click shows nothing until the command has run (the input delay plus a tick), which feels slow even when it is fast. Keep a pending ghost where the player clicked until the structure stands or the click is refused. Local to the view; see [Viewing and building](factory-view.md).
+- [x] **Your own placement shows at once.** A click shows a blue ghost where it was made until the command has run (the input delay plus a tick), and then the structure, or nothing when the simulation refused it. Local to the view; see [Pending placements](factory-view.md#pending-placements). Not looked at in a running game yet.
 - [ ] **Send a command as soon as it is issued**, not with the next tick's message (saves up to one tick; `FLockstepClient`, see [The lockstep layer](lockstep.md)).
 - [ ] **Choose the input delay from the measured round trip**, so a LAN game gets 1 or 2 ticks and a bad connection more. Today it is a fixed setting of the host screen.
 - [ ] **Collision for the player.** The first-person player walks through structures and ground slabs on a flat, black-skied grid. Avatars collide with the collision of each kind's art ([Requirements](requirements.md#the-view)).

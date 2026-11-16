@@ -6,6 +6,7 @@
 #include "GameFramework/Actor.h"
 
 #include "DFSimFactoryScene.h"
+#include "DFSimPendingPlacements.h"
 
 #include "DFSimFactoryView.generated.h"
 
@@ -65,6 +66,10 @@ private:
 	// Shows the selected structure on the aimed tile, green or red by what the simulation would say to placing it there
 	void ShowGhost(const DFSim::FFactorySimulation& Factory);
 
+	// Shows each placement the local player sent that has not run yet, where it was clicked, in a tint of its own, until the simulation has run it (see
+	// DFSimView::FPendingPlacements)
+	void ShowPending(const DFSim::FFactorySimulation& Factory);
+
 	// Reads the mouse and keys of the local player and queues what they ask for
 	void HandleInput(APlayerController& Controller, float DeltaSeconds);
 
@@ -112,6 +117,15 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInterface> GhostCannot;
+
+	// The ghosts of the placements on their way: a mesh for each, made when there are that many, and a tint that says it is on its way
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> GhostPending;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> PendingGhosts;
+
+	DFSimView::FPendingPlacements Pending;
 
 	// The marks that show who built what, one mesh per player color
 	UPROPERTY(Transient)
