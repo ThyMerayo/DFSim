@@ -32,6 +32,10 @@ What is drawn is worked out separately from drawing. `DFSimView::BuildFactorySce
 - A line of text shows who the local player is, the tick, how far the peers are known to agree and the number of buildings, in red if they stopped agreeing. See [Playtest](playtest.md).
 - The same line says how the game feels: the frames a second, the ticks of the simulation a second against what the game is set to (a lockstep game runs at the pace of its slowest peer, so fewer than set means a peer is stalling the rest), and how long the last placement took from the click to the structure standing in this window (not counting a click that was refused). A long time there with the ticks at the set rate is the input delay; with fewer ticks than set, it is a peer that is slow.
 
+### Pending placements
+
+A click is only a command in the queue, which runs on every peer the input delay later (`FLockstepClient::GetNextIssue()` after the command is queued is the tick it runs at). To show the player their own click at once the view keeps each placement it queued as a pending one (`DFSimView::FPendingPlacements`, `DFSimPendingPlacements.h`: where, which kind, which way and the tick it runs) and draws it as a ghost in a blue tint of its own (one mesh each, made as there are placements, so a line of belts clicked quickly shows each). It is dropped as soon as the simulation has run past that tick (`Settle`): built, and the structure is drawn in its place, or refused (taken since, no ore), and nothing is. A click that the simulation would refuse when it is made (`CheckPlace`) is not shown at all. The list is local to the view: nothing of it is simulated, saved or sent, and no more than 64 are kept. Test: `DFSim.FactoryRuntime.View.Pending` (the list; from a real client with an input delay of 1, 3 and 5 the structure stands exactly when the pending placement is dropped, and a refused command leaves neither). The ghost's look in a running game has not been seen.
+
 ### Trying it
 
 Run a listen server with a rendering editor or game, for example:

@@ -208,6 +208,7 @@ void ADFSimFactoryView::SetUp(const DFSim::FFactorySimulation& Factory)
 	};
 	GhostCan = Tinted(FLinearColor(0.1f, 1.0f, 0.3f, 0.45f));
 	GhostCannot = Tinted(FLinearColor(1.0f, 0.1f, 0.1f, 0.45f));
+	GhostPending = Tinted(FLinearColor(0.3f, 0.6f, 1.0f, 0.5f));
 	Ghost = NewObject<UStaticMeshComponent>(this);
 	Ghost->SetStaticMesh(Cube);
 	Ghost->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -401,6 +402,50 @@ void ADFSimFactoryView::ShowGhost(const DFSim::FFactorySimulation& Factory)
 	Ghost->SetWorldTransform(DFSimView::GhostTransform(Looks[Selected], Def, Box, Heading, TileSize, DFSimView::BoxBase(Factory.GetTerrain(), Box, TileSize)));
 }
 
+void ADFSimFactoryView::ShowPending(const DFSim::FFactorySimulation& Factory)
+{
+	// What has run is in the world, built or refused, and what is drawn from then on is the world
+	Pending.Settle(Factory.GetTick());
+	const TArray<DFSimView::FPendingPlacement>& Placements = Pending.Get();
+	for (int32 Index = 0; Index < Placements.Num() || Index < PendingGhosts.Num(); ++Index)
+	{
+		const bool bShown = Index < Placements.Num() && KindMeshes.IsValidIndex(Placements[Index].Kind) && KindMeshes[Placements[Index].Kind] != nullptr && Looks.IsValidIndex(Placements[Index].Kind)
+			&& Factory.GetContent().IsKind(Placements[Index].Kind);
+		if (Index >= PendingGhosts.Num())
+		{
+			if (!bShown)
+			{
+				continue;
+			}
+			UStaticMeshComponent* Made = NewObject<UStaticMeshComponent>(this);
+			Made->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Made->SetCastShadow(false);
+			Made->SetupAttachment(GetRootComponent());
+			Made->RegisterComponent();
+			PendingGhosts.Add(Made);
+		}
+		UStaticMeshComponent* Component = PendingGhosts[Index];
+		Component->SetVisibility(bShown);
+		if (!bShown)
+		{
+			continue;
+		}
+		const DFSimView::FPendingPlacement& Placement = Placements[Index];
+		UStaticMesh* Mesh = KindMeshes[Placement.Kind]->GetStaticMesh();
+		if (Component->GetStaticMesh() != Mesh)
+		{
+			Component->SetStaticMesh(Mesh);
+		}
+		for (int32 Slot = 0; Slot < Component->GetNumMaterials(); ++Slot)
+		{
+			Component->SetMaterial(Slot, GhostPending.Get());
+		}
+		const DFSim::FStructureDef& Def = Factory.GetContent().GetDef(Placement.Kind);
+		const DFSim::FCellBox Box = Factory.BoxFor(Placement.X, Placement.Y, static_cast<int32>(Placement.Kind), static_cast<int32>(Placement.Direction), Placement.Level);
+		Component->SetWorldTransform(DFSimView::GhostTransform(Looks[Placement.Kind], Def, Box, Placement.Direction, TileSize, DFSimView::BoxBase(Factory.GetTerrain(), Box, TileSize)));
+	}
+}
+
 void ADFSimFactoryView::Fit()
 {
 	// The whole grid, with a margin, in the shorter side of the window: an orthographic width is the horizontal extent, so a window wider than
@@ -484,7 +529,22 @@ void ADFSimFactoryView::HandleInput(APlayerController& Controller, float DeltaSe
 		if (Controller.WasInputKeyJustPressed(EKeys::LeftMouseButton))
 		{
 			const int32 Level = Factory != nullptr ? DFSimView::PlaceLevelAt(*Factory, Aim.X, Aim.Y, static_cast<int32>(Selected), static_cast<int32>(Heading), Aim.bOnSurface, Aim.SurfaceLevel) : 0;
-			if (Session->QueueCommand(DFSimView::PlaceCommand(Aim.X, Aim.Y, static_cast<DFSim::EBuilding>(Selected), Heading, Level)) && !bClickPending)
+			// A click the simulation would refuse now is not shown as on its way
+			const bool bCan = Factory != nullptr && Factory->CheckPlace(Aim.X, Aim.Y, static_cast<int32>(Selected), static_cast<int32>(Heading), Level) == DFSim::EFactoryResult::Done;
+			const bool bQueued = Session->QueueCommand(DFSimView::PlaceCommand(Aim.X, Aim.Y, static_cast<DFSim::EBuilding>(Selected), Heading, Level));
+			if (bQueued && bCan)
+			{
+				// The command goes in the next message, which is for the tick the client has next to send, and runs when the simulation gets there
+				DFSimView::FPendingPlacement Placement;
+				Placement.X = Aim.X;
+				Placement.Y = Aim.Y;
+				Placement.Level = Level;
+				Placement.Kind = Selected;
+				Placement.Direction = Heading;
+				Placement.ExecuteTick = Session->GetClient()->GetNextIssue();
+				Pending.Add(Placement);
+			}
+			if (bQueued && !bClickPending)
 			{
 				// The first placement not yet seen standing is timed
 				bClickPending = Factory != nullptr;
@@ -609,6 +669,7 @@ void ADFSimFactoryView::Tick(float DeltaSeconds)
 		HandleInput(*Controller, DeltaSeconds);
 	}
 	ShowGhost(*Factory);
+	ShowPending(*Factory);
 
 	// Redraw when the simulation moved on; a restored snapshot can land on the tick drawn last, so the hash counts too
 	const uint64 Hash = Factory->Hash();
