@@ -469,8 +469,9 @@ void ADFSimFactoryView::HandleInput(APlayerController& Controller, float DeltaSe
 		bHover = true;
 		HoverX = Aim.X;
 		HoverY = Aim.Y;
-		bHoverOnSurface = Aim.bOnSurface;
-		HoverSurfaceLevel = Aim.SurfaceLevel;
+		// The level a click would place at: the surface aimed at, or the ground's, or where a belt that may hang is held (the view draws the frame and the ghost there)
+		HoverSurfaceLevel = Factory != nullptr ? DFSimView::PlaceLevelAt(*Factory, Aim.X, Aim.Y, static_cast<int32>(Selected), static_cast<int32>(Heading), Aim.bOnSurface, Aim.SurfaceLevel) : Aim.SurfaceLevel;
+		bHoverOnSurface = Aim.bOnSurface || (Factory != nullptr && HoverSurfaceLevel != DFSimView::PlacementLevel(*Factory, Aim.X, Aim.Y, static_cast<int32>(Selected), static_cast<int32>(Heading)));
 	}
 	else if (!bHoverForced)
 	{
@@ -482,7 +483,7 @@ void ADFSimFactoryView::HandleInput(APlayerController& Controller, float DeltaSe
 		UDFSimSubsystem* Session = GetWorld()->GetSubsystem<UDFSimSubsystem>();
 		if (Controller.WasInputKeyJustPressed(EKeys::LeftMouseButton))
 		{
-			const int32 Level = Aim.bOnSurface ? Aim.SurfaceLevel : (Factory != nullptr ? DFSimView::PlacementLevel(*Factory, Aim.X, Aim.Y, static_cast<int32>(Selected), static_cast<int32>(Heading)) : 0);
+			const int32 Level = Factory != nullptr ? DFSimView::PlaceLevelAt(*Factory, Aim.X, Aim.Y, static_cast<int32>(Selected), static_cast<int32>(Heading), Aim.bOnSurface, Aim.SurfaceLevel) : 0;
 			if (Session->QueueCommand(DFSimView::PlaceCommand(Aim.X, Aim.Y, static_cast<DFSim::EBuilding>(Selected), Heading, Level)) && !bClickPending)
 			{
 				// The first placement not yet seen standing is timed

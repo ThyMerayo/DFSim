@@ -39,6 +39,27 @@ namespace
 			AddPolygon({ Corner[0], Corner[1], Corner[5], Corner[4] }, FVector3f(0, -1, 0), Linear);
 		}
 
+		// A wedge for a slope, as wide as the tile and HalfWidth either side of the middle, with its foot on the floor and a flat top that goes from LeftTop units
+		// high at the -X end to RightTop at the +X end
+		void AddRamp(float HalfWidth, float LeftTop, float RightTop, const FColor& Color)
+		{
+			const FVector4f Linear = FLinearColor::FromSRGBColor(Color);
+			const FVector3f A(-50.0f, -HalfWidth, 0.0f);
+			const FVector3f B(50.0f, -HalfWidth, 0.0f);
+			const FVector3f C(50.0f, HalfWidth, 0.0f);
+			const FVector3f D(-50.0f, HalfWidth, 0.0f);
+			const FVector3f At(-50.0f, -HalfWidth, LeftTop);
+			const FVector3f Bt(50.0f, -HalfWidth, RightTop);
+			const FVector3f Ct(50.0f, HalfWidth, RightTop);
+			const FVector3f Dt(-50.0f, HalfWidth, LeftTop);
+			AddPolygon({ At, Bt, Ct, Dt }, FVector3f(LeftTop - RightTop, 0.0f, 100.0f).GetSafeNormal(), Linear);
+			AddPolygon({ D, C, B, A }, FVector3f(0, 0, -1), Linear);
+			AddPolygon({ B, C, Ct, Bt }, FVector3f(1, 0, 0), Linear);
+			AddPolygon({ D, A, At, Dt }, FVector3f(-1, 0, 0), Linear);
+			AddPolygon({ A, B, Bt, At }, FVector3f(0, -1, 0), Linear);
+			AddPolygon({ C, D, Dt, Ct }, FVector3f(0, 1, 0), Linear);
+		}
+
 		// An upright cylinder with the middle of its foot at Foot
 		void AddCylinder(const FVector3f& Foot, float Radius, float Height, const FColor& Color)
 		{
@@ -188,6 +209,15 @@ namespace DFSimBaseMeshes
 		FShapeBuilder Shape;
 		Shape.AddBox(FVector3f(0, 0, 46), FVector3f(100, 100, 92), FColor(88, 90, 96));
 		Shape.AddBox(FVector3f(0, 0, 96), FVector3f(100, 100, 8), FColor(150, 152, 158));
+		return Build(Mesh, Shape, Material);
+	}
+
+	bool SetUpInclineMesh(UStaticMesh& Mesh, UMaterialInterface* Material, bool bDescending)
+	{
+		// Over a box two cells long and two levels tall, which the view stretches this to: the top of the belt is 4 units up at the low end and 54 at the high end
+		// (8 hundredths of a level over the floor of the level it is on, in a box twice as tall), the slope of one level in two cells
+		FShapeBuilder Shape;
+		Shape.AddRamp(42.0f, bDescending ? 54.0f : 4.0f, bDescending ? 4.0f : 54.0f, FColor(46, 46, 52));
 		return Build(Mesh, Shape, Material);
 	}
 

@@ -89,8 +89,48 @@ int32 UDFSimCreateSampleModCommandlet::Main(const FString& Params)
 	Floor->Mesh = FloorMesh;
 	Floor->Material = Material;
 
+	// Two inclines: a belt that climbs a level in two cells and one that comes down. Each is a box two cells long and two levels tall that takes items in on the west
+	// face and hands them on from the east face, a level up or down, so a belt carries on at the level it lands on, held by its links to the incline.
+	UStaticMesh* InclineMeshes[2] = {};
+	UDFSimStructureDef* Inclines[2] = {};
+	for (int32 Descending = 0; Descending < 2; ++Descending)
+	{
+		const TCHAR* Name = Descending == 0 ? TEXT("Incline") : TEXT("Decline");
+		UDFSimStructureDef* Incline = Make<UDFSimStructureDef>(*FString::Printf(TEXT("/DFSim/SampleMod/Structures/DA_%s"), Name), *FString::Printf(TEXT("DA_%s"), Name));
+		Incline->DisplayName = FText::FromString(Name);
+		Incline->bRequiresOre = false;
+		Incline->Width = 2;
+		Incline->Depth = 1;
+		Incline->Height = 2;
+		Incline->bHanging = true;
+		Incline->Machine.InputSlots = 1;
+		Incline->Machine.InputLimit = 1;
+		Incline->Machine.HandOnInterval = 4;
+		FDFSimPort& Entry = Incline->Ports.AddDefaulted_GetRef();
+		Entry.X = 0;
+		Entry.Y = 0;
+		Entry.Level = Descending == 0 ? 0 : 1;
+		Entry.Direction = EDFSimPortDirection::West;
+		Entry.bOutput = false;
+		FDFSimPort& Exit = Incline->Ports.AddDefaulted_GetRef();
+		Exit.X = 1;
+		Exit.Y = 0;
+		Exit.Level = Descending == 0 ? 1 : 0;
+		Exit.Direction = EDFSimPortDirection::East;
+		Exit.bOutput = true;
+		InclineMeshes[Descending] = Make<UStaticMesh>(*FString::Printf(TEXT("/DFSim/SampleMod/Meshes/SM_%s"), Name), *FString::Printf(TEXT("SM_%s"), Name));
+		if (!DFSimBaseMeshes::SetUpInclineMesh(*InclineMeshes[Descending], Material, Descending != 0))
+		{
+			UE_LOG(LogDFSimSampleMod, Error, TEXT("The mesh of the %s could not be made"), Name);
+			return 1;
+		}
+		Incline->Mesh = InclineMeshes[Descending];
+		Incline->Material = Material;
+		Inclines[Descending] = Incline;
+	}
+
 	// The ids come from the registry of the mod, which keeps them for good
-	if (!Steel->AssignId(Error) || !Foundry->AssignId(Error) || !Floor->AssignId(Error))
+	if (!Steel->AssignId(Error) || !Foundry->AssignId(Error) || !Floor->AssignId(Error) || !Inclines[0]->AssignId(Error) || !Inclines[1]->AssignId(Error))
 	{
 		UE_LOG(LogDFSimSampleMod, Error, TEXT("%s"), *Error);
 		return 1;
@@ -100,8 +140,10 @@ int32 UDFSimCreateSampleModCommandlet::Main(const FString& Params)
 	Pack->Structures.Reset();
 	Pack->Structures.Add(Foundry);
 	Pack->Structures.Add(Floor);
+	Pack->Structures.Add(Inclines[0]);
+	Pack->Structures.Add(Inclines[1]);
 
-	for (UObject* Asset : TArray<UObject*>{ Steel, CastSteel, Mesh, Foundry, FloorMesh, Floor, Pack })
+	for (UObject* Asset : TArray<UObject*>{ Steel, CastSteel, Mesh, Foundry, FloorMesh, Floor, InclineMeshes[0], Inclines[0], InclineMeshes[1], Inclines[1], Pack })
 	{
 		if (!Save(Asset, Error))
 		{

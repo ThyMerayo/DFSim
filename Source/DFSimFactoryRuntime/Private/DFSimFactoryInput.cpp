@@ -248,6 +248,27 @@ namespace DFSimView
 		return Terrain.LowestHeight(Box.Corner.X, Box.Corner.Y, Box.Width, Box.Depth);
 	}
 
+	int32 PlaceLevelAt(const DFSim::FFactorySimulation& Sim, int32 X, int32 Y, int32 Kind, int32 Direction, bool bOnSurface, int32 SurfaceLevel)
+	{
+		if (bOnSurface)
+		{
+			return SurfaceLevel;
+		}
+		const int32 Ground = PlacementLevel(Sim, X, Y, Kind, Direction);
+		if (!Sim.GetContent().IsKind(static_cast<uint32>(Kind)) || !Sim.GetContent().GetDef(static_cast<uint32>(Kind)).bHanging)
+		{
+			return Ground;
+		}
+		for (int32 Level = Ground + 1; Level <= Ground + DFSim::MaxBoxHeight && Level < DFSim::MaxLevels; ++Level)
+		{
+			if (Sim.CheckPlace(X, Y, Kind, Direction, Level) == DFSim::EFactoryResult::Done)
+			{
+				return Level;
+			}
+		}
+		return Ground;
+	}
+
 	int32 GroundLevelAt(const DFSim::FTerrain& Terrain, int32 X, int32 Y)
 	{
 		return Terrain.LowestHeight(X, Y, 1, 1);

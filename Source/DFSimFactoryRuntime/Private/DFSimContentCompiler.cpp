@@ -71,6 +71,10 @@ namespace DFSimContent
 					return TEXT("a structure's box is smaller than a cell or larger than a chunk");
 				case DFSim::EContentError::BadPort:
 					return TEXT("a port is not on a face of the box, is repeated, or a kind has more than one output port");
+				case DFSim::EContentError::BadSlope:
+					return TEXT("a structure that hangs rises more than one level in two cells between its input and its output");
+				case DFSim::EContentError::BadStacking:
+					return TEXT("a structure that hangs is also a surface");
 				default:
 					return TEXT("unknown");
 			}
@@ -291,6 +295,7 @@ namespace DFSimContent
 			Def.Depth = static_cast<uint8>(Structure.Depth);
 			Def.Height = static_cast<uint8>(Structure.Height);
 			Def.bSurface = Structure.bSurface;
+			Def.bHanging = Structure.bHanging;
 			Def.NumPorts = static_cast<uint8>(Structure.Ports.Num());
 			for (int32 Port = 0; Port < Structure.Ports.Num(); ++Port)
 			{
