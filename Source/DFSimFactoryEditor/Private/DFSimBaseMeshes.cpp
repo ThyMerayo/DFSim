@@ -140,6 +140,12 @@ namespace
 		Shape.AddBox(FVector3f(37, 0, 30), FVector3f(8, 12, 10), FColor(230, 190, 60));
 	}
 
+	void BuildFloor(FShapeBuilder& Shape)
+	{
+		Shape.AddBox(FVector3f(0, 0, 46), FVector3f(100, 100, 92), FColor(88, 90, 96));
+		Shape.AddBox(FVector3f(0, 0, 96), FVector3f(100, 100, 8), FColor(150, 152, 158));
+	}
+
 	void BuildAssembler(FShapeBuilder& Shape)
 	{
 		Shape.AddBox(FVector3f(0, 0, 13), FVector3f(90, 90, 26), FColor(77, 89, 115));
@@ -198,17 +204,12 @@ namespace DFSimBaseMeshes
 			case 5:
 				BuildAssembler(Shape);
 				break;
+			case 6:
+				BuildFloor(Shape);
+				break;
 			default:
 				return false;
 		}
-		return Build(Mesh, Shape, Material);
-	}
-
-	bool SetUpFloorMesh(UStaticMesh& Mesh, UMaterialInterface* Material)
-	{
-		FShapeBuilder Shape;
-		Shape.AddBox(FVector3f(0, 0, 46), FVector3f(100, 100, 92), FColor(88, 90, 96));
-		Shape.AddBox(FVector3f(0, 0, 96), FVector3f(100, 100, 8), FColor(150, 152, 158));
 		return Build(Mesh, Shape, Material);
 	}
 

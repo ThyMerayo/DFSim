@@ -188,13 +188,13 @@ bool FDFSimFactorySceneBoxesTest::RunTest(const FString& Parameters)
 	// The base game's kinds and a chest 3 wide, 2 deep and 2 tall, which is kind 6
 	FContent Content = FContent::MakeBase();
 	FStructureDef Wide;
-	Wide.Id = 6;
+	Wide.Id = 7;
 	Wide.Machine = Content.GetDef(static_cast<uint32>(EBuilding::Chest)).Machine;
 	Wide.Width = 3;
 	Wide.Depth = 2;
 	Wide.Height = 2;
 	(void)Content.AddKind(Wide);
-	constexpr uint32 WideKind = 6;
+	constexpr uint32 WideKind = 7;
 
 	const auto Place = [](int32 X, int32 Y, int32 Kind, EDirection Direction) {
 		FCommand Command;

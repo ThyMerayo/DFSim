@@ -18,7 +18,7 @@ namespace
 {
 	// The names of the base game's assets, in the order of the rows of FContent::MakeBase: items by id, kinds by id, recipes by the first kind that works them
 	const TCHAR* const ItemNames[] = { TEXT("Ore"), TEXT("Plate"), TEXT("Gear") };
-	const TCHAR* const StructureNames[] = { TEXT("Belt"), TEXT("Miner"), TEXT("Furnace"), TEXT("Chest"), TEXT("Assembler") };
+	const TCHAR* const StructureNames[] = { TEXT("Belt"), TEXT("Miner"), TEXT("Furnace"), TEXT("Chest"), TEXT("Assembler"), TEXT("Floor") };
 	const TCHAR* const RecipeNames[] = { TEXT("MineOre"), TEXT("SmeltPlate"), TEXT("AssembleGear") };
 
 	// Every Data Asset is named DA_<name>, and the registry names an entry by the name of its asset
