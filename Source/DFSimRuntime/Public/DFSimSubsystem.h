@@ -43,8 +43,9 @@ public:
 	[[nodiscard]] bool IsSessionRunning() const { return Client.IsValid(); }
 
 	// A command of the local player; it runs on every peer a few ticks later. False when there is no session or too
-	// many commands are waiting to be sent.
-	[[nodiscard]] bool QueueCommand(const DFSim::FCommand& Command);
+	// many commands are waiting to be sent. The builders and the bot do not look at the answer (a command that is not queued is one not made), so it is not
+	// [[nodiscard]]; a caller that needs to know, as the one that times a click does, reads it.
+	bool QueueCommand(const DFSim::FCommand& Command);
 
 	// For the transport, with the player the message came from; see IDFSimTransport
 	DFSim::EReceiveResult ReceiveMessage(uint16 From, TConstArrayView<uint8> Message);

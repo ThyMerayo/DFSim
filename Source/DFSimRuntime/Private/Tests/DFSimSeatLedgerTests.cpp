@@ -61,9 +61,9 @@ bool FDFSimSeatLedgerTest::RunTest(const FString& Parameters)
 	// A seat is kept for the player who left: they get it back and nobody else is given it, even when it is the lowest free one
 	{
 		FFakeGame Game(4);
-		(void)Game.Connect(TEXT("a"));
-		(void)Game.Connect(TEXT("b"));
-		(void)Game.Connect(TEXT("c"));
+		Game.Connect(TEXT("a"));
+		Game.Connect(TEXT("b"));
+		Game.Connect(TEXT("c"));
 		Game.Leave(1);
 		TestTrue(TEXT("Their seat is empty"), !Game.Occupied[1]);
 		TestEqual(TEXT("A newcomer does not get it"), Game.Connect(TEXT("d")).Seat, int32(INDEX_NONE));
@@ -76,8 +76,8 @@ bool FDFSimSeatLedgerTest::RunTest(const FString& Parameters)
 	// A newcomer takes a free seat past the kept ones
 	{
 		FFakeGame Game(5);
-		(void)Game.Connect(TEXT("a"));
-		(void)Game.Connect(TEXT("b"));
+		Game.Connect(TEXT("a"));
+		Game.Connect(TEXT("b"));
 		Game.Leave(1);
 		TestEqual(TEXT("A newcomer skips the kept seat"), Game.Connect(TEXT("c")).Seat, 3);
 		TestEqual(TEXT("And the next one the next free"), Game.Connect(TEXT("d")).Seat, 4);
@@ -86,8 +86,8 @@ bool FDFSimSeatLedgerTest::RunTest(const FString& Parameters)
 	// Releasing a seat makes it free for anybody, and it is no longer the player's
 	{
 		FFakeGame Game(3);
-		(void)Game.Connect(TEXT("a"));
-		(void)Game.Connect(TEXT("b"));
+		Game.Connect(TEXT("a"));
+		Game.Connect(TEXT("b"));
 		Game.Leave(1);
 		TestTrue(TEXT("Released"), Game.Ledger.Release(1));
 		TestFalse(TEXT("Not kept any more"), Game.Ledger.IsKept(1));
@@ -104,7 +104,7 @@ bool FDFSimSeatLedgerTest::RunTest(const FString& Parameters)
 	// A player whose seat is occupied (their old connection is still there) is still given it, for the caller to replace the old one
 	{
 		FFakeGame Game(3);
-		(void)Game.Connect(TEXT("a"));
+		Game.Connect(TEXT("a"));
 		const FDFSimSeatLedger::FAssignment Again = Game.Ledger.Assign(TEXT("a"), [&Game](int32 Seat) { return Game.Occupied[Seat]; });
 		TestEqual(TEXT("Their own seat"), Again.Seat, 1);
 		TestTrue(TEXT("As a return"), Again.bReturning);

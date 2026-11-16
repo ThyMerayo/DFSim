@@ -170,7 +170,7 @@ namespace DFSimSmoke
 				const int32 Step = Frame / 15 - 1;
 				if (Step < LineLength)
 				{
-					(void)Sim->QueueCommand(LineCommand(Step));
+					Sim->QueueCommand(LineCommand(Step));
 				}
 			}
 			else
@@ -178,7 +178,7 @@ namespace DFSimSmoke
 				Command.Type = 0;
 				Command.Args[0] = Frame;
 				Command.Args[1] = 1 << 16;
-				(void)Sim->QueueCommand(Command);
+				Sim->QueueCommand(Command);
 			}
 		}
 

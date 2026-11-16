@@ -193,7 +193,7 @@ bool FDFSimFactorySceneBoxesTest::RunTest(const FString& Parameters)
 	Wide.Width = 3;
 	Wide.Depth = 2;
 	Wide.Height = 2;
-	(void)Content.AddKind(Wide);
+	Content.AddKind(Wide);
 	constexpr uint32 WideKind = 7;
 
 	const auto Place = [](int32 X, int32 Y, int32 Kind, EDirection Direction) {

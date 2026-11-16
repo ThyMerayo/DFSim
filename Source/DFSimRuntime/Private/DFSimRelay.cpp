@@ -106,8 +106,7 @@ int32 FDFSimRelay::ProxyEmpty(uint32 UpToTick)
 			DFSim::FByteWriter Wire;
 			DFSim::FMessageHeader::Write(Wire, DFSim::EMessageType::Input);
 			// Cannot fail: no commands
-			const bool bWritten = Message.Write(Wire);
-			(void)bWritten;
+			(void)Message.Write(Wire);
 			Dispatch(Message.Player, true, Message.Tick, Wire.Bytes);
 			++Sent;
 		}

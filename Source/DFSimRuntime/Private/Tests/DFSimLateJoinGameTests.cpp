@@ -117,7 +117,7 @@ namespace DFSim::Tests
 					continue;
 				}
 				TArray<TArray<uint8>> Out;
-				(void)Clients[Seat]->Advance(FrameMicros, Out);
+				Clients[Seat]->Advance(FrameMicros, Out);
 				for (const TArray<uint8>& Message : Out)
 				{
 					Dropped += Relay.Forward(static_cast<uint16>(Seat), Message) != ERelayResult::Forwarded ? 1 : 0;

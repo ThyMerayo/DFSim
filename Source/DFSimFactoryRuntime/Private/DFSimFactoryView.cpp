@@ -497,7 +497,7 @@ void ADFSimFactoryView::HandleInput(APlayerController& Controller, float DeltaSe
 		}
 		if (Controller.WasInputKeyJustPressed(EKeys::RightMouseButton))
 		{
-			(void)Session->QueueCommand(DFSimView::RemoveCommand(Aim.TargetX, Aim.TargetY, Aim.TargetLevel));
+			Session->QueueCommand(DFSimView::RemoveCommand(Aim.TargetX, Aim.TargetY, Aim.TargetLevel));
 		}
 	}
 	if (bChanged || !bHelpShown)
