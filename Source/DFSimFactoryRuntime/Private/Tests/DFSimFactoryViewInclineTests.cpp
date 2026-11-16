@@ -17,7 +17,7 @@ bool FDFSimFactoryViewInclineTest::RunTest(const FString& Parameters)
 	// The base game's content with an incline: two cells long and two levels tall, in on the west face at the bottom and out on the east face a level up
 	FContent Content = FContent::MakeBase();
 	FStructureDef Incline;
-	Incline.Id = 6;
+	Incline.Id = 7;
 	Incline.Machine = Content.GetDef(static_cast<uint32>(EBuilding::Belt)).Machine;
 	Incline.Width = 2;
 	Incline.Height = 2;

@@ -133,7 +133,7 @@ bool FDFSimContentBaseTest::RunTest(const FString& Parameters)
 	TestTrue(*FString::Printf(TEXT("The base pack compiles (%s)"), *Error), DFSimContent::Compile(*Pack, Compiled, Error));
 	const FContent Built = FContent::MakeBase();
 	TestTrue(TEXT("It is valid"), Compiled.Validate() == EContentError::None);
-	TestEqual(TEXT("Five kinds"), Compiled.Num(), Built.Num());
+	TestEqual(TEXT("Six kinds"), Compiled.Num(), Built.Num());
 	TestEqual(TEXT("Three items"), Compiled.NumItems(), Built.NumItems());
 	TestEqual(TEXT("The same hash as the built-in content"), Compiled.Hash(), Built.Hash());
 	TestEqual(TEXT("And that is what the game uses"), DFSimContent::GetBaseContent().Hash(), Built.Hash());
@@ -148,7 +148,7 @@ bool FDFSimContentBaseTest::RunTest(const FString& Parameters)
 	// Each structure has a mesh made to the size of a tile (inside it, on the ground) and the material that shows its colors, and its top is where the view puts the
 	// arrow and the items: the belt is low and the furnace's chimney is the highest
 	{
-		const float Tops[] = { 10.0f, 76.0f, 85.0f, 44.0f, 70.0f };
+		const float Tops[] = { 10.0f, 76.0f, 85.0f, 44.0f, 70.0f, 100.0f };
 		for (int32 Index = 0; Index < Pack->Structures.Num(); ++Index)
 		{
 			const UDFSimStructureDef* Structure = Pack->Structures[Index];
@@ -187,21 +187,20 @@ bool FDFSimContentSampleModTest::RunTest(const FString& Parameters)
 		return false;
 	}
 	TestTrue(TEXT("It has a pack id of its own"), Mod->PackId != 0);
-	TestEqual(TEXT("One item and four structures"), Mod->Items.Num() + Mod->Structures.Num() * 10, 41);
-	if (Mod->Structures.Num() == 4 && Mod->Structures[0] != nullptr && Mod->Structures[1] != nullptr && Mod->Structures[2] != nullptr && Mod->Structures[3] != nullptr)
+	TestEqual(TEXT("One item and three structures"), Mod->Items.Num() + Mod->Structures.Num() * 10, 31);
+	if (Mod->Structures.Num() == 3 && Mod->Structures[0] != nullptr && Mod->Structures[1] != nullptr && Mod->Structures[2] != nullptr)
 	{
 		// The inclines: two cells long and two levels tall, that hang, with a port in on the west and a port out on the east a level up or down
-		for (int32 Index = 2; Index < 4; ++Index)
+		for (int32 Index = 1; Index < 3; ++Index)
 		{
 			const UDFSimStructureDef& Slope = *Mod->Structures[Index];
-			const bool bUp = Index == 2;
+			const bool bUp = Index == 1;
 			TestTrue(TEXT("An incline is two cells long, one wide and two levels tall, and hangs"), Slope.bHanging && !Slope.bSurface && Slope.Width == 2 && Slope.Depth == 1 && Slope.Height == 2);
 			TestTrue(TEXT("It takes items in at the west end and hands them on at the east end, a level up or down"), Slope.Ports.Num() == 2 && !Slope.Ports[0].bOutput && Slope.Ports[0].X == 0 && Slope.Ports[0].Direction == EDFSimPortDirection::West && Slope.Ports[0].Level == (bUp ? 0 : 1) && Slope.Ports[1].bOutput && Slope.Ports[1].X == 1 && Slope.Ports[1].Direction == EDFSimPortDirection::East && Slope.Ports[1].Level == (bUp ? 1 : 0));
 			TestNotNull(TEXT("With a mesh of its own"), Slope.Mesh.LoadSynchronous());
 		}
-		TestFalse(TEXT("The foundry and the floor do not hang"), Mod->Structures[0]->bHanging || Mod->Structures[1]->bHanging);
-		TestTrue(TEXT("The second is a floor: three by three, a level tall, with a surface, and a mesh of its own"), Mod->Structures[1]->bSurface && Mod->Structures[1]->Width == 3 && Mod->Structures[1]->Depth == 3 && Mod->Structures[1]->Height == 1 && Mod->Structures[1]->Mesh.LoadSynchronous() != nullptr);
-		TestFalse(TEXT("And the foundry has none"), Mod->Structures[0]->bSurface);
+		TestFalse(TEXT("The foundry does not hang"), Mod->Structures[0]->bHanging);
+		TestFalse(TEXT("And has no surface: the floor is the base game's"), Mod->Structures[0]->bSurface);
 		// The art of the mod's own: the view finds it by the kind's pack and id
 		TestNotNull(TEXT("The foundry has a mesh"), Mod->Structures[0]->Mesh.LoadSynchronous());
 		TestNotNull(TEXT("And a material"), Mod->Structures[0]->Material.LoadSynchronous());
@@ -216,7 +215,8 @@ bool FDFSimContentSampleModTest::RunTest(const FString& Parameters)
 		FString Path;
 		TestTrue(TEXT("It has a registry"), FDFSimRegistry::FindFor(*Mod, Path) && Registry.Load(Path, Error));
 		TestEqual(TEXT("Of its pack id"), Registry.Pack, Mod->PackId);
-		TestEqual(TEXT("With its item and its two structures"), Registry.Items.Num() + Registry.Structures.Num(), 5);
+		TestEqual(TEXT("With its item and its three structures"), Registry.Items.Num() + Registry.Structures.Num(), 4);
+		TestTrue(TEXT("And the id of the floor it used to have is retired, so that nothing takes it"), Registry.RetiredStructures.Contains(2));
 	}
 #endif
 
@@ -227,8 +227,8 @@ bool FDFSimContentSampleModTest::RunTest(const FString& Parameters)
 	TestTrue(*FString::Printf(TEXT("It compiles with the base game (%s)"), *Error), DFSimContent::Compile(Both, Content, Error));
 	TestEqual(TEXT("Nine kinds"), Content.Num(), 9);
 	TestEqual(TEXT("Four items"), Content.NumItems(), 4);
-	TestEqual(TEXT("The foundry is the first of the mod's kinds, in the mod's pack"), Content.GetDef(6).Pack, Mod->PackId);
-	TestTrue(TEXT("The floor is the next, and the only kind with a surface"), Content.GetDef(7).Pack == Mod->PackId && Content.GetDef(7).bSurface && !Content.GetDef(6).bSurface && !Content.GetDef(4).bSurface);
+	TestEqual(TEXT("The foundry is the first of the mod's kinds, in the mod's pack"), Content.GetDef(7).Pack, Mod->PackId);
+	TestTrue(TEXT("The floor is the base game's, the only kind with a surface"), Content.GetDef(6).Pack == 0 && Content.GetDef(6).bSurface && !Content.GetDef(7).bSurface && !Content.GetDef(4).bSurface);
 	TestTrue(TEXT("The inclines are the last two, and hang, as the base game's belt does"), Content.GetDef(8).bHanging && Content.GetDef(9).bHanging && Content.GetDef(1).bHanging && !Content.GetDef(7).bHanging && !Content.GetDef(6).bHanging);
 	TestEqual(TEXT("Steel is the last item"), Content.GetItem(4).Pack, Mod->PackId);
 	TestTrue(TEXT("The table is not the base game's"), Content.Hash() != FContent::MakeBase().Hash());
@@ -248,7 +248,7 @@ bool FDFSimContentSampleModTest::RunTest(const FString& Parameters)
 		return Command;
 	};
 	const int32 East = static_cast<int32>(EDirection::East);
-	const FCommand Builds[] = { Place(10, 1, East), Place(11, 6, East), Place(12, 4, East) };
+	const FCommand Builds[] = { Place(10, 1, East), Place(11, 7, East), Place(12, 4, East) };
 	Sim.Step(Builds, UE_ARRAY_COUNT(Builds));
 	TestEqual(TEXT("The three are placed"), Sim.CountBuildings(), 3);
 	int32 Fed = 0;
@@ -264,7 +264,7 @@ bool FDFSimContentSampleModTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("One steel came out and is in the chest"), static_cast<int32>(Sim.GetStored(12, 10, 4)), 1);
 	TestEqual(TEXT("The plates are used up"), static_cast<int32>(Sim.GetStored(12, 10, 2)), 0);
 
-	// The floor takes what is built on it: a chest a level up, and the floor stays while it is there
+	// The base game's floor takes what is built on it: a chest a level up, and the floor stays while it is there
 	const auto PlaceAt = [](int32 X, int32 Y, int32 Kind, int32 Level) {
 		FCommand Command;
 		Command.Type = static_cast<uint16>(EFactoryCommand::Place);
@@ -274,7 +274,7 @@ bool FDFSimContentSampleModTest::RunTest(const FString& Parameters)
 		Command.Args[3] = static_cast<int32>(EDirection::East) + 256 * Level;
 		return Command;
 	};
-	TestTrue(TEXT("A floor is built on the ground"), Sim.Apply(PlaceAt(20, 20, 7, 0)) == EFactoryResult::Done);
+	TestTrue(TEXT("A floor is built on the ground"), Sim.Apply(PlaceAt(20, 20, 6, 0)) == EFactoryResult::Done);
 	TestTrue(TEXT("A chest on it"), Sim.Apply(PlaceAt(21, 21, 4, 1)) == EFactoryResult::Done);
 	TestTrue(TEXT("Nothing can be built a level up where there is no floor"), Sim.Apply(PlaceAt(25, 25, 4, 1)) != EFactoryResult::Done);
 	FCommand TakeDown;
@@ -1053,7 +1053,7 @@ bool FDFSimContentRegistryTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("A name with another id"), Registry.CheckItem(TEXT("DA_Ore"), 9).IsEmpty());
 	TestFalse(TEXT("A structure with another id"), Registry.CheckStructure(TEXT("DA_Belt"), 2).IsEmpty());
 	TestEqual(TEXT("The next item id"), Registry.NextItemId(), 4);
-	TestEqual(TEXT("The next structure id"), Registry.NextStructureId(), 6);
+	TestEqual(TEXT("The next structure id"), Registry.NextStructureId(), 7);
 
 	// An id given up is never given again, even to the name that had it
 	FDFSimRegistry Retired = Registry;
@@ -1120,14 +1120,14 @@ bool FDFSimContentRegistryTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("And the next after it"), Edited.AddItem(TEXT("DA_Rod"), Reason), 5);
 		TestEqual(TEXT("A name that is in is refused"), Edited.AddItem(TEXT("DA_Cog"), Reason), 0);
 		TestFalse(TEXT("With the reason"), Reason.IsEmpty());
-		TestEqual(TEXT("A new structure gets the next id"), Edited.AddStructure(TEXT("DA_Pipe"), Reason), 6);
+		TestEqual(TEXT("A new structure gets the next id"), Edited.AddStructure(TEXT("DA_Pipe"), Reason), 7);
 		TestEqual(TEXT("A name that is in is refused for a structure too"), Edited.AddStructure(TEXT("DA_Belt"), Reason), 0);
 		TestEqual(TEXT("Giving up an item returns its id"), Edited.RetireItem(TEXT("DA_Cog"), Reason), 4);
 		TestFalse(TEXT("It is out of the names"), Edited.Items.Contains(TEXT("DA_Cog")));
 		TestTrue(TEXT("And on the retired list"), Edited.RetiredItems.Contains(4));
 		TestEqual(TEXT("The next id is past it"), Edited.AddItem(TEXT("DA_Pin"), Reason), 6);
 		TestEqual(TEXT("A name that is not in is refused"), Edited.RetireItem(TEXT("DA_Nothing"), Reason), 0);
-		TestEqual(TEXT("Giving up a structure returns its id"), Edited.RetireStructure(TEXT("DA_Pipe"), Reason), 6);
+		TestEqual(TEXT("Giving up a structure returns its id"), Edited.RetireStructure(TEXT("DA_Pipe"), Reason), 7);
 		TestTrue(TEXT("Still consistent after all of it"), Edited.Check().IsEmpty());
 	}
 

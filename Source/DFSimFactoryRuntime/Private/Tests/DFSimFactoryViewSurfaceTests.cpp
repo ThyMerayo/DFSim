@@ -21,7 +21,7 @@ bool FDFSimFactoryViewSurfaceTest::RunTest(const FString& Parameters)
 	// The base game's content with a floor 3 by 3 and one level tall, which has a surface (the base game has none)
 	FContent Content = FContent::MakeBase();
 	FStructureDef Floor;
-	Floor.Id = 6;
+	Floor.Id = 7;
 	Floor.Machine = Content.GetDef(static_cast<uint32>(EBuilding::Chest)).Machine;
 	Floor.Width = 3;
 	Floor.Depth = 3;

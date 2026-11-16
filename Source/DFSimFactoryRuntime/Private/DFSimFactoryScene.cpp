@@ -23,7 +23,7 @@ namespace DFSimView
 	{
 		const TArray<FTransform> None;
 
-		// The block the base game's kinds are drawn as, by their permanent ids: belt, miner, furnace, chest, assembler. A chest has no fixed height
+		// The block the base game's kinds are drawn as, by their permanent ids: belt, miner, furnace, chest, assembler, floor. A chest has no fixed height
 		struct FBlock
 		{
 			float Width;
@@ -31,7 +31,7 @@ namespace DFSimView
 			float Center;
 			bool bFills;
 		};
-		constexpr FBlock BaseBlocks[] = { { 0.9f, 0.1f, 10.0f, false }, { 0.8f, 0.6f, 30.0f, false }, { 0.9f, 0.8f, 40.0f, false }, { 0.7f, 0.8f, 40.0f, true }, { 0.9f, 0.8f, 40.0f, false } };
+		constexpr FBlock BaseBlocks[] = { { 0.9f, 0.1f, 10.0f, false }, { 0.8f, 0.6f, 30.0f, false }, { 0.9f, 0.8f, 40.0f, false }, { 0.7f, 0.8f, 40.0f, true }, { 0.9f, 0.8f, 40.0f, false }, { 0.97f, 0.92f, 46.0f, false } };
 
 		// A mesh is turned to face the way its structure faces
 		FRotator Turn(uint8 Direction)

@@ -7,10 +7,9 @@
 	"structures":
 	{
 		"DA_Foundry": 1,
-		"DA_Floor": 2,
 		"DA_Incline": 3,
 		"DA_Decline": 4
 	},
 	"retiredItems": [],
-	"retiredStructures": []
+	"retiredStructures": [2]
 }

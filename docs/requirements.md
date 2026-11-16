@@ -5,7 +5,7 @@ What the simulation has to become, what is decided and what is still open. This 
 Most of it is not built yet. The simulation in [The factory simulation](factory-simulation.md) is the prototype:
 
 - a fixed 32 x 32 grid;
-- kinds, items and one machine component read from a content table (the base content has five kinds);
+- kinds, items and one machine component read from a content table (the base content has six kinds: belt, miner, furnace, chest, assembler and floor);
 - structures as entities with stable ids, a saved free list and links made when building;
 - every entity scanned every tick.
 

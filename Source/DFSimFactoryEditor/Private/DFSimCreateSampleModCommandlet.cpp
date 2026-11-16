@@ -71,24 +71,6 @@ int32 UDFSimCreateSampleModCommandlet::Main(const FString& Params)
 	Foundry->Mesh = Mesh;
 	Foundry->Material = Material;
 
-	// A floor: a structure that does nothing but have a surface, three by three and a level tall, for others to stand on (a structure built a level above the ground
-	// goes on the surface under it). Its mesh is a block with a lighter top plate.
-	UDFSimStructureDef* Floor = Make<UDFSimStructureDef>(TEXT("/DFSim/SampleMod/Structures/DA_Floor"), TEXT("DA_Floor"));
-	Floor->DisplayName = FText::FromString(TEXT("Floor"));
-	Floor->bRequiresOre = false;
-	Floor->Width = 3;
-	Floor->Depth = 3;
-	Floor->Height = 1;
-	Floor->bSurface = true;
-	UStaticMesh* FloorMesh = Make<UStaticMesh>(TEXT("/DFSim/SampleMod/Meshes/SM_Floor"), TEXT("SM_Floor"));
-	if (!DFSimBaseMeshes::SetUpFloorMesh(*FloorMesh, Material))
-	{
-		UE_LOG(LogDFSimSampleMod, Error, TEXT("The floor's mesh could not be made"));
-		return 1;
-	}
-	Floor->Mesh = FloorMesh;
-	Floor->Material = Material;
-
 	// Two inclines: a belt that climbs a level in two cells and one that comes down. Each is a box two cells long and two levels tall that takes items in on the west
 	// face and hands them on from the east face, a level up or down, so a belt carries on at the level it lands on, held by its links to the incline.
 	UStaticMesh* InclineMeshes[2] = {};
@@ -106,6 +88,7 @@ int32 UDFSimCreateSampleModCommandlet::Main(const FString& Params)
 		Incline->Machine.InputSlots = 1;
 		Incline->Machine.InputLimit = 1;
 		Incline->Machine.HandOnInterval = 4;
+		Incline->Ports.Reset();
 		FDFSimPort& Entry = Incline->Ports.AddDefaulted_GetRef();
 		Entry.X = 0;
 		Entry.Y = 0;
@@ -130,7 +113,7 @@ int32 UDFSimCreateSampleModCommandlet::Main(const FString& Params)
 	}
 
 	// The ids come from the registry of the mod, which keeps them for good
-	if (!Steel->AssignId(Error) || !Foundry->AssignId(Error) || !Floor->AssignId(Error) || !Inclines[0]->AssignId(Error) || !Inclines[1]->AssignId(Error))
+	if (!Steel->AssignId(Error) || !Foundry->AssignId(Error) || !Inclines[0]->AssignId(Error) || !Inclines[1]->AssignId(Error))
 	{
 		UE_LOG(LogDFSimSampleMod, Error, TEXT("%s"), *Error);
 		return 1;
@@ -139,11 +122,10 @@ int32 UDFSimCreateSampleModCommandlet::Main(const FString& Params)
 	Pack->Items.Add(Steel);
 	Pack->Structures.Reset();
 	Pack->Structures.Add(Foundry);
-	Pack->Structures.Add(Floor);
 	Pack->Structures.Add(Inclines[0]);
 	Pack->Structures.Add(Inclines[1]);
 
-	for (UObject* Asset : TArray<UObject*>{ Steel, CastSteel, Mesh, Foundry, FloorMesh, Floor, InclineMeshes[0], Inclines[0], InclineMeshes[1], Inclines[1], Pack })
+	for (UObject* Asset : TArray<UObject*>{ Steel, CastSteel, Mesh, Foundry, InclineMeshes[0], Inclines[0], InclineMeshes[1], Inclines[1], Pack })
 	{
 		if (!Save(Asset, Error))
 		{

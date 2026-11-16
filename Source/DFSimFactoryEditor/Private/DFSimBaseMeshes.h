@@ -16,12 +16,9 @@ namespace DFSimBaseMeshes
 	// Makes a material that shows the vertex colors as the base color
 	void SetUpMaterial(UMaterial& Material);
 
-	// Fills a static mesh with the shape of a base structure, by its permanent id (1 to 5: belt, miner, furnace, chest, assembler), and gives it the material.
+	// Fills a static mesh with the shape of a base structure, by its permanent id (1 to 6: belt, miner, furnace, chest, assembler, floor: a block a whole level tall with a lighter plate on top, so that what stands on it stands on the top of its box), and gives it the material.
 	// False when there is no such structure
 	[[nodiscard]] bool SetUpMesh(UStaticMesh& Mesh, int32 StructureId, UMaterialInterface* Material);
-
-	// The mesh of the sample mod's floor, a block a whole level tall with a lighter plate on top, so that what stands on it stands on the top of its box
-	[[nodiscard]] bool SetUpFloorMesh(UStaticMesh& Mesh, UMaterialInterface* Material);
 
 	// The mesh of the sample mod's inclines: a wedge for a box two cells long and two levels tall that the belt rises or, descending, falls along by one level
 	[[nodiscard]] bool SetUpInclineMesh(UStaticMesh& Mesh, UMaterialInterface* Material, bool bDescending);
