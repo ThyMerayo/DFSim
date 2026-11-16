@@ -149,7 +149,7 @@ public:
 	{
 		if (UDFSimSubsystem* Target = Sim.Get())
 		{
-			(void)Target->ReceiveMessage(From, Message);
+			Target->ReceiveMessage(From, Message);
 		}
 	}
 
@@ -440,7 +440,7 @@ void UDFSimNetworkSubsystem::TryFinishPending(ADFSimLink& Link)
 			}
 			else
 			{
-				(void)Sim->ReceiveMessage(Held.From, Held.Bytes);
+				Sim->ReceiveMessage(Held.From, Held.Bytes);
 			}
 		}
 	}
@@ -456,7 +456,7 @@ void UDFSimNetworkSubsystem::ReceiveFromHost(ADFSimLink& Link, uint16 From, cons
 	}
 	else if (UDFSimSubsystem* Sim = UWorld::GetSubsystem<UDFSimSubsystem>(GetWorld()))
 	{
-		(void)Sim->ReceiveMessage(From, Message);
+		Sim->ReceiveMessage(From, Message);
 	}
 }
 
@@ -589,7 +589,7 @@ void UDFSimNetworkSubsystem::BeginLateJoin(ADFSimLink& Link, const FDFSimSession
 		return;
 	}
 	// The bundle is on its way; so are the mods this peer lacks, if there are any
-	(void)WaitForContent(Link, true, 0, Params);
+	WaitForContent(Link, true, 0, Params);
 }
 
 void UDFSimNetworkSubsystem::ReceiveLateJoinChunk(ADFSimLink& Link, int32 Offset, const TArray<uint8>& Bytes)

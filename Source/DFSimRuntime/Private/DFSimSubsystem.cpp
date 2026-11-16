@@ -135,7 +135,7 @@ void UDFSimSubsystem::AdvanceSession(double DeltaSeconds)
 	const uint64 ElapsedMicros = static_cast<uint64>(FMath::RoundToInt64(FMath::Max(0.0, DeltaSeconds) * 1.0e6));
 
 	TArray<TArray<uint8>> Outgoing;
-	(void)Client->Advance(ElapsedMicros, Outgoing);
+	Client->Advance(ElapsedMicros, Outgoing);
 	for (const TArray<uint8>& Message : Outgoing)
 	{
 		Transport->SendToOthers(Message);

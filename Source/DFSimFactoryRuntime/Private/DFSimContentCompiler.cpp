@@ -308,7 +308,7 @@ namespace DFSimContent
 				Made.bOutput = PortSource.bOutput;
 			}
 			Def.Machine = static_cast<ParamRow>(OutContent.AddMachine(Machine));
-			(void)OutContent.AddKind(Def);
+			OutContent.AddKind(Def);
 		}
 
 		const EContentError Error = OutContent.Validate();

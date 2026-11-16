@@ -203,7 +203,7 @@ namespace DFSimPlay
 				Random.Initialize(1000 + Client.GetConfig().LocalPlayer * 7919);
 				bSeeded = true;
 			}
-			(void)Sim->QueueCommand(DFSimView::BotCommand(static_cast<const DFSim::FFactorySimulation&>(*Sim->GetSimulation()), Random));
+			Sim->QueueCommand(DFSimView::BotCommand(static_cast<const DFSim::FFactorySimulation&>(*Sim->GetSimulation()), Random));
 		}
 
 		const int32 ExitAfter = IntParam(TEXT("DFSimPlayExit="), 0);
