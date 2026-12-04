@@ -1,0 +1,3 @@
+[submodule "Source/DFSimLib"]
+	path = Source/DFSimLib
+	url = https://github.com/ThyMerayo/DFSimLib.git

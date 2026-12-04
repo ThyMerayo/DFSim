@@ -1,6 +1,6 @@
 # Networking: relay, late join and seats
 
-How peers connect in a co-op game, and how a player joins or leaves a game in progress. It builds on the [lockstep layer](lockstep.md) and on [snapshots](snapshots.md). Back to the [README](../README.md).
+How peers connect in a co-op game, and how a player joins or leaves a game in progress. It builds on the [lockstep layer](https://github.com/ThyMerayo/DFSimLib/blob/main/docs/lockstep.md) and on [snapshots](https://github.com/ThyMerayo/DFSimLib/blob/main/docs/snapshots.md). Back to the [README](../README.md).
 
 ## Contents
 

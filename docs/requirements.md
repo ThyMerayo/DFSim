@@ -2,7 +2,7 @@
 
 What the simulation has to become, what is decided and what is still open. This page is where requirements are kept as they are agreed, and the plan that follows from them.
 
-Most of it is not built yet. The simulation in [The factory simulation](factory-simulation.md) is the prototype:
+Most of it is not built yet. The simulation in [The factory simulation](https://github.com/ThyMerayo/DFSimLib/blob/main/docs/factory-simulation.md) is the prototype:
 
 - a fixed 32 x 32 grid;
 - kinds, items and one machine component read from a content table (the base content has six kinds: belt, miner, furnace, chest, assembler and floor);
@@ -200,7 +200,7 @@ A player who lacks a mod of a game gets its data from the host (see [Fetching a 
 - How terraced ground looks and plays: whether the view smooths the Landscape between the whole-meter heights (the simulation would still use the terraces), and how players get gentle hills, from ramps and fill.
 - The size of the removal search budget (10,000 pieces proposed).
 - Whether the space under a slope must be buildable (the page assumes not: the box is the bounding box of the slope; a compound of boxes would allow it).
-- The tick rate and the CPU and memory budgets per tick. Decided: the tick rate may be as low as 4 a second, but all 1,000,000 structures must be handled. A first measurement on a PC stands in for the targets and fits the full world in 22 to 55 ms of a 250 ms tick ([Budgets](budgets.md)); to be confirmed on a console dev kit.
+- The tick rate and the CPU and memory budgets per tick. Decided: the tick rate may be as low as 4 a second, but all 1,000,000 structures must be handled. A first measurement on a PC stands in for the targets and fits the full world in 22 to 55 ms of a 250 ms tick ([Budgets](https://github.com/ThyMerayo/DFSimLib/blob/main/docs/budgets.md)); to be confirmed on a console dev kit.
 - How many of the 1,000,000 structures work at once, and whether belts need a compressed lane model.
 - How the fill structures work out their top (proposed: a fixed height above the highest ground under them) and how many kinds there are.
 - How many players, and the cost of a late join with a full-size world.
@@ -226,7 +226,7 @@ Wanted, after the first steps: a rail system that moves large amounts of items a
 
 Each step is its own change and keeps the existing tests and the cross-compiler check green.
 
-1. Budgets: tick rate, memory and CPU per tick for the slowest target, from a throwaway synthetic test (a throttled PC stands in until a console dev kit is at hand). First pass done: see [Budgets](budgets.md).
+1. Budgets: tick rate, memory and CPU per tick for the slowest target, from a throwaway synthetic test (a throttled PC stands in until a console dev kit is at hand). First pass done: see [Budgets](https://github.com/ThyMerayo/DFSimLib/blob/main/docs/budgets.md).
 2. The definitions table and component dispatch on the current world, replacing the building enum. First version done, with a table of items and one machine component for every structure (stacks, work, items handed on): see [Structure definitions](structure-definitions.md#what-is-built).
 3. Units, the chunked world, entities (a first version is in: dense slots with generations, the saved free list and links made when building, on the 32 x 32 grid) and the spatial index, with box placement, rotation, the support rule (including attachment by connection and inclines) and the baked terrain data (with the editor step that bakes it from the Landscape).
 4. The active set, scheduling and staggering, replacing the scans.
