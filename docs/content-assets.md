@@ -1,6 +1,6 @@
 # Authoring content in Unreal
 
-How the factory's items, recipes and structures are made in the editor, as Data Assets, and how they become the table the simulation reads. Back to the [README](../README.md). What a table row means is in [Structure definitions](structure-definitions.md) and [The factory simulation](factory-simulation.md#content).
+How the factory's items, recipes and structures are made in the editor, as Data Assets, and how they become the table the simulation reads. Back to the [README](../README.md). What a table row means is in [Structure definitions](structure-definitions.md) and [The factory simulation](https://github.com/ThyMerayo/DFSimLib/blob/main/docs/factory-simulation.md#content).
 
 ## The path from asset to simulation
 
@@ -98,7 +98,7 @@ The base structures have meshes, `SM_Belt`, `SM_Miner`, `SM_Furnace`, `SM_Chest`
 
 ## The sample mod
 
-`Content/SampleMod` (mounted as `/DFSim/SampleMod`) is a mod in the form of the content assets, to copy when making one. It is a pack with a pack id of its own, a *Steel* item, a *Foundry* structure and the recipe it works, *Cast Steel* (two of the **base game's plates** make one steel in 40 ticks), an *Incline* and a *Decline* (two cells long and two levels tall, which take items in on the west face and hand them on from the east face a level up or down: belts of the base game carry on from the top, held by the incline, see [Hanging conduits and inclines](factory-simulation.md#hanging-conduits-and-inclines)). It used to have a floor, which is now the base game's (a structure that does nothing but have a surface, three cells by three and a level tall, that others are built on: a chest a level up goes on it, and the floor cannot be taken down while it holds one). The recipe is what a mod does with another pack's items, so the pack is only complete with the base game, and the tools know it: a pack with a pack id other than 0 is validated, and so compiled, together with the base pack (`UDFSimContentPack::IsDataValid`).
+`Content/SampleMod` (mounted as `/DFSim/SampleMod`) is a mod in the form of the content assets, to copy when making one. It is a pack with a pack id of its own, a *Steel* item, a *Foundry* structure and the recipe it works, *Cast Steel* (two of the **base game's plates** make one steel in 40 ticks), an *Incline* and a *Decline* (two cells long and two levels tall, which take items in on the west face and hand them on from the east face a level up or down: belts of the base game carry on from the top, held by the incline, see [Hanging conduits and inclines](https://github.com/ThyMerayo/DFSimLib/blob/main/docs/factory-simulation.md#hanging-conduits-and-inclines)). It used to have a floor, which is now the base game's (a structure that does nothing but have a surface, three cells by three and a level tall, that others are built on: a chest a level up goes on it, and the floor cannot be taken down while it holds one). The recipe is what a mod does with another pack's items, so the pack is only complete with the base game, and the tools know it: a pack with a pack id other than 0 is validated, and so compiled, together with the base pack (`UDFSimContentPack::IsDataValid`).
 
 - **The folder.** `Registry.json` (the pack id, `DA_Steel` as item 1 and `DA_Foundry`, `DA_Incline` and `DA_Decline` as structures 1, 3 and 4, and 2, the floor it used to have, retired), `DA_SampleModPack`, and `Items`, `Recipes` and `Structures` with an asset each. The registry and its pack id are in source control and must not be made again: a new one would be another mod.
 - **Made with the tools of an author.** `DFSimCreateSampleMod` (`UnrealEditor-Cmd.exe <project>.uproject -run=DFSimCreateSampleMod -unattended -nullrhi -nosplash`) makes the assets the way the editor does: the pack takes the pack id of its folder's registry (a new random one when there is none, which is how the first run made it), and each item and structure takes the next id from it. It is safe to run again, but not while the editor is building the distance field of a mesh that is being made again (delete the mesh assets first if it crashes there): assets are updated, the pack id and the ids stay, and it ends by checking that the mod compiles with the base game. It is for making the sample, not for maintaining it: edit the assets in the editor once they exist.
@@ -155,7 +155,7 @@ Not done: Create Terrain Landscape as proxies of a grid, for a map bigger than t
 
 ## Baking terrain
 
-The terrain of a map ([The factory simulation](factory-simulation.md#terrain)) is baked from the map's Landscape, in the editor, into a `UDFSimTerrainAsset` (the bytes of a `DFSim::FTerrain`, with its size and hash shown). The commandlet:
+The terrain of a map ([The factory simulation](https://github.com/ThyMerayo/DFSimLib/blob/main/docs/factory-simulation.md#terrain)) is baked from the map's Landscape, in the editor, into a `UDFSimTerrainAsset` (the bytes of a `DFSim::FTerrain`, with its size and hash shown). The commandlet:
 
 ```
 UnrealEditor-Cmd.exe <project> -run=DFSimBakeTerrain -Map=/Game/Maps/Factory -Out=/Game/Factory/DA_FactoryTerrain

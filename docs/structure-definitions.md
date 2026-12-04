@@ -14,7 +14,7 @@ These shape the rest of the page; what is only a proposal is marked as such.
 
 ## What is built
 
-The first version of the table is `FContent` in `Factory/FactoryContent.h`, which the factory simulation is given and which replaced its building enum (see [The factory simulation](factory-simulation.md#content)).
+The first version of the table is `FContent` in `Factory/FactoryContent.h`, which the factory simulation is given and which replaced its building enum (see [The factory simulation](https://github.com/ThyMerayo/DFSimLib/blob/main/docs/factory-simulation.md#content)).
 
 **Built:**
 
@@ -34,7 +34,7 @@ The base content has the belt, miner, furnace, chest and assembler, and the test
 - the other components of the menu below;
 - one stack size per item in the base content;
 - the bake to a binary table (one editor asset per item, recipe and structure, a pack, the pack ids and compiling several packs are built: see [Authoring content in Unreal](content-assets.md));
-- sockets (boxes and item ports are in the table, the Data Assets, the compiler and the mod bundle: see [The factory simulation](factory-simulation.md#boxes-and-ports));
+- sockets (boxes and item ports are in the table, the Data Assets, the compiler and the mod bundle: see [The factory simulation](https://github.com/ThyMerayo/DFSimLib/blob/main/docs/factory-simulation.md#boxes-and-ports));
 - tombstones and migrations;
 - the art table and the effects component.
 

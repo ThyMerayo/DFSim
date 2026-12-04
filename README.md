@@ -4,7 +4,25 @@ Deterministic lockstep simulation core for a cross-platform, co-op factory game.
 
 Every peer runs the same simulation from the same inputs, so only inputs cross the network. The simulation is plain integer C++ that gives byte-identical results on every compiler and platform; the Unreal side drives it, connects the players and draws it.
 
+## Getting the source
+
+The simulation is a git submodule, [DFSimLib](https://github.com/ThyMerayo/DFSimLib), at `Source/DFSimLib`. Clone with it:
+
+```
+git clone --recurse-submodules https://github.com/ThyMerayo/DFSim.git
+```
+
+In an existing clone, and after a pull that moves the submodule:
+
+```
+git submodule update --init
+```
+
+A change to the simulation is a pull request in DFSimLib, followed by one here that moves the submodule to it.
+
 ## Layout
+
+`DFSimCore` and `DFSimFactory` are in `Source/DFSimLib`, the other modules directly in `Source`.
 
 | Module | Depends on | Holds |
 | --- | --- | --- |
@@ -14,22 +32,22 @@ Every peer runs the same simulation from the same inputs, so only inputs cross t
 | `DFSimFactoryRuntime` | `DFSimRuntime`, `DFSimFactory`, `Engine` | The Unreal side of the factory game: the Data Assets that define its items, recipes and structures and the compiler that turns them into the simulation's table, the first-person view with a ghost of what is being built, the bot, and the playtest and smoke entry points. |
 | `DFSimFactoryEditor` | `DFSimFactoryRuntime`, editor only | The editor side of the content: the New Asset entries that give items and structures their ids, the commandlet that checks the content and the one that makes the base game's assets. |
 
-`Scripts` holds the checks (purity lint, cross-compiler comparison, listen-server smoke run) and `Tools/ReplayTool` the standalone program the comparison builds.
+`Scripts` holds the runs that need Unreal (listen-server smoke run, seats, playtest). The simulation's own checks (purity lint, cross-compiler comparison) are in `Source/DFSimLib/Scripts`, and the standalone program the comparison builds in `Source/DFSimLib/Tools/ReplayTool`.
 
 ## Documentation
 
 | Page | Covers |
 | --- | --- |
-| [Determinism, tests and replays](docs/determinism.md) | The rules `DFSimCore` and `DFSimFactory` follow and how they are enforced, the test layout, the replay format and the cross-platform comparison. |
-| [The lockstep layer](docs/lockstep.md) | The tick queue, desync detection, wire messages, the lockstep client and the Unreal subsystem. |
+| [Determinism, tests and replays](https://github.com/ThyMerayo/DFSimLib/blob/main/docs/determinism.md) | The rules `DFSimCore` and `DFSimFactory` follow and how they are enforced, the test layout, the replay format and the cross-platform comparison. |
+| [The lockstep layer](https://github.com/ThyMerayo/DFSimLib/blob/main/docs/lockstep.md) | The tick queue, desync detection, wire messages, the lockstep client and the Unreal subsystem. |
 | [Networking](docs/networking.md) | The listen-server relay, late join, rejoin and empty seats. |
-| [Snapshots](docs/snapshots.md) | Saving and restoring a simulation's state. |
-| [The factory simulation](docs/factory-simulation.md) | The world, building rules, belts, miners, furnaces, assemblers and chests. |
+| [Snapshots](https://github.com/ThyMerayo/DFSimLib/blob/main/docs/snapshots.md) | Saving and restoring a simulation's state. |
+| [The factory simulation](https://github.com/ThyMerayo/DFSimLib/blob/main/docs/factory-simulation.md) | The world, building rules, belts, miners, furnaces, assemblers and chests. |
 | [Authoring content in Unreal](docs/content-assets.md) | The Data Assets for items, recipes and structures, the registry that gives their ids, the editor tools, validation and the cook check, packs and how the base game is made of them. |
 | [Viewing and building](docs/factory-view.md) | The first-person view (and the one from above), building with the crosshair and the ghost. |
 | [Playtest](docs/playtest.md) | Trying several clients against each other: the launcher, owner colors, bots, checking a run. |
 | [Structure definitions](docs/structure-definitions.md) | How a kind of structure is defined (an editor asset baked to an integer table with permanent ids) and how kinds and placed structures are referred to. The tables of items and kinds and the machine component are built for the factory; the rest is design. |
-| [Budgets](docs/budgets.md) | What 1,000,000 structures cost in time and memory on a slow core, from a synthetic benchmark (`Scripts/BudgetBench.cpp`), and the targets that follow. |
+| [Budgets](https://github.com/ThyMerayo/DFSimLib/blob/main/docs/budgets.md) | What 1,000,000 structures cost in time and memory on a slow core, from a synthetic benchmark (`Source/DFSimLib/Scripts/BudgetBench.cpp`), and the targets that follow. |
 | [Requirements and scale](docs/requirements.md) | What the simulation has to become (100+ structure kinds, a 4 km world, 1,000,000 structures, a 1 m grid, stacking), what is decided and what is open. Design only. |
 | [Roadmap](docs/roadmap.md) | What is left to do, in one place: the next steps, the loose ends of what is built and what has not been verified yet. |
 
@@ -38,8 +56,8 @@ Every peer runs the same simulation from the same inputs, so only inputs cross t
 Build the editor target of a project that has the plugin first.
 
 - Tests: `UnrealEditor-Cmd.exe <project> "-ExecCmds=Automation RunTests DFSim; Quit" -unattended -nullrhi -nosplash "-TestExit=Automation Test Queue Empty" -stdout`
-- Purity lint: `python Scripts/CheckSimPurity.py`
-- Cross-compiler check: `python Scripts/CompareReplayChecksums.py` (`--update-golden` only for an intentional change to the simulation rules)
+- Purity lint: `python Source/DFSimLib/Scripts/CheckSimPurity.py`
+- Cross-compiler check: `python Source/DFSimLib/Scripts/CompareReplayChecksums.py` (`--update-golden` only for an intentional change to the simulation rules)
 - Two-process game: `python Scripts/RunListenServerSmoke.py --engine <engine dir> --project <.uproject>`, with `--factory` and `--late` to play the factory and join late, and `--verbose` for the detailed log
 - Seats that belong to players: `python Scripts/RunSeatSmoke.py --engine <engine dir> --project <.uproject>` (headless; see [Networking](docs/networking.md))
 - Play with several windows: `python Scripts/RunPlaytest.py --engine <engine dir> --project <.uproject> --players 3 [--bots 2]`; see [Playtest](docs/playtest.md)
